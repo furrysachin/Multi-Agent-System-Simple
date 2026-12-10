@@ -1,21 +1,64 @@
-# Travel AI Assistant
+# Travel AI Assistant — LangGraph + MCP
 
-A FastAPI-based multi-agent travel assistant that combines flight data, hotel search, itinerary generation, and PostgreSQL-backed conversation checkpoints.
+A FastAPI travel assistant that coordinates flight search, hotel/web research, and itinerary generation. The core workflow is implemented as a LangGraph state graph, with PostgreSQL-backed checkpointing so conversations can continue using a thread identifier.
 
-## Features
+## What it does
 
-- Flight search through AviationStack
-- Hotel and web search through Tavily
-- Travel itinerary generation with Groq
-- Persistent LangGraph checkpoints in PostgreSQL
-- FastAPI backend with a browser-based frontend
+1. Receives a travel request through the `POST /chat` endpoint.
+2. Searches flight information using the AviationStack-backed flight tool.
+3. Searches for hotel information using Tavily.
+4. Uses Groq's `openai/gpt-oss-120b` model to create an itinerary from the user's request and retrieved results.
+5. Produces a consolidated response while instructing the model not to invent unavailable prices or booking confirmations.
+6. Persists graph checkpoints with PostgreSQL.
+
+The repository also includes an MCP server exposing flight and hotel search as tools over stdio.
+
+## Architecture
+
+```text
+Browser UI
+   |
+   v
+FastAPI: POST /chat
+   |
+   v
+LangGraph state workflow
+   |
+   +--> Flight search tool (AviationStack)
+   |
+   +--> Hotel/web search tool (Tavily)
+   |
+   +--> Itinerary generation (Groq)
+   |
+   +--> Final response
+   |
+   v
+PostgreSQL checkpoint store (thread_id)
+
+Separate MCP stdio server
+   +--> search_flights_tool
+   +--> search_hotels_tool
+```
+
+## Tech stack
+
+- Python 3.11+
+- FastAPI, Uvicorn, Pydantic
+- LangGraph and LangChain
+- Groq API via LangChain's ChatGroq
+- Tavily search
+- AviationStack flight search integration
+- PostgreSQL with psycopg and LangGraph Postgres checkpointing
+- MCP Python SDK (stdio transport)
 - Docker support
 
 ## Requirements
 
 - Python 3.11+
-- PostgreSQL
-- API keys for Groq, Tavily, and AviationStack
+- PostgreSQL database
+- Groq API key
+- Tavily API key
+- AviationStack API key
 - Docker Desktop (optional)
 
 ## Configuration
@@ -26,23 +69,18 @@ Create a `.env` file in the project root:
 GROQ_API_KEY=your_groq_api_key
 TAVILY_API_KEY=your_tavily_api_key
 AVIATIONSTACK_API_KEY=your_aviationstack_api_key
-DEFAULT_ORIGIN_IATA=DAC
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/agent
+DEFAULT_ORIGIN_IATA=your_default_airport_code
+DATABASE_URL=postgresql://user:password@localhost:5432/agent
 
 # Optional LangSmith tracing
 LANGSMITH_TRACING=false
-LANGSMITH_ENDPOINT=https://api.smith.langchain.com
 LANGSMITH_API_KEY=your_langsmith_api_key
-LANGSMITH_PROJECT=TRAVEL
+LANGSMITH_PROJECT=travel-assistant
 ```
 
-Do not commit `.env` or expose API keys. The included `.dockerignore` excludes `.env` from the Docker build context.
+Use the exact variable names read by the source code. Never commit `.env` or real credentials.
 
-`DEFAULT_ORIGIN_IATA` must use this spelling. Older local configurations may contain the misspelled `DEFUALT_ORIGIN_IATA`, which the application does not read.
-
-## Run Locally
-
-From the project directory:
+## Run locally
 
 ```powershell
 python -m venv .venv
@@ -51,106 +89,63 @@ pip install -r requirements.txt
 uvicorn app:app --reload
 ```
 
-Open http://localhost:8000 in a browser.
+Open `http://localhost:8000`.
 
-## Run with Docker
+On macOS/Linux, activate with:
 
-Build the image:
-
-```powershell
-docker build -t travel-ai-assistant .
+```bash
+source .venv/bin/activate
 ```
 
-Run the application:
-
-```powershell
-docker run --rm --env-file .env -p 8000:8000 travel-ai-assistant
-```
-
-Open http://localhost:8000 in a browser.
-
-When PostgreSQL is running on the Windows host, use this Docker-specific database URL:
-
-```env
-DATABASE_URL=postgresql://postgres:postgres@host.docker.internal:5432/agent
-```
-
-If PostgreSQL is running in another container, use that container or Compose service name as the database host instead.
-
-## API
+## HTTP API
 
 ### `GET /`
 
-Serves the web interface.
+Serves the browser interface.
 
 ### `POST /chat`
 
-Request body:
+Request:
 
 ```json
 {
-  "message": "Plan a 5 day trip from Dhaka to Japan",
+  "message": "Plan a five-day trip from Dhaka to Japan",
   "thread_id": "optional-conversation-id"
 }
 ```
 
-Example with PowerShell:
+The `thread_id` is used for conversation checkpoint continuity. The message must not be empty. The API returns a gateway-style error if the assistant workflow fails.
 
-```powershell
-Invoke-RestMethod -Uri http://localhost:8000/chat `
-  -Method Post `
-  -ContentType "application/json" `
-  -Body '{"message":"Plan a 5 day trip from Dhaka to Japan"}'
-```
+## MCP tools
 
-## MCP Server
+Run the MCP server separately:
 
-The project includes an MCP server with async tools for flight and hotel search.
-The synchronous external API calls run in worker threads so they do not block the MCP event loop.
-
-Run the async client test with the project environment:
-
-```powershell
-python mcp_clientTest.py
-```
-
-The MCP server uses stdio transport and is started automatically by the test client:
-
-```powershell
+```bash
 python mcp_server.py
 ```
 
-## Project Structure
+It uses stdio transport and exposes:
 
-```text
-app.py                 FastAPI routes and static file serving
-backend.py             LangGraph agents and PostgreSQL checkpointer
-tools/flight_tool.py   AviationStack flight search
- tools/tavily_tool.py  Tavily hotel and web search
-static/                Frontend assets
-templates/             HTML frontend
-Dockerfile             Container image definition
-mcp_server.py          Async MCP server exposing travel tools
-mcp_clientTest.py      Async MCP stdio client test
+- `search_flights_tool(query)`
+- `search_hotels_tool(query)`
+
+## Docker
+
+The repository includes a Dockerfile. Build and run:
+
+```bash
+docker build -t travel-ai-assistant .
+docker run --rm --env-file .env -p 8000:8000 travel-ai-assistant
 ```
 
-## Troubleshooting
+If PostgreSQL is running on the host machine, configure the database host appropriately for Docker (for example, `host.docker.internal` on Docker Desktop).
 
-- `GROQ_API_KEY is missing`: check the `.env` file and variable spelling.
-- PostgreSQL connection errors in Docker: replace `localhost` with `host.docker.internal` when PostgreSQL runs on the host.
-- Docker rejects the env file: remove spaces around variable names, for example use `LANGSMITH_API_KEY=value`.
-- No flight results: confirm the AviationStack key and route details.
+## Limitations
 
-## Development Test
+- Search results depend on external provider availability and API quotas.
+- This assistant provides travel research and planning; it does not complete flight or hotel bookings.
+- Prices and availability must be verified with the relevant provider before purchase.
 
-`test.py` runs an interactive request against the configured services:
+## Author
 
-```powershell
-python test.py
-```
-
-The FastAPI root endpoint can be checked without calling external APIs:
-
-```powershell
-Invoke-WebRequest http://localhost:8000/
-```
+**Sachin Kumar** · [GitHub](https://github.com/furrysachin) · [LinkedIn](https://www.linkedin.com/in/sachin-kumar-3476aa24a/)
