@@ -13,9 +13,8 @@ os.environ["REQUESTS_CA_BUNDLE"] = certifi.where()
 
 API_KEY = os.getenv("AVIATIONSTACK_API_KEY")
 
-# Default origin when user says only destination, e.g. "Japan trip"
-# Change this if your default location is not Bangladesh/Dhaka.
-DEFAULT_ORIGIN_IATA = os.getenv("DEFAULT_ORIGIN_IATA", "DAC")
+# Optional fallback origin for destination-only requests. Example: PNQ for Pune.
+DEFAULT_ORIGIN_IATA = os.getenv("DEFAULT_ORIGIN_IATA")
 
 
 BASE_URL = "https://api.aviationstack.com/v1/flights"
@@ -94,6 +93,12 @@ COUNTRY_MAIN_AIRPORT = {
 CITY_MAIN_AIRPORT = {
     "dhaka": "DAC",
     "delhi": "DEL",
+    "pune": "PNQ",
+    "hyderabad": "HYD",
+    "ahmedabad": "AMD",
+    "bhopal": "BHO",
+    "jaipur": "JAI",
+    "goa": "GOI",
     "new delhi": "DEL",
     "mumbai": "BOM",
     "kolkata": "CCU",
@@ -475,6 +480,14 @@ def search_flights(query: str, limit: int = 10):
         )
 
     dep_iata, arr_iata = parse_route(query)
+
+    mentions = find_location_mentions(query)
+    has_origin = bool(re.search(r"\bfrom\b", query, re.IGNORECASE)) or bool(DEFAULT_ORIGIN_IATA)
+    if len(mentions) == 1 and not has_origin:
+        return (
+            "Please specify your departure city or airport so I can search the correct route. "
+            "Example: flights from Pune to Tokyo. No default origin is configured."
+        )
 
     params = {
         "access_key": API_KEY,

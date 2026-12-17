@@ -127,3 +127,44 @@ textarea::placeholder { color: #a1a7a1; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.message.assistant .message-content { white-space: normal; }
+.message.assistant .message-content h1,
+.message.assistant .message-content h2,
+.message.assistant .message-content h3 { margin: 18px 0 8px; color: #26352b; line-height: 1.35; }
+.message.assistant .message-content h1 { font-size: 19px; }
+.message.assistant .message-content h2 { font-size: 16px; }
+.message.assistant .message-content h3 { font-size: 14px; }
+.message.assistant .message-content p { margin: 8px 0; }
+.message.assistant .message-content ul,
+.message.assistant .message-content ol { margin: 7px 0; padding-left: 22px; }
+.message.assistant .message-content li { margin: 4px 0; }
+.message.assistant .message-content strong { color: #26352b; }
+.message.assistant .message-content code { padding: 2px 5px; border-radius: 4px; background: #f1f3f0; font-family: ui-monospace, monospace; }
+.message.assistant .message-content table { width: 100%; border-collapse: collapse; display: block; overflow-x: auto; margin: 12px 0; }
+.message.assistant .message-content th,
+.message.assistant .message-content td { padding: 7px 9px; border: 1px solid #e5e9e5; text-align: left; vertical-align: top; }
+.message.assistant .message-content th { background: #f5f7f4; }
+.message.assistant .message-content blockquote { margin: 10px 0; padding-left: 12px; border-left: 3px solid #bdcfc1; color: #66736a; }
+
+
+.message.assistant .stream-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 5px 10px;
+  border: 1px solid #e7eee8;
+  border-radius: 8px;
+  color: #63766a;
+  background: #f7faf7;
+  font-size: 12px;
+}
+.message.assistant.streaming .stream-status::before {
+  width: 7px;
+  height: 7px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: var(--green);
+  content: "";
+  animation: pulse 1s ease-in-out infinite;
+}
