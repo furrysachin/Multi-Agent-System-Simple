@@ -14,11 +14,11 @@ def test_goa_prefers_india_over_genoa():
 def test_explicit_country_wins_over_default_india_preference():
     rows = [
         {"name": "Goa", "admin1": "Goa", "country": "India", "country_code": "IN"},
-        {"name": "Goa", "admin1": "Somewhere", "country": "Exampleland", "country_code": "EX"},
+        {"name": "Goa", "admin1": "Somewhere", "country": "Italy", "country_code": "IT"},
     ]
-    result = select_geocoding_result("Goa, Exampleland", rows)
+    result = select_geocoding_result("Goa, Italy", rows)
     assert result is not None
-    assert result["country_code"] == "EX"
+    assert result["country_code"] == "IT"
 
 
 def test_state_qualifier_disambiguates_city():
