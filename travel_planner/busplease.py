@@ -168,6 +168,12 @@ def search_buses(
 
     try:
         raw = _call_search_buses(arguments)
+        if raw.get("isError"):
+            blocks = raw.get("content") or []
+            message = " ".join(
+                block.get("text", "") for block in blocks if isinstance(block, dict)
+            )
+            raise BusPleaseError(message or "BusPlease search returned an error.")
         data = _extract_bus_data(raw)
         buses = data.get("buses") or []
         return {
