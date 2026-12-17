@@ -191,7 +191,8 @@ def search_indian_trains(origin_city: str | None, destination_city: str | None,
 
 
 def collect_free_travel_context(origin: str | None, destination: str,
-                                departure_date: str | None = None, travelers: int = 1) -> dict[str, Any]:
+                                departure_date: str | None = None, travelers: int = 1,
+                                origin_iata: str | None = None, destination_iata: str | None = None) -> dict[str, Any]:
     """Best-effort provider aggregation. Individual failures do not fail the trip plan."""
     result: dict[str, Any] = {"retrieved_at": datetime.now(timezone.utc).isoformat()}
     jobs = {
@@ -200,7 +201,7 @@ def collect_free_travel_context(origin: str | None, destination: str,
         "road_route": lambda: get_road_route(origin, destination) if origin else
             {"status": "not_requested", "provider": "OSRM"},
         "places": lambda: get_places(destination),
-        "flight_test_offers": lambda: search_amadeus_test_fares(origin, destination, departure_date, travelers),
+        "flight_test_offers": lambda: search_amadeus_test_fares(origin_iata, destination_iata, departure_date, travelers),
     }
     for name, job in jobs.items():
         try:
