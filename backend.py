@@ -147,7 +147,7 @@ def verification_agent(state: TravelState):
     warnings = find_unsupported_prices(state.get("final_answer", ""), evidence)
     final_answer = state.get("final_answer", "")
     if warnings:
-        final_answer += "\\n\\n**Verification note:** The following displayed price(s) could not be matched to retrieved research and should be treated as unverified: " + ", ".join(warnings) + "."
+        final_answer += "\n\n**Verification note:** The following displayed price(s) could not be matched to retrieved research and should be treated as unverified: " + ", ".join(warnings) + "."
     return {"verification_warnings": warnings, "final_answer": final_answer}
 
 workflow = StateGraph(TravelState)
@@ -241,7 +241,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     yield {"type": "status", "stage": "research", "content": stage_names[node] + " completed."}
                 if node == "verification_agent" and node_update.get("verification_warnings"):
                     warnings = ", ".join(node_update["verification_warnings"])
-                    yield {"type": "token", "content": "\\n\\n**Verification note:** Some displayed prices could not be matched to retrieved research and remain unverified: " + warnings + "."}
+                    yield {"type": "token", "content": "\n\n**Verification note:** Some displayed prices could not be matched to retrieved research and remain unverified: " + warnings + "."}
             required = set(stage_names)
             if required.issubset(completed):
                 yield {"type": "status", "stage": "writing", "content": "Research complete. Writing and verifying your trip plan…"}
