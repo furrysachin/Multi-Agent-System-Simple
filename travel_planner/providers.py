@@ -189,20 +189,23 @@ def search_public_hotel_offers(destination: str, check_in: str | None, check_out
     if not os.getenv("APISH_API_KEY"):
         return {"status": "not_configured", "provider": "API.SH Hotels.com",
                 "reason": "Set APISH_API_KEY; free account includes 1,000 monthly credits."}
+    room_count = max(1, min(8, rooms if rooms > 1 else (adults + 1) // 2))
+    adults_per_room = max(1, min(14, (adults + room_count - 1) // room_count))
     data = _apish_get("/hotels-com/v1/search", {
         "destination": destination, "check_in": check_in, "check_out": check_out,
-        "adults": max(1, min(adults, 14)), "rooms": max(1, min(rooms, 8)),
+        "adults": adults_per_room, "rooms": room_count,
         "sort": "price_asc", "available_only": "true", "raw": 0,
     })
     hotels = data.get("hotels") or []
     return {"status": "public_hotel_results" if hotels else "no_hotels_found",
             "provider": "API.SH Hotels.com", "destination": destination,
             "check_in": check_in, "check_out": check_out,
+            "rooms_requested": room_count, "adults_per_room": adults_per_room,
             "currency": data.get("currency", "USD"), "hotels": hotels[:12],
             "cached": data.get("cached"), "source_fetched_at": data.get("fetched_at"),
             "credits_used": data.get("credits_used"),
             "retrieved_at": datetime.now(timezone.utc).isoformat(),
-            "note": "Public Hotels.com search results; prices are returned in the site's displayed currency (often USD). Availability and prices can change. Booking completes on Hotels.com, not in this app."}
+            "note": "Public Hotels.com search results; prices are returned in the site's displayed currency (often USD). Room count is estimated at roughly two adults per room; confirm actual occupancy. Availability and prices can change. Booking completes on Hotels.com, not in this app."}
 
 
 def search_indian_trains(origin_city: str | None, destination_city: str | None,
