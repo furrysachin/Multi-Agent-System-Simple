@@ -247,7 +247,7 @@ Rules:
     ])
     answer = response.content
     if isinstance(answer, list):
-        answer = "\\n".join(
+        answer = "\n".join(
             str(part.get("text", "")) if isinstance(part, dict) else str(part)
             for part in answer
         ).strip()
