@@ -31,7 +31,7 @@ The graph uses parallel research branches to reduce wall-clock time and one fina
 
 - FreeModel OpenAI-compatible chat endpoint; model configurable by environment.
 - Parallel flight-status and web research for accommodation, transport, food and sightseeing.
-- Free provider enrichment: Open-Meteo destination weather, OSRM city-centre driving estimate, optional OpenTripMap POI discovery, and optional Amadeus TEST flight offers.
+- Free provider enrichment: Open-Meteo destination weather, OSRM city-centre driving estimate, optional OpenTripMap POI discovery, API.SH public Google Flights fares, Hotels.com date-specific hotel offers, Indian Railways schedules/indicative fares, and optional Amadeus TEST offers.
 - SSE status events followed by incremental final-answer tokens.
 - Trip/source/cost/budget Pydantic contracts.
 - Deterministic budget normalization for per-person vs group costs. Remaining budget is not shown when required categories are missing.
@@ -44,8 +44,9 @@ The graph uses parallel research branches to reduce wall-clock time and one fina
 | Need | Current capability | What is still required |
 |---|---|---|
 | Flight schedules/status | AviationStack status feed | Fare/seat provider such as an approved Amadeus/Duffel integration |
-| Flight fares | Optional Amadeus TEST Flight Offers Search | Test offers are cached/limited; production access and billing approval required for live fares |
-| Indian train schedules | Optional API.SH Indian Railways adapter (station search + trains between stations) | 1,000 free credits/month; public timetable/indicative fares only, no seats, PNR or booking |
+| Flight fares | API.SH Google Flights public search; Amadeus TEST fallback | Public displayed prices are read-only and can change; Amadeus TEST is cached/limited |
+| Hotels | API.SH Hotels.com public date search; optional Amadeus TEST | Public listing availability/prices can change; no in-app booking or guarantee |
+| Indian train schedules | API.SH Indian Railways adapter (station search + trains between stations) | 1,000 free credits/month; public timetable/indicative fares only, no seats, PNR or booking |
 | Hotels | Tavily research + optional Amadeus TEST hotel-offer adapter | Amadeus TEST hotel inventory is limited/cached (e.g. selected test cities); live inventory/booking requires approved production supplier access |
 | Weather | Open-Meteo forecast (free non-commercial tier; attribution required) | Commercial use requires a suitable plan/self-hosting |
 | Road distance/time | OSRM public demo between city-centre geocodes | Self-host OSRM or contracted routing SLA for production; driving only |
@@ -122,8 +123,8 @@ transport, hotel, local travel, food, cafes and sightseeing.
 
 1. **Weather:** Open-Meteo works without a key for non-commercial use. Forecast requests are integrated automatically; cite Open-Meteo and show retrieval time.
 2. **Attractions:** create an OpenTripMap account at https://dev.opentripmap.org/ and set `OPENTRIPMAP_API_KEY`. Its free tier is non-commercial and currently lists 5,000 requests/day; POIs do not imply current hours or ticket inventory.
-3. **Flight and hotel offers (test only):** create an app at https://developers.amadeus.com/ and set `AMADEUS_CLIENT_ID` + `AMADEUS_CLIENT_SECRET`. The code calls the Amadeus TEST Flight Offers and Hotel Offers endpoints. Amadeus documents free monthly test quotas, but test data is limited/cached; hotel tests are mainly supported for selected hotel chains and major cities such as London/New York. This is not live bookable inventory. Production access requires moving the app to production and billing details.
-4. **Indian trains:** create an API.SH account at https://api.sh/ and set `APISH_API_KEY`. The free account currently includes 1,000 monthly credits; the Indian Railways endpoints are listed at 1 credit/call. Data includes public train schedules and indicative fares, but not seat availability, PNR or booking. Always verify with IRCTC/authorized seller.
+3. **Public flight, hotel and Indian train search:** create one API.SH account at https://api.sh/ and set `APISH_API_KEY`. Each account currently receives 1,000 free credits/month. This project uses Google Flights search (3 credits/call), Hotels.com date search (2 credits/call), and Indian Railways station/train search (1 credit per endpoint call). These are read-only public search results: fares/availability can change, Indian train results do not include seat availability/PNR/booking, and nothing is purchased. API.SH documents its response cache and `fetched_at` metadata; the planner preserves these fields.
+4. **Amadeus TEST (optional):** create an app at https://developers.amadeus.com/ and set `AMADEUS_CLIENT_ID` + `AMADEUS_CLIENT_SECRET`. The code calls Amadeus TEST Flight Offers and Hotel Offers. Test data is limited/cached; hotel tests are mainly supported for selected chains/cities such as London/New York. It is not live bookable inventory. Production access requires moving the app to production and billing details.
 5. **Road routing:** OSRM public demo is used for city-centre driving estimates only. It has no production SLA; self-host OSRM or choose a contracted provider before public commercial deployment.
 6. **Hotels:** Amadeus test hotel data is limited to selected test chains/cities; no real-time room inventory is promised by this project yet. A hotel supplier/affiliate agreement is needed for bookable inventory.
 
