@@ -37,3 +37,10 @@ def test_indian_train_provider_is_optional_without_key(monkeypatch):
 def test_indian_train_provider_requires_date():
     result = providers.search_indian_trains("Delhi", "Goa", None)
     assert result["status"] == "not_requested"
+
+
+def test_amadeus_hotel_test_provider_is_optional_without_credentials(monkeypatch):
+    monkeypatch.delenv("AMADEUS_CLIENT_ID", raising=False)
+    monkeypatch.delenv("AMADEUS_CLIENT_SECRET", raising=False)
+    result = providers.search_amadeus_test_hotels("LON", "2027-01-10", "2027-01-14", 2)
+    assert result["status"] == "not_configured"
