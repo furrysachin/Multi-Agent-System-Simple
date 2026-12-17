@@ -25,7 +25,7 @@ from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
-from travel_planner.date_parser import extract_trip_dates, extract_city_route
+from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_duration_days
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
 
 AIRPORTS_BY_IATA = airportsdata.load("IATA")
@@ -80,11 +80,12 @@ def request_analyzer(state: TravelState):
     trip_dates = extract_trip_dates(query)
     departure_date = trip_dates[0] if trip_dates else None
     return_date = trip_dates[1] if len(trip_dates) > 1 else None
-    trip_days = int(days_match.group(1)) if days_match else None
+    trip_days = extract_trip_duration_days(query)
     checkout_date = return_date
     if not checkout_date and departure_date and trip_days:
         try:
-            checkout_date = (date.fromisoformat(departure_date) + timedelta(days=max(1, trip_days))).isoformat()
+            # Inclusive trip length: 10–16 Jan is 7 calendar days / 6 hotel nights.
+            checkout_date = (date.fromisoformat(departure_date) + timedelta(days=max(1, trip_days) - 1)).isoformat()
         except ValueError:
             checkout_date = None
     origin_city = _airport_city(origin_iata) or (city_route[0] if city_route else None)
@@ -102,7 +103,7 @@ def request_analyzer(state: TravelState):
         "budget_amount": float(budget_match.group(2).replace(",", "")) if budget_match else None,
         "budget_currency": budget_match.group(1) if budget_match else None,
         "days": trip_days,
-        "dates": (f"{departure_date} to {return_date}" if return_date else departure_date) or "not supplied",
+        "dates": (f"{departure_date} to {return_date or checkout_date}" if departure_date and (return_date or checkout_date) else departure_date) or "not supplied",
     }
     return {"request_context": context}
 
