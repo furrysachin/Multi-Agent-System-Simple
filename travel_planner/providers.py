@@ -12,7 +12,7 @@ import os
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from typing import Any
 
@@ -356,22 +356,33 @@ def search_amadeus_test_hotels(city_code: str | None, check_in: str | None,
 def collect_free_travel_context(origin: str | None, destination: str,
                                 departure_date: str | None = None, travelers: int = 1,
                                 origin_iata: str | None = None, destination_iata: str | None = None,
-                                return_date: str | None = None) -> dict[str, Any]:
+                                return_date: str | None = None,
+                                trip_days: int | None = None) -> dict[str, Any]:
     """Best-effort provider aggregation. Individual failures do not fail the trip plan."""
-    result: dict[str, Any] = {"retrieved_at": datetime.now(timezone.utc).isoformat()}
+    effective_return_date = return_date
+    if not effective_return_date and departure_date and trip_days:
+        try:
+            effective_return_date = (date.fromisoformat(departure_date) + timedelta(days=max(1, trip_days))).isoformat()
+        except ValueError:
+            effective_return_date = None
+    result: dict[str, Any] = {
+        "retrieved_at": datetime.now(timezone.utc).isoformat(),
+        "effective_return_date": effective_return_date,
+        "return_date_basis": "user_provided" if return_date else ("derived_from_trip_days" if effective_return_date else "not_available"),
+    }
     jobs = {
-        "public_flight_fares": lambda: search_public_flight_fares(origin_iata, destination_iata, departure_date, return_date, travelers),
-        "public_hotel_offers": lambda: search_public_hotel_offers(destination, departure_date, return_date, travelers),
+        "public_flight_fares": lambda: search_public_flight_fares(origin_iata, destination_iata, departure_date, effective_return_date, travelers),
+        "public_hotel_offers": lambda: search_public_hotel_offers(destination, departure_date, effective_return_date, travelers),
         "indian_trains": lambda: search_indian_trains(origin, destination, departure_date),
-        "indian_return_trains": lambda: search_indian_trains(destination, origin, return_date) if return_date else {"status": "not_requested", "provider": "API.SH Indian Railways"},
+        "indian_return_trains": lambda: search_indian_trains(destination, origin, effective_return_date) if effective_return_date else {"status": "not_requested", "provider": "API.SH Indian Railways"},
         "weather": lambda: get_weather(destination),
         "road_route": lambda: get_google_maps_route(origin, destination) if os.getenv("APISH_API_KEY") else (get_road_route(origin, destination) if origin else {"status": "not_requested", "provider": "OSRM"}),
         "cafes": lambda: search_google_maps_places(destination, "cafes"),
         "restaurants": lambda: search_google_maps_places(destination, "restaurants"),
         "attractions": lambda: search_google_maps_places(destination, "tourist attractions"),
         "places": lambda: get_places(destination),
-        "flight_test_offers": lambda: search_amadeus_test_fares(origin_iata, destination_iata, departure_date, travelers, return_date),
-        "hotel_test_offers": lambda: search_amadeus_test_hotels(destination_iata, departure_date, return_date, travelers),
+        "flight_test_offers": lambda: search_amadeus_test_fares(origin_iata, destination_iata, departure_date, travelers, effective_return_date),
+        "hotel_test_offers": lambda: search_amadeus_test_hotels(destination_iata, departure_date, effective_return_date, travelers),
     }
     def run_one(name: str, job):
         try:
