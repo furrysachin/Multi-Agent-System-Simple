@@ -146,3 +146,25 @@ textarea::placeholder { color: #a1a7a1; }
 .message.assistant .message-content td { padding: 7px 9px; border: 1px solid #e5e9e5; text-align: left; vertical-align: top; }
 .message.assistant .message-content th { background: #f5f7f4; }
 .message.assistant .message-content blockquote { margin: 10px 0; padding-left: 12px; border-left: 3px solid #bdcfc1; color: #66736a; }
+
+
+.message.assistant .stream-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 5px 10px;
+  border: 1px solid #e7eee8;
+  border-radius: 8px;
+  color: #63766a;
+  background: #f7faf7;
+  font-size: 12px;
+}
+.message.assistant.streaming .stream-status::before {
+  width: 7px;
+  height: 7px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: var(--green);
+  content: "";
+  animation: pulse 1s ease-in-out infinite;
+}
