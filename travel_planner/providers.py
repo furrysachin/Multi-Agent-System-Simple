@@ -160,7 +160,7 @@ def search_public_flight_fares(origin_iata: str | None, destination_iata: str | 
         return {"status": "not_requested", "provider": "API.SH Skyscanner Flights",
                 "reason": "Origin, destination and departure date are required."}
     if not os.getenv("APISH_API_KEY"):
-        return {"status": "not_configured", "provider": "API.SH Google Flights",
+        return {"status": "not_configured", "provider": "API.SH Skyscanner Flights",
                 "reason": "Set APISH_API_KEY; free account includes 1,000 monthly credits."}
     params = {"origin": origin_iata, "destination": destination_iata, "date": departure_date,
               "adults": max(1, min(adults, 9)), "currency": "INR", "market": "IN",
@@ -187,7 +187,7 @@ def search_public_hotel_offers(destination: str, check_in: str | None, check_out
         return {"status": "not_requested", "provider": "API.SH Skyscanner Hotels",
                 "reason": "Destination, check-in and check-out dates are required."}
     if not os.getenv("APISH_API_KEY"):
-        return {"status": "not_configured", "provider": "API.SH Hotels.com",
+        return {"status": "not_configured", "provider": "API.SH Skyscanner Hotels",
                 "reason": "Set APISH_API_KEY; free account includes 1,000 monthly credits."}
     room_count = max(1, min(8, rooms if rooms > 1 else (adults + 1) // 2))
     adults_per_room = max(1, min(14, (adults + room_count - 1) // room_count))
