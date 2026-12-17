@@ -3,7 +3,6 @@ import os
 import re
 import uuid
 import time
-from datetime import date
 from typing import Annotated, TypedDict
 import operator
 import airportsdata
@@ -101,6 +100,15 @@ def request_analyzer(state: TravelState):
     return {"request_context": context}
 
 def flight_agent(state: TravelState):
+    context = state.get("request_context", {})
+    if context.get("departure_date"):
+        return {
+            "flight_results": (
+                "AviationStack live flight-status lookup was skipped: this request is for a dated future trip, "
+                "and AviationStack status data is not a dated fare or future timetable search. "
+                "Use the API.SH Skyscanner fare result in live_provider_context for price comparisons."
+            )
+        }
     return {"flight_results": search_flights(state["user_query"])}
 
 def free_provider_agent(state: TravelState):
@@ -254,7 +262,7 @@ def verification_agent(state: TravelState):
             warnings.append(f"itinerary incomplete: expected Day 1 through Day {requested_days}, found {len(set(rendered_days))} day sections")
     final_answer = state.get("final_answer", "")
     if warnings:
-        final_answer += "\n\n**Verification note:** The following displayed price(s) could not be matched to retrieved research and should be treated as unverified: " + ", ".join(warnings) + "."
+        final_answer += "\n\n**Verification note:** " + "; ".join(warnings) + "."
     return {"verification_warnings": warnings, "final_answer": final_answer}
 
 workflow = StateGraph(TravelState)
