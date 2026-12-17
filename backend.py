@@ -11,7 +11,7 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.postgres import PostgresSaver
 
 from langchain_core.messages import AnyMessage, HumanMessage, AIMessage, SystemMessage
-from langchain_groq import ChatGroq
+from langchain_openai import ChatOpenAI
 from dotenv import load_dotenv
 
 from tools.tavily_tool import tavily_search
@@ -22,13 +22,15 @@ load_dotenv()
 os.environ["SSL_CERT_FILE"] = certifi.where()
 os.environ["REQUESTS_CA_BUNDLE"] = certifi.where()
 
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-if not GROQ_API_KEY:
-    raise ValueError("GROQ_API_KEY is missing. Add it to your .env file.")
+FREEMODEL_API_KEY = os.getenv("FREEMODEL_API_KEY")
+if not FREEMODEL_API_KEY:
+    raise ValueError("FREEMODEL_API_KEY is missing. Add your FreeModel API key to .env.")
 
-llm = ChatGroq(
-    model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
-    api_key=GROQ_API_KEY,
+# FreeModel OpenAI-compatible API. This model is included in the Free plan.
+llm = ChatOpenAI(
+    model=os.getenv("FREEMODEL_MODEL", "deepseek-v4.1-flash-1017"),
+    base_url=os.getenv("FREEMODEL_BASE_URL", "https://freemodel.in/v1"),
+    api_key=FREEMODEL_API_KEY,
     temperature=0,
 )
 
