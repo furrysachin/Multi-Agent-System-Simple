@@ -36,6 +36,8 @@ CITY_ALIASES = {
     "bangalore": "Bengaluru", "bombay": "Mumbai", "calcutta": "Kolkata",
     "madras": "Chennai", "cochin": "Kochi",
     "trivandrum": "Thiruvananthapuram", "poona": "Pune",
+    "allahabad": "Prayagraj", "gurgaon": "Gurugram", "baroda": "Vadodara",
+    "mysore": "Mysuru", "mangalore": "Mangaluru", "belgaum": "Belagavi",
 }
 
 
@@ -110,3 +112,12 @@ def select_geocoding_result(location: str, rows: list[dict[str, Any]]) -> dict[s
     ranked.sort(key=lambda pair: pair[0], reverse=True)
     best_score, best = ranked[0]
     return best if best_score >= 50 else None
+
+
+
+def canonical_city_name(location: str | None) -> str:
+    """Return a provider-friendly city name without country/state suffixes."""
+    if not location:
+        return ""
+    place, _country_code, _state_hint = split_location_query(location)
+    return place.strip()
