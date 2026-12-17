@@ -15,7 +15,7 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.postgres import PostgresSaver
 
 from tools.tavily_tool import tavily_search
-from tools.flight_tool import search_flights
+from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
 from travel_planner.budget import summarize_budget
 from travel_planner.schemas import CostLine
@@ -58,7 +58,10 @@ def request_analyzer(state: TravelState):
     travelers_match = re.search(r"\b(\d{1,2})\s*(?:people|persons|travelers|travellers|लोग)\b", query, re.I)
     budget_match = re.search(r"(₹|INR|USD|\$|EUR|€|¥)\s?([\d,]+)", query, re.I)
     days_match = re.search(r"\b(\d{1,2})\s*[- ]?days?\b", query, re.I)
+    origin_iata, destination_iata = parse_route(query)
     context = {
+        "origin_iata": origin_iata,
+        "destination_iata": destination_iata,
         "travelers": int(travelers_match.group(1)) if travelers_match else 1,
         "budget_amount": float(budget_match.group(2).replace(",", "")) if budget_match else None,
         "budget_currency": budget_match.group(1) if budget_match else None,
@@ -74,8 +77,8 @@ def _research_agent(name: str):
     def run(state: TravelState):
         context = state.get("request_context", {})
         queries = build_research_queries(
-            origin="not supplied",
-            destination=state["user_query"],
+            origin=context.get("origin_iata") or "not supplied",
+            destination=context.get("destination_iata") or state["user_query"],
             dates=context.get("dates", "not supplied"),
             travelers=context.get("travelers", 1),
         )
@@ -142,7 +145,10 @@ def verification_agent(state: TravelState):
         state.get("sightseeing_results", ""),
     ])
     warnings = find_unsupported_prices(state.get("final_answer", ""), evidence)
-    return {"verification_warnings": warnings}
+    final_answer = state.get("final_answer", "")
+    if warnings:
+        final_answer += "\\n\\n**Verification note:** The following displayed price(s) could not be matched to retrieved research and should be treated as unverified: " + ", ".join(warnings) + "."
+    return {"verification_warnings": warnings, "final_answer": final_answer}
 
 workflow = StateGraph(TravelState)
 workflow.add_node("request_analyzer", request_analyzer)
