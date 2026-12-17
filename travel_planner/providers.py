@@ -34,17 +34,22 @@ def _get(url: str, params: dict | None = None) -> dict:
     return response.json()
 
 
-@lru_cache(maxsize=128)
+@lru_cache(maxsize=256)
 def geocode_city(city: str) -> tuple[float, float, str] | None:
-    """Open-Meteo geocoder; cache avoids repeat lookups."""
-    if not city or city.lower() in {"not supplied", "unknown"}:
+    """Resolve city with country/state-aware ranking instead of taking result[0]."""
+    if not city or city.casefold().strip() in {"not supplied", "unknown"}:
         return None
-    data = _get("https://geocoding-api.open-meteo.com/v1/search",
-                {"name": city, "count": 1, "language": "en", "format": "json"})
+    from travel_planner.location_resolver import select_geocoding_result, split_location_query
+
+    place, country_hint, _state_hint = split_location_query(city)
+    params = {"name": place, "count": 10, "language": "en", "format": "json"}
+    if country_hint:
+        params["countryCode"] = country_hint
+    data = _get("https://geocoding-api.open-meteo.com/v1/search", params)
     rows = data.get("results") or []
-    if not rows:
+    item = select_geocoding_result(city, rows)
+    if not item:
         return None
-    item = rows[0]
     label = ", ".join(x for x in [item.get("name"), item.get("admin1"), item.get("country")] if x)
     return float(item["latitude"]), float(item["longitude"]), label
 
