@@ -96,7 +96,7 @@ def flight_agent(state: TravelState):
     return {"flight_results": search_flights(state["user_query"])}
 
 def free_provider_agent(state: TravelState):
-    """Collect free weather, POI and indicative road-distance data plus optional Amadeus TEST offers."""
+    """Collect best-effort weather, fares, hotel offers, train schedules, local places, route estimates and optional Amadeus TEST offers."""
     context = state.get("request_context", {})
     result = collect_free_travel_context(
         origin=context.get("origin_city"),
@@ -165,7 +165,7 @@ Rules:
 - Open-Meteo weather is a forecast with a limited horizon; do not present it as certainty.
 - OSRM is a driving estimate between city-centre coordinates, NOT public transport or a guaranteed ETA.
 - OpenTripMap results are POI discovery only; no live opening hours, admission prices or booking availability.
-- API.SH Google Flights and Hotels.com results are public displayed offers. State the retrieval/cached metadata and displayed currency; prices and availability can change and nothing is booked.\n- API.SH Google Maps place results can support cafe/restaurant/attraction recommendations; preserve provider names, addresses, ratings, review counts and URLs where present. Do not claim current open status unless explicitly returned.\n- Google Maps/OSRM route values are estimates for the specified mode; never describe a driving route as public transit.\n- API.SH Indian Rail results are public schedules/indicative fares only, not seat availability, PNR or booking.\n- Amadeus TEST offers are cached/limited test data, NOT live production fares or bookable inventory. Label them TEST and never mix them with public live search results.\n- Open-Meteo weather is a forecast with a limited horizon; do not present it as certainty.\n- OSRM is a driving estimate between city-centre coordinates, NOT public transport or a guaranteed ETA.\n- OpenTripMap results are POI discovery only; no live opening hours, admission prices or availability.\n- Amadeus TEST offers are cached/limited test data, NOT live production fares or bookable inventory. Label them TEST and never mix them with live prices.
+- API.SH Skyscanner flight and hotel results are public displayed offers. State the retrieval/cached metadata and displayed currency; prices and availability can change and nothing is booked.\n- API.SH Google Maps place results can support cafe/restaurant/attraction recommendations; preserve provider names, addresses, ratings, review counts and URLs where present. Do not claim current open status unless explicitly returned.\n- Google Maps/OSRM route values are estimates for the specified mode; never describe a driving route as public transit.\n- API.SH Indian Rail results are public schedules/indicative fares only, not seat availability, PNR or booking.\n- Amadeus TEST offers are cached/limited test data, NOT live production fares or bookable inventory. Label them TEST and never mix them with public live search results.\n- Open-Meteo weather is a forecast with a limited horizon; do not present it as certainty.\n- OSRM is a driving estimate between city-centre coordinates, NOT public transport or a guaranteed ETA.\n- OpenTripMap results are POI discovery only; no live opening hours, admission prices or availability.\n- Amadeus TEST offers are cached/limited test data, NOT live production fares or bookable inventory. Label them TEST and never mix them with live prices.
 - Do not invent fares, timetables, prices, ratings, opening hours, room availability or URLs. Quote only evidence actually present and label its source and retrieval status.
 - Never claim a reservation or ticket is booked. Provide official/provider links where available.
 - Budget calculations must be based only on numeric, comparable, sourced costs. Separate group total from per-person amounts. If required categories are missing, say so and do not fabricate a remaining balance.
@@ -294,7 +294,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     completed = set()
     stage_names = {
         "flight_agent": "Flight status research",
-        "free_provider_agent": "Weather, places and road-distance APIs",
+        "free_provider_agent": "Flight/hotel fares, trains, weather, places and route APIs",
         "accommodation_agent": "Accommodation research",
         "transport_agent": "Outbound and return transport research",
         "food_agent": "Food and cafe research",
