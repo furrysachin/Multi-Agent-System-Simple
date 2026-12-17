@@ -3,6 +3,7 @@ import os
 import re
 import uuid
 import time
+from datetime import date, timedelta
 from typing import Annotated, TypedDict
 import operator
 import airportsdata
@@ -73,12 +74,19 @@ def request_analyzer(state: TravelState):
     query = state["user_query"]
     travelers_match = re.search(r"\b(\d{1,2})\s*(?:people|persons|travelers|travellers|लोग)\b", query, re.I)
     budget_match = re.search(r"(₹|INR|USD|\$|EUR|€|¥)\s?([\d,]+)", query, re.I)
-    days_match = re.search(r"\b(\d{1,2})\s*[- ]?days?\b", query, re.I)
+    days_match = re.search(r"(?<!\d)(\d{1,2})\s*(?:days?|din|दिन|दिवस)", query, re.I)
     origin_iata, destination_iata = parse_route(query)
     city_route = extract_city_route(query)
     trip_dates = extract_trip_dates(query)
     departure_date = trip_dates[0] if trip_dates else None
     return_date = trip_dates[1] if len(trip_dates) > 1 else None
+    trip_days = int(days_match.group(1)) if days_match else None
+    checkout_date = return_date
+    if not checkout_date and departure_date and trip_days:
+        try:
+            checkout_date = (date.fromisoformat(departure_date) + timedelta(days=max(1, trip_days))).isoformat()
+        except ValueError:
+            checkout_date = None
     origin_city = _airport_city(origin_iata) or (city_route[0] if city_route else None)
     destination_city = _airport_city(destination_iata) or (city_route[1] if city_route else None)
     context = {
@@ -88,10 +96,12 @@ def request_analyzer(state: TravelState):
         "destination_city": destination_city,
         "departure_date": departure_date,
         "return_date": return_date,
+        "checkout_date": checkout_date,
+        "return_date_basis": "user_provided" if return_date else ("derived_from_trip_days" if checkout_date else "not_available"),
         "travelers": int(travelers_match.group(1)) if travelers_match else 1,
         "budget_amount": float(budget_match.group(2).replace(",", "")) if budget_match else None,
         "budget_currency": budget_match.group(1) if budget_match else None,
-        "days": int(days_match.group(1)) if days_match else None,
+        "days": trip_days,
         "dates": (f"{departure_date} to {return_date}" if return_date else departure_date) or "not supplied",
     }
     return {"request_context": context}
@@ -106,6 +116,7 @@ def free_provider_agent(state: TravelState):
     destination_city = context.get("destination_city")
     departure_date = context.get("departure_date")
     return_date = context.get("return_date")
+    checkout_date = context.get("checkout_date") or return_date
     result = collect_free_travel_context(
         origin=origin_city,
         destination=destination_city or state["user_query"],
@@ -114,14 +125,15 @@ def free_provider_agent(state: TravelState):
         origin_iata=context.get("origin_iata"),
         destination_iata=context.get("destination_iata"),
         return_date=return_date,
+        trip_days=context.get("days"),
     )
     if origin_city and destination_city and departure_date:
         result["busplease_buses"] = search_buses(
             origin_city, destination_city, departure_date
         )
-        if return_date:
+        if checkout_date:
             result["busplease_return_buses"] = search_buses(
-                destination_city, origin_city, return_date
+                destination_city, origin_city, checkout_date
             )
     else:
         result["busplease_buses"] = {
