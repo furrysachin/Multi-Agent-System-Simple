@@ -23,6 +23,7 @@ from travel_planner.budget import summarize_budget
 from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices
 from travel_planner.providers import collect_free_travel_context
+from travel_planner.etravelsmart import search_available_buses
 from travel_planner.date_parser import extract_trip_dates
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
 
@@ -98,15 +99,33 @@ def flight_agent(state: TravelState):
 def free_provider_agent(state: TravelState):
     """Collect best-effort weather, fares, hotel offers, train schedules, local places, route estimates and optional Amadeus TEST offers."""
     context = state.get("request_context", {})
+    origin_city = context.get("origin_city")
+    destination_city = context.get("destination_city")
+    departure_date = context.get("departure_date")
+    return_date = context.get("return_date")
     result = collect_free_travel_context(
-        origin=context.get("origin_city"),
-        destination=context.get("destination_city") or state["user_query"],
-        departure_date=context.get("departure_date"),
+        origin=origin_city,
+        destination=destination_city or state["user_query"],
+        departure_date=departure_date,
         travelers=context.get("travelers", 1),
         origin_iata=context.get("origin_iata"),
         destination_iata=context.get("destination_iata"),
-        return_date=context.get("return_date"),
+        return_date=return_date,
     )
+    if origin_city and destination_city and departure_date:
+        result["etravelsmart_buses"] = search_available_buses(
+            origin_city, destination_city, departure_date
+        )
+        if return_date:
+            result["etravelsmart_return_buses"] = search_available_buses(
+                destination_city, origin_city, return_date
+            )
+    else:
+        result["etravelsmart_buses"] = {
+            "status": "not_requested",
+            "provider": "eTravelSmart",
+            "reason": "Recognized origin city, destination city and departure date are required.",
+        }
     return {"live_provider_context": result}
 
 def _research_agent(name: str):
@@ -165,7 +184,7 @@ Rules:
 - Open-Meteo weather is a forecast with a limited horizon; do not present it as certainty.
 - OSRM is a driving estimate between city-centre coordinates, NOT public transport or a guaranteed ETA.
 - OpenTripMap results are POI discovery only; no live opening hours, admission prices or booking availability.
-- API.SH Skyscanner flight and hotel results are public displayed offers. State the retrieval/cached metadata and displayed currency; prices and availability can change and nothing is booked.\n- API.SH Google Maps place results can support cafe/restaurant/attraction recommendations; preserve provider names, addresses, ratings, review counts and URLs where present. Do not claim current open status unless explicitly returned.\n- Google Maps/OSRM route values are estimates for the specified mode; never describe a driving route as public transit.\n- API.SH Indian Rail results are public schedules/indicative fares only, not seat availability, PNR or booking.\n- Amadeus TEST offers are cached/limited test data, NOT live production fares or bookable inventory. Label them TEST and never mix them with public live search results.\n- Open-Meteo weather is a forecast with a limited horizon; do not present it as certainty.\n- OSRM is a driving estimate between city-centre coordinates, NOT public transport or a guaranteed ETA.\n- OpenTripMap results are POI discovery only; no live opening hours, admission prices or availability.\n- Amadeus TEST offers are cached/limited test data, NOT live production fares or bookable inventory. Label them TEST and never mix them with live prices.
+- API.SH Skyscanner flight and hotel results are public displayed offers. State the retrieval/cached metadata and displayed currency; prices and availability can change and nothing is booked.\n- API.SH Google Maps place results can support cafe/restaurant/attraction recommendations; preserve provider names, addresses, ratings, review counts and URLs where present. Do not claim current open status unless explicitly returned.\n- Google Maps/OSRM route values are estimates for the specified mode; never describe a driving route as public transit.\n- API.SH Indian Rail results are public schedules/indicative fares only, not seat availability, PNR or booking.\n- eTravelSmart bus results are provider-returned available-bus inventory, fares, boarding/dropping points and seat-layout data; recheck before booking. This application only searches and displays seat layouts; it does not block or book tickets or cancel them.\n- Amadeus TEST offers are cached/limited test data, NOT live production fares or bookable inventory. Label them TEST and never mix them with public live search results.\n- Open-Meteo weather is a forecast with a limited horizon; do not present it as certainty.\n- OSRM is a driving estimate between city-centre coordinates, NOT public transport or a guaranteed ETA.\n- OpenTripMap results are POI discovery only; no live opening hours, admission prices or availability.\n- Amadeus TEST offers are cached/limited test data, NOT live production fares or bookable inventory. Label them TEST and never mix them with live prices.
 - Do not invent fares, timetables, prices, ratings, opening hours, room availability or URLs. Quote only evidence actually present and label its source and retrieval status.
 - Never claim a reservation or ticket is booked. Provide official/provider links where available.
 - Budget calculations must be based only on numeric, comparable, sourced costs. Separate group total from per-person amounts. If required categories are missing, say so and do not fabricate a remaining balance.
