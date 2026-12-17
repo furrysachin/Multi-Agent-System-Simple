@@ -115,7 +115,7 @@ def _amadeus_token() -> str | None:
 
 
 def search_amadeus_test_fares(origin: str | None, destination: str | None, departure_date: str | None,
-                              adults: int = 1) -> dict[str, Any]:
+                              adults: int = 1, return_date: str | None = None) -> dict[str, Any]:
     """Amadeus test environment only. Cached/limited test offers must never be labelled live."""
     if not (origin and destination and departure_date):
         return {"status": "not_requested", "provider": "Amadeus Test",
@@ -128,7 +128,7 @@ def search_amadeus_test_fares(origin: str | None, destination: str | None, depar
         headers={"Authorization": f"Bearer {token}"},
         params={"originLocationCode": origin, "destinationLocationCode": destination,
                 "departureDate": departure_date, "adults": max(1, min(adults, 9)),
-                "currencyCode": "INR", "max": 5}, timeout=TIMEOUT)
+                "currencyCode": "INR", "max": 5, **({"returnDate": return_date} if return_date else {})}, timeout=TIMEOUT)
     response.raise_for_status()
     offers = response.json().get("data", [])
     return {"status": "test_offers" if offers else "no_test_offers", "provider": "Amadeus Test",
@@ -192,16 +192,18 @@ def search_indian_trains(origin_city: str | None, destination_city: str | None,
 
 def collect_free_travel_context(origin: str | None, destination: str,
                                 departure_date: str | None = None, travelers: int = 1,
-                                origin_iata: str | None = None, destination_iata: str | None = None) -> dict[str, Any]:
+                                origin_iata: str | None = None, destination_iata: str | None = None,
+                                return_date: str | None = None) -> dict[str, Any]:
     """Best-effort provider aggregation. Individual failures do not fail the trip plan."""
     result: dict[str, Any] = {"retrieved_at": datetime.now(timezone.utc).isoformat()}
     jobs = {
         "indian_trains": lambda: search_indian_trains(origin, destination, departure_date),
+        "indian_return_trains": lambda: search_indian_trains(destination, origin, return_date) if return_date else {"status": "not_requested", "provider": "API.SH Indian Railways"},
         "weather": lambda: get_weather(destination),
         "road_route": lambda: get_road_route(origin, destination) if origin else
             {"status": "not_requested", "provider": "OSRM"},
         "places": lambda: get_places(destination),
-        "flight_test_offers": lambda: search_amadeus_test_fares(origin_iata, destination_iata, departure_date, travelers),
+        "flight_test_offers": lambda: search_amadeus_test_fares(origin_iata, destination_iata, departure_date, travelers, return_date),
     }
     for name, job in jobs.items():
         try:
