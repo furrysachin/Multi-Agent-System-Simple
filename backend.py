@@ -50,6 +50,7 @@ class TravelState(TypedDict, total=False):
     food_results: str
     sightseeing_results: str
     budget_results: str
+    live_provider_context: dict
     final_answer: str
     verification_warnings: list[str]
     llm_calls: int
@@ -73,6 +74,17 @@ def request_analyzer(state: TravelState):
 
 def flight_agent(state: TravelState):
     return {"flight_results": search_flights(state["user_query"])}
+
+def free_provider_agent(state: TravelState):
+    """Collect free weather, POI and indicative road-distance data plus optional Amadeus TEST offers."""
+    context = state.get("request_context", {})
+    result = collect_free_travel_context(
+        origin=context.get("origin_iata"),
+        destination=context.get("destination_iata") or state["user_query"],
+        departure_date=context.get("departure_date"),
+        travelers=context.get("travelers", 1),
+    )
+    return {"live_provider_context": result}
 
 def _research_agent(name: str):
     def run(state: TravelState):
@@ -120,12 +132,17 @@ TRANSPORT RESEARCH: {state.get('transport_results', '')}
 FOOD / CAFE RESEARCH: {state.get('food_results', '')}
 SIGHTSEEING RESEARCH: {state.get('sightseeing_results', '')}
 BUDGET ENGINE: {state.get('budget_results', '')}
+FREE PROVIDER DATA (each field includes status and limitations): {state.get('live_provider_context', {})}
 
 Rules:
 - Use the user's actual origin, destination, dates, party size and budget. Ask one essential follow-up only if a route cannot be identified; otherwise state assumptions.
 - Produce a day-by-day itinerary with sensible nearby-area grouping, transfer time considerations, food/cafe suggestions, check-in/check-out timing guidance, and a return journey plan.
 - Clearly distinguish flight status from airfare. AviationStack is NOT a ticket-pricing or seat-availability API.
-- Tavily snippets are web research, NOT live hotel rooms, restaurant availability, train seats or confirmed prices.\n- Open-Meteo weather is a forecast with a limited horizon; do not present it as certainty.\n- OSRM is a driving estimate between city-centre coordinates, NOT public transport or a guaranteed ETA.\n- OpenTripMap results are POI discovery only; no live opening hours, admission prices or availability.\n- Amadeus TEST offers are cached/limited test data, NOT live production fares or bookable inventory. Label them TEST and never mix them with live prices.
+- Tavily snippets are web research, NOT live hotel rooms, restaurant availability, train seats or confirmed prices.
+- Open-Meteo weather is a forecast with a limited horizon; do not present it as certainty.
+- OSRM is a driving estimate between city-centre coordinates, NOT public transport or a guaranteed ETA.
+- OpenTripMap results are POI discovery only; no live opening hours, admission prices or booking availability.
+- Amadeus TEST offers are cached/limited test data, NOT live production fares or bookable inventory. Label them TEST and never mix them with live prices.\n- Open-Meteo weather is a forecast with a limited horizon; do not present it as certainty.\n- OSRM is a driving estimate between city-centre coordinates, NOT public transport or a guaranteed ETA.\n- OpenTripMap results are POI discovery only; no live opening hours, admission prices or availability.\n- Amadeus TEST offers are cached/limited test data, NOT live production fares or bookable inventory. Label them TEST and never mix them with live prices.
 - Do not invent fares, timetables, prices, ratings, opening hours, room availability or URLs. Quote only evidence actually present and label its source and retrieval status.
 - Never claim a reservation or ticket is booked. Provide official/provider links where available.
 - Budget calculations must be based only on numeric, comparable, sourced costs. Separate group total from per-person amounts. If required categories are missing, say so and do not fabricate a remaining balance.
@@ -167,7 +184,7 @@ workflow.add_edge("request_analyzer", [
     "food_agent", "sightseeing_agent", "budget_agent"
 ])
 workflow.add_edge([
-    "flight_agent", "accommodation_agent", "transport_agent",
+    "flight_agent", "free_provider_agent", "accommodation_agent", "transport_agent",
     "food_agent", "sightseeing_agent", "budget_agent"
 ], "final_agent")
 workflow.add_edge("final_agent", "verification_agent")
@@ -192,6 +209,7 @@ def _initial_state(user_input: str):
         "food_results": "",
         "sightseeing_results": "",
         "budget_results": "",
+        "live_provider_context": {},
         "final_answer": "",
         "verification_warnings": [],
         "llm_calls": 0,
@@ -212,7 +230,8 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
         "transport_results": result.get("transport_results", ""),
         "food_results": result.get("food_results", ""),
         "sightseeing_results": result.get("sightseeing_results", ""),
-        "budget_results": result.get("budget_results", ""),\n        "live_provider_context": result.get("live_provider_context", {}),
+        "budget_results": result.get("budget_results", ""),
+        "live_provider_context": result.get("live_provider_context", {}),\n        "live_provider_context": result.get("live_provider_context", {}),
         "verification_warnings": result.get("verification_warnings", []),
         "llm_calls": result.get("llm_calls", 0),
     }
