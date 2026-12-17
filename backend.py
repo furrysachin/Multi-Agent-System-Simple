@@ -154,18 +154,22 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
 
     yield {"type": "status", "stage": "research", "content": "Searching flight information and travel options…"}
 
+    completed_nodes = set()
+    writing_status_sent = False
     for mode, chunk in travel_graph.stream(
         _initial_state(user_input),
         config=config,
         stream_mode=["messages", "updates"],
     ):
         if mode == "updates":
-            completed = set(chunk.keys()) if isinstance(chunk, dict) else set()
-            if "flight_agent" in completed and "hotel_agent" in completed:
+            if isinstance(chunk, dict):
+                completed_nodes.update(chunk.keys())
+            if {"flight_agent", "hotel_agent"}.issubset(completed_nodes) and not writing_status_sent:
+                writing_status_sent = True
                 yield {"type": "status", "stage": "writing", "content": "Research complete. Preparing your trip plan…"}
-            elif "flight_agent" in completed:
+            elif "flight_agent" in completed_nodes and "hotel_agent" not in completed_nodes:
                 yield {"type": "status", "stage": "research", "content": "Flight research complete. Checking accommodation and travel sources…"}
-            elif "hotel_agent" in completed:
+            elif "hotel_agent" in completed_nodes and "flight_agent" not in completed_nodes:
                 yield {"type": "status", "stage": "research", "content": "Web research complete. Checking flight information…"}
         elif mode == "messages":
             message, metadata = chunk
