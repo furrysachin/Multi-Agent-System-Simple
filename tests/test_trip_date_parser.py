@@ -27,3 +27,18 @@ def test_ignores_invalid_calendar_date():
     assert extract_trip_dates("Depart 2026-02-30 and return 2026-03-02") == [
         "2026-03-02"
     ]
+
+
+
+def test_extracts_non_airport_city_route_for_bus_search():
+    from travel_planner.date_parser import extract_city_route
+
+    assert extract_city_route("Find buses from Achanta to Addanki on 2027-01-10") == (
+        "Achanta", "Addanki"
+    )
+
+
+def test_city_route_is_optional_when_no_from_to_phrase():
+    from travel_planner.date_parser import extract_city_route
+
+    assert extract_city_route("Plan a trip to Goa") is None
