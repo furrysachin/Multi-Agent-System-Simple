@@ -178,6 +178,7 @@ def search_buses(
             "journey_date": data.get("date") or journey_date,
             "count": data.get("count", len(buses)),
             "total_buses": data.get("total_buses"),
+            "api_calls": 1,
             "buses": buses,
             "search_url": data.get("search_url"),
             "filters": data.get("filters") or {},
