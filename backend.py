@@ -236,9 +236,12 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     for mode, chunk in travel_graph.stream(_initial_state(user_input), config=config, stream_mode=["messages", "updates"]):
         if mode == "updates" and isinstance(chunk, dict):
             completed.update(chunk.keys())
-            for node in chunk:
+            for node, node_update in chunk.items():
                 if node in stage_names:
                     yield {"type": "status", "stage": "research", "content": stage_names[node] + " completed."}
+                if node == "verification_agent" and node_update.get("verification_warnings"):
+                    warnings = ", ".join(node_update["verification_warnings"])
+                    yield {"type": "token", "content": "\\n\\n**Verification note:** Some displayed prices could not be matched to retrieved research and remain unverified: " + warnings + "."}
             required = set(stage_names)
             if required.issubset(completed):
                 yield {"type": "status", "stage": "writing", "content": "Research complete. Writing and verifying your trip plan…"}
