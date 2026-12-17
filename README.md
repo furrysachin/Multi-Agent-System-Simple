@@ -8,7 +8,7 @@ A FastAPI travel assistant that coordinates flight search, hotel/web research, a
 2. Searches flight information using the AviationStack-backed flight tool.
 3. Searches for hotel information using Tavily.
 4. Runs independent flight and hotel research nodes in parallel.
-5. Uses Groq's `openai/gpt-oss-120b` model for itinerary generation and final response synthesis.
+5. Uses FreeModel's free-tier `deepseek-v4.1-flash-1017` model for itinerary generation and final response synthesis.
 6. Persists graph checkpoints with PostgreSQL and tracks actual LLM calls (not tool-node executions).
 
 The graph is a parallel research-and-synthesis workflow. It does not currently perform autonomous booking or dynamic planner-based routing.
@@ -28,9 +28,9 @@ LangGraph state workflow
    |
    +--> Flight research agent (AviationStack) --+
    |                                            |
-   +--> Hotel research agent (Tavily) ----------+--> Itinerary specialist (Groq)
+   +--> Hotel research agent (Tavily) ----------+--> Itinerary specialist (FreeModel)
                                                 |
-                                                +--> Final response (Groq)
+                                                +--> Final response (FreeModel)
    |
    v
 PostgreSQL checkpoint store (thread_id)
@@ -45,7 +45,7 @@ Separate MCP stdio server
 - Python 3.11+
 - FastAPI, Uvicorn, Pydantic
 - LangGraph and LangChain
-- Groq API via LangChain's ChatGroq
+- FreeModel OpenAI-compatible API via LangChain's ChatOpenAI
 - Tavily search
 - AviationStack flight search integration
 - PostgreSQL with psycopg and LangGraph Postgres checkpointing
@@ -56,7 +56,7 @@ Separate MCP stdio server
 
 - Python 3.11+
 - PostgreSQL database
-- Groq API key
+- FreeModel API key (free-tier model available)
 - Tavily API key
 - AviationStack API key
 - Docker Desktop (optional)
@@ -66,7 +66,9 @@ Separate MCP stdio server
 Create a `.env` file in the project root:
 
 ```env
-GROQ_API_KEY=your_groq_api_key
+FREEMODEL_API_KEY=your_freemodel_api_key
+FREEMODEL_BASE_URL=https://freemodel.in/v1
+FREEMODEL_MODEL=deepseek-v4.1-flash-1017
 TAVILY_API_KEY=your_tavily_api_key
 AVIATIONSTACK_API_KEY=your_aviationstack_api_key
 # Optional fallback origin (IATA code). Without it, destination-only requests ask for an origin.
@@ -127,7 +129,7 @@ pytest -q
 
 The tests cover common city/country-to-airport mappings, route parsing in both directions, the missing-origin guard, API input validation, and the liveness endpoint. GitHub Actions runs these tests on pushes to `main` and feature branches and on pull requests to `main`.
 
-These are offline regression tests. They do not prove that Groq, Tavily, AviationStack, or PostgreSQL credentials and live services are working. A live integration run is still required with your own environment variables.
+These are offline regression tests. They do not prove that FreeModel, Tavily, AviationStack, or PostgreSQL credentials and live services are working. A live integration run is still required with your own environment variables.
 
 ## MCP tools
 
