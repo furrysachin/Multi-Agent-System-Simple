@@ -54,6 +54,9 @@ def _rpc(session: requests.Session, message: dict[str, Any],
     if session_id:
         headers["MCP-Session-Id"] = session_id
     response = session.post(MCP_URL, json=message, headers=headers, timeout=TIMEOUT)
+    returned_session = response.headers.get("Mcp-Session-Id") or response.headers.get("mcp-session-id")
+    if returned_session:
+        session.headers["MCP-Session-Id"] = returned_session
     if notification and response.status_code == 202:
         return {}
     return _decode_rpc_response(response)
@@ -75,8 +78,7 @@ def _call_search_buses(arguments: dict[str, Any]) -> dict[str, Any]:
         if initialize.get("error"):
             raise BusPleaseError(initialize["error"].get("message", "MCP initialization failed."))
         session_id = None
-        # requests.Response headers are consumed inside _rpc; MCP servers may be
-        # stateless. A session id is therefore optional for this public endpoint.
+        # _rpc stores an MCP-Session-Id on the requests session when the server issues one.
         _rpc(session, {
             "jsonrpc": "2.0",
             "method": "notifications/initialized",
