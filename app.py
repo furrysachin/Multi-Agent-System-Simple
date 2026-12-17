@@ -50,7 +50,7 @@ async def bus_search(request: BusSearchRequest):
         request.destination_city.strip(),
         request.journey_date,
     )
-    if result.get("status") == "invalid_route":
+    if result.get("status") in {"invalid_route", "invalid_date"}:
         raise HTTPException(status_code=422, detail=result["reason"])
     return result
 
