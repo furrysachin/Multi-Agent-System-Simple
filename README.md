@@ -119,6 +119,10 @@ Total group budget ₹50,000. Include outbound and return
 transport, hotel, local travel, food, cafes and sightseeing.
 ```
 
+## eTravelSmart bus integration
+
+The project includes read-only eTravelSmart bus station search, available-bus search and seat-layout endpoints. It uses HTTP Digest Authentication (username/email + password), not an API key. ETS must provide the real API base URL and allowlist the backend's stable outbound IP. Ticket blocking, booking and cancellation remain disabled. See [eTravelSmart setup](docs/ETRAVELSMART_BUS_API.md).
+
 ## Free provider setup
 
 1. **Weather:** Open-Meteo works without a key for non-commercial use. Forecast requests are integrated automatically; cite Open-Meteo and show retrieval time.
