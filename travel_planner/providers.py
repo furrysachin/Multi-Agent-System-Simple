@@ -155,57 +155,58 @@ def _apish_get(path: str, params: dict) -> dict:
 def search_public_flight_fares(origin_iata: str | None, destination_iata: str | None,
                                departure_date: str | None, return_date: str | None,
                                adults: int = 1) -> dict[str, Any]:
-    """Public Google Flights fare search through API.SH; read-only, not a booking."""
+    """Public Skyscanner fare search through API.SH; INR/India market, read-only, not a booking."""
     if not (origin_iata and destination_iata and departure_date):
-        return {"status": "not_requested", "provider": "API.SH Google Flights",
+        return {"status": "not_requested", "provider": "API.SH Skyscanner Flights",
                 "reason": "Origin, destination and departure date are required."}
     if not os.getenv("APISH_API_KEY"):
         return {"status": "not_configured", "provider": "API.SH Google Flights",
                 "reason": "Set APISH_API_KEY; free account includes 1,000 monthly credits."}
-    params = {"origin": origin_iata, "destination": destination_iata, "depart": departure_date,
-              "adults": max(1, min(adults, 9)), "currency": "INR", "cabin": "economy",
-              "sort": "price", "raw": 0}
+    params = {"origin": origin_iata, "destination": destination_iata, "date": departure_date,
+              "adults": max(1, min(adults, 9)), "currency": "INR", "market": "IN",
+              "cabin": "economy", "sort": "cheapest", "limit": 12, "raw": 0}
     if return_date:
-        params["return"] = return_date
-    data = _apish_get("/google-flights/v1/search", params)
-    flights = data.get("flights") or []
+        params["return_date"] = return_date
+    data = _apish_get("/skyscanner/v1/flights", params)
+    flights = data.get("itineraries") or []
     return {"status": "public_fare_results" if flights else "no_fares_found",
             "provider": "API.SH Google Flights", "origin": origin_iata,
             "destination": destination_iata, "departure_date": departure_date,
             "return_date": return_date, "currency": data.get("currency", "INR"),
-            "price_insight": data.get("price_insight"), "flights": flights[:12],
+            "search_complete": data.get("complete"), "flights": flights[:12],
             "cached": data.get("cached"), "source_fetched_at": data.get("fetched_at"),
             "credits_used": data.get("credits_used"),
             "retrieved_at": datetime.now(timezone.utc).isoformat(),
-            "note": "Public Google Flights search results, read-only. Prices and seats can change; not a ticket hold, guarantee or booking. Recheck with airline/seller before purchase."}
+            "note": "Public Skyscanner search results in India market. Quote age is provided per booking-site offer; prices and seats can change. Not a ticket hold, guarantee or booking. Recheck with airline/seller before purchase."}
 
 
 def search_public_hotel_offers(destination: str, check_in: str | None, check_out: str | None,
                                adults: int = 1, rooms: int = 1) -> dict[str, Any]:
-    """Hotels.com public search via API.SH; date-priced listings, no in-app booking."""
+    """Skyscanner public hotel search via API.SH; INR/India market, date-priced listings, no in-app booking."""
     if not (destination and check_in and check_out):
-        return {"status": "not_requested", "provider": "API.SH Hotels.com",
+        return {"status": "not_requested", "provider": "API.SH Skyscanner Hotels",
                 "reason": "Destination, check-in and check-out dates are required."}
     if not os.getenv("APISH_API_KEY"):
         return {"status": "not_configured", "provider": "API.SH Hotels.com",
                 "reason": "Set APISH_API_KEY; free account includes 1,000 monthly credits."}
     room_count = max(1, min(8, rooms if rooms > 1 else (adults + 1) // 2))
     adults_per_room = max(1, min(14, (adults + room_count - 1) // room_count))
-    data = _apish_get("/hotels-com/v1/search", {
-        "destination": destination, "check_in": check_in, "check_out": check_out,
+    data = _apish_get("/skyscanner/v1/hotels", {
+        "q": destination, "checkin": check_in, "checkout": check_out,
         "adults": adults_per_room, "rooms": room_count,
-        "sort": "price_asc", "available_only": "true", "raw": 0,
+        "sort": "price", "price_type": "total", "market": "IN", "currency": "INR",
+        "limit": 12, "raw": 0,
     })
     hotels = data.get("hotels") or []
     return {"status": "public_hotel_results" if hotels else "no_hotels_found",
             "provider": "API.SH Hotels.com", "destination": destination,
             "check_in": check_in, "check_out": check_out,
             "rooms_requested": room_count, "adults_per_room": adults_per_room,
-            "currency": data.get("currency", "USD"), "hotels": hotels[:12],
+            "currency": data.get("currency", "INR"), "median_price": data.get("median_price"), "hotels": hotels[:12],
             "cached": data.get("cached"), "source_fetched_at": data.get("fetched_at"),
             "credits_used": data.get("credits_used"),
             "retrieved_at": datetime.now(timezone.utc).isoformat(),
-            "note": "Public Hotels.com search results; prices are returned in the site's displayed currency (often USD). Room count is estimated at roughly two adults per room; confirm actual occupancy. Availability and prices can change. Booking completes on Hotels.com, not in this app."}
+            "note": "Public Skyscanner hotel search in India market/INR. Room count is estimated at roughly two adults per room; confirm actual occupancy. Availability and prices can change. Booking completes on the selected booking site, not in this app."}
 
 
 def search_indian_trains(origin_city: str | None, destination_city: str | None,
