@@ -51,6 +51,7 @@ llm = ChatOpenAI(
     streaming=True,
     max_retries=2,
     timeout=60,
+    max_tokens=6000,
 )
 
 class TravelState(TypedDict, total=False):
@@ -197,7 +198,7 @@ Rules:
 - Use the user's actual origin, destination, dates, party size and budget. Ask one essential follow-up only if a route cannot be identified; otherwise state assumptions.
 - Produce a day-by-day itinerary with sensible nearby-area grouping, transfer time considerations, food/cafe suggestions, check-in/check-out timing guidance, and a return journey plan.
 - Clearly distinguish flight status from airfare. AviationStack is NOT a ticket-pricing or seat-availability API.
-- Tavily snippets are web research, NOT live hotel rooms, restaurant availability, train seats or confirmed prices.
+- Tavily snippets are web research, NOT live hotel rooms, restaurant availability, train seats or confirmed prices. Never use undated or off-date hotel prices as quotes or trip totals. A hotel price may be shown only when the named property and requested check-in/check-out dates are explicitly present in provider evidence; otherwise show "Not available".
 - Open-Meteo weather is a forecast with a limited horizon; do not present it as certainty.
 - OSRM is a driving estimate between city-centre coordinates, NOT public transport or a guaranteed ETA.
 - OpenTripMap results are POI discovery only; no live opening hours, admission prices or booking availability.
@@ -215,7 +216,7 @@ Rules:
   ## 3. Budget Breakdown
   Use a table with item, per-person cost, group total, basis/source, and status. Keep currencies and units consistent. Show arithmetic only for comparable numeric evidence. If costs are missing, label them "Not available" and state why a total/remaining balance cannot be calculated. If the user gives a total budget, propose clearly labeled spending caps, not fake quotes.
   ## 4. Hotel Shortlist
-  Recommend 2–4 suitable properties only when actual provider/research evidence names them. Table columns: hotel, area, rating (only if sourced), nightly price, total stay estimate, source/status, and why it fits. If no named properties or live rates were found, give area recommendations separately and say hotel inventory was not verified. Never call an area recommendation a hotel.
+  Recommend 2–4 suitable properties only from date-matched public_hotel_offers provider results that include a hotel name. Do not populate hotel rates from generic web snippets, event/conference rates, or prices for different dates. If the provider did not return named hotels with prices for the requested stay, say no date-matched hotel offers were returned and give area recommendations separately. Never call an area recommendation a hotel.
   ## 5. Day-by-Day Itinerary
   Create one subsection per day (### Day 1 — date — area/theme). Include morning, afternoon, evening, sensible nearby-area grouping, realistic transfer notes, and meal suggestions only when supported. Make arrival and departure days light. Don't schedule attractions on known closure days; if dates are unknown, flag opening days for verification.
   ## 6. Where to Stay / Area Guide
