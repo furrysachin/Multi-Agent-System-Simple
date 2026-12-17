@@ -363,6 +363,18 @@ def parse_route(query: str):
         arr = codes[1].upper()
         return dep, arr
 
+    # Pattern: X to Y (common natural-language trip request, e.g. "Mumbai to Delhi 7 din")
+    match = re.search(
+        r"\\b([A-Za-z][A-Za-z .'-]*?)\\s+\\bto\\s+([A-Za-z][A-Za-z .'-]*?)(?=\\s+(?:\\d|on\\b|for\\b|with\\b|return\\b|round\\b|budget\\b|under\\b|including\\b)|[,?.!]|$)",
+        q_lower,
+    )
+    if match and not match.group(1).strip().startswith("from "):
+        origin_text, dest_text = match.groups()
+        dep_iata = resolve_location_to_iata(origin_text)
+        arr_iata = resolve_location_to_iata(dest_text)
+        if dep_iata or arr_iata:
+            return dep_iata, arr_iata
+
     # Pattern: from X to Y
     match = re.search(
         r"\bfrom\s+(.+?)\s+\bto\s+(.+?)(?:\s+(?:on|for|under|including|with|in|at)\b|[.!?]|$)",
