@@ -34,17 +34,22 @@ def _get(url: str, params: dict | None = None) -> dict:
     return response.json()
 
 
-@lru_cache(maxsize=128)
+@lru_cache(maxsize=256)
 def geocode_city(city: str) -> tuple[float, float, str] | None:
-    """Open-Meteo geocoder; cache avoids repeat lookups."""
-    if not city or city.lower() in {"not supplied", "unknown"}:
+    """Resolve city with country/state-aware ranking instead of taking result[0]."""
+    if not city or city.casefold().strip() in {"not supplied", "unknown"}:
         return None
-    data = _get("https://geocoding-api.open-meteo.com/v1/search",
-                {"name": city, "count": 1, "language": "en", "format": "json"})
+    from travel_planner.location_resolver import select_geocoding_result, split_location_query
+
+    place, country_hint, _state_hint = split_location_query(city)
+    params = {"name": place, "count": 10, "language": "en", "format": "json"}
+    if country_hint:
+        params["countryCode"] = country_hint
+    data = _get("https://geocoding-api.open-meteo.com/v1/search", params)
     rows = data.get("results") or []
-    if not rows:
+    item = select_geocoding_result(city, rows)
+    if not item:
         return None
-    item = rows[0]
     label = ", ".join(x for x in [item.get("name"), item.get("admin1"), item.get("country")] if x)
     return float(item["latitude"]), float(item["longitude"]), label
 
@@ -310,10 +315,43 @@ def search_indian_trains(origin_city: str | None, destination_city: str | None,
         station_queries = {
             "mumbai": ["Mumbai", "Mumbai Central", "Chhatrapati Shivaji Maharaj Terminus", "Dadar"],
             "delhi": ["Delhi", "New Delhi", "Hazrat Nizamuddin", "Delhi Sarai Rohilla"],
+            "goa": ["Goa", "Madgaon", "Thivim", "Vasco da Gama"],
+            "pune": ["Pune", "Pune Junction"],
+            "jaipur": ["Jaipur", "Jaipur Junction"],
+            "bhopal": ["Bhopal", "Bhopal Junction"],
+            "indore": ["Indore", "Indore Junction"],
+            "lucknow": ["Lucknow", "Lucknow Junction"],
+            "varanasi": ["Varanasi", "Varanasi Junction", "Banaras"],
+            "agra": ["Agra", "Agra Cantt"],
+            "patna": ["Patna", "Patna Junction"],
+            "hyderabad": ["Hyderabad", "Secunderabad Junction"],
+            "bengaluru": ["Bengaluru", "KSR Bengaluru", "Yesvantpur"],
+            "bangalore": ["Bengaluru", "KSR Bengaluru", "Yesvantpur"],
+            "chennai": ["Chennai", "Chennai Central", "Chennai Egmore"],
+            "kolkata": ["Kolkata", "Howrah Junction", "Sealdah"],
+            "ahmedabad": ["Ahmedabad", "Ahmedabad Junction"],
+            "kochi": ["Kochi", "Ernakulam Junction"],
+            "coimbatore": ["Coimbatore", "Coimbatore Junction"],
+            "madurai": ["Madurai", "Madurai Junction"],
+            "visakhapatnam": ["Visakhapatnam"],
+            "vijayawada": ["Vijayawada", "Vijayawada Junction"],
+            "guwahati": ["Guwahati"],
+            "bhubaneswar": ["Bhubaneswar"],
+            "ranchi": ["Ranchi", "Ranchi Junction"],
+            "dehradun": ["Dehradun"],
+            "amritsar": ["Amritsar", "Amritsar Junction"],
+            "surat": ["Surat"],
+            "vadodara": ["Vadodara", "Vadodara Junction"],
+            "jodhpur": ["Jodhpur", "Jodhpur Junction"],
+            "udaipur": ["Udaipur", "Udaipur City"],
+            "mysuru": ["Mysuru", "Mysuru Junction"],
+            "thiruvananthapuram": ["Thiruvananthapuram", "Thiruvananthapuram Central"],
         }
 
         def find_station_rows(city: str, label: str) -> list[dict[str, Any]]:
-            candidates = station_queries.get(city.casefold(), [city])
+            from travel_planner.location_resolver import canonical_city_name
+            city_name = canonical_city_name(city) or city
+            candidates = station_queries.get(city.casefold(), station_queries.get(city_name.casefold(), [city_name]))
             for station_query in candidates:
                 try:
                     payload = _apish_get(

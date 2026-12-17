@@ -53,27 +53,36 @@ function renderHotelCards(container, hotels) {
   hotels.forEach((hotel) => {
     const card = document.createElement('article');
     card.className = 'hotel-card';
-    if (hotel.image_url && /^https?:\\/\\//i.test(hotel.image_url)) {
+    const media = document.createElement('div');
+    media.className = 'hotel-card-media';
+    if (hotel.image_url && /^https?:\/\//i.test(hotel.image_url)) {
       const image = document.createElement('img');
       image.className = 'hotel-card-image';
       image.src = hotel.image_url;
       image.alt = hotel.name ? `Photo of ${hotel.name}` : 'Hotel photo';
       image.loading = 'lazy';
       image.referrerPolicy = 'no-referrer';
-      image.onerror = () => image.remove();
-      card.append(image);
+      image.onerror = () => {
+        image.remove();
+        const fallback = document.createElement('div');
+        fallback.className = 'hotel-card-no-image';
+        fallback.textContent = 'Hotel photo unavailable';
+        media.append(fallback);
+      };
+      media.append(image);
     } else {
       const placeholder = document.createElement('div');
       placeholder.className = 'hotel-card-no-image';
       placeholder.textContent = 'Photo not provided by source';
-      card.append(placeholder);
+      media.append(placeholder);
     }
+    card.append(media);
     const body = document.createElement('div');
     body.className = 'hotel-card-body';
     const name = document.createElement('h4');
     name.textContent = hotel.name || 'Hotel listing';
     body.append(name);
-    if (hotel.booking_url && /^https?:\\/\\//i.test(hotel.booking_url)) {
+    if (hotel.booking_url && /^https?:\/\//i.test(hotel.booking_url)) {
       const link = document.createElement('a');
       link.className = 'hotel-booking-link';
       link.href = hotel.booking_url;

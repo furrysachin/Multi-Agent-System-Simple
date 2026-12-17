@@ -42,3 +42,22 @@ def test_city_route_is_optional_when_no_from_to_phrase():
     from travel_planner.date_parser import extract_city_route
 
     assert extract_city_route("Plan a trip to Goa") is None
+
+
+
+def test_concise_city_route_is_supported():
+    from travel_planner.date_parser import extract_city_route
+
+    assert extract_city_route("Pune to Goa for 2 people") == ("Pune", "Goa")
+
+
+def test_instruction_phrase_is_not_mistaken_for_route_origin():
+    from travel_planner.date_parser import extract_city_route
+
+    assert extract_city_route("Plan a trip to Goa") is None
+
+
+def test_reverse_city_route_is_supported():
+    from travel_planner.date_parser import extract_city_route
+
+    assert extract_city_route("Plan a trip to Goa from Pune for 2 people") == ("Pune", "Goa")

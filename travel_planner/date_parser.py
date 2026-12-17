@@ -47,14 +47,37 @@ _ROUTE_PATTERN = re.compile(
     r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including)\b|[,?.!]|$)",
     re.IGNORECASE,
 )
+_REVERSE_ROUTE_PATTERN = re.compile(
+    r"\bto\s+([A-Za-z][A-Za-z .'-]*?)\s+from\s+"
+    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including)\b|[,?.!]|$)",
+    re.IGNORECASE,
+)
+_CONCISE_ROUTE_PATTERN = re.compile(
+    r"^\s*(?!plan\b|find\b|search\b|book\b|show\b|get\b|need\b|want\b|"
+    r"looking\b|help\b|suggest\b|recommend\b)"
+    r"([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
+    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including)\b|[,?.!]|$)",
+    re.IGNORECASE,
+)
 
 
 def extract_city_route(query: str) -> tuple[str, str] | None:
-    """Extract explicit 'from CITY to CITY' names, including non-airport bus towns."""
-    match = _ROUTE_PATTERN.search(query or "")
-    if not match:
-        return None
-    origin, destination = (part.strip(" ,.") for part in match.groups())
+    """Extract explicit city routes in from/to, to/from, or concise City-to-City form."""
+    query = query or ""
+    match = _ROUTE_PATTERN.search(query)
+    if match:
+        origin, destination = match.groups()
+    else:
+        reverse = _REVERSE_ROUTE_PATTERN.search(query)
+        if reverse:
+            destination, origin = reverse.groups()
+        else:
+            concise = _CONCISE_ROUTE_PATTERN.search(query)
+            if not concise:
+                return None
+            origin, destination = concise.groups()
+
+    origin, destination = (part.strip(" ,.") for part in (origin, destination))
     if not origin or not destination or origin.casefold() == destination.casefold():
         return None
     return origin, destination

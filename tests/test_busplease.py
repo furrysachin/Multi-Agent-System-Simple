@@ -74,3 +74,24 @@ def test_mcp_tool_error_is_not_reported_as_empty_inventory(monkeypatch):
     result = busplease.search_buses("Pune", "Mumbai", "2027-01-10")
     assert result["status"] == "provider_error"
     assert "rate limited" in result["reason"]
+
+
+def test_search_normalizes_common_indian_city_aliases(monkeypatch):
+    calls = []
+
+    def fake_call(arguments):
+        calls.append(arguments)
+        return {"structuredContent": {"buses": [], "from": arguments["from"],
+                                      "to": arguments["to"], "date": arguments["date"]}}
+
+    monkeypatch.setattr(busplease, "_call_search_buses", fake_call)
+    result = busplease.search_buses("Bangalore", "Mysore", "2027-01-10")
+
+    assert result["status"] == "no_buses_found"
+    assert calls[0]["from"] == "Bengaluru"
+    assert calls[0]["to"] == "Mysuru"
+
+
+def test_aliases_that_resolve_to_same_city_are_rejected():
+    result = busplease.search_buses("Bangalore", "Bengaluru", "2027-01-10")
+    assert result["status"] == "invalid_route"

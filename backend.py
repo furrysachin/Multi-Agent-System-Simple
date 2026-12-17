@@ -24,6 +24,7 @@ from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
+from travel_planner.location_resolver import canonical_city_name
 from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_duration_days, derive_checkout_date
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
 from travel_planner.prompt_context import compact_prompt_context
@@ -84,8 +85,10 @@ def request_analyzer(state: TravelState):
     return_date = trip_dates[1] if len(trip_dates) > 1 else None
     trip_days = extract_trip_duration_days(query)
     checkout_date = return_date or derive_checkout_date(departure_date, trip_days)
-    origin_city = _airport_city(origin_iata) or (city_route[0] if city_route else None)
-    destination_city = _airport_city(destination_iata) or (city_route[1] if city_route else None)
+    # Preserve the names the traveller actually typed. IATA codes are an adapter detail;
+    # an airport code such as GOA must never overwrite the city name "Goa".
+    origin_city = (city_route[0] if city_route else None) or _airport_city(origin_iata)
+    destination_city = (city_route[1] if city_route else None) or _airport_city(destination_iata)
     context = {
         "origin_iata": origin_iata,
         "destination_iata": destination_iata,
@@ -134,12 +137,16 @@ def free_provider_agent(state: TravelState):
         trip_days=context.get("days"),
     )
     if origin_city and destination_city and departure_date:
+        # Normalize provider-facing city names here as well as in the adapter:
+        # this keeps alternate search implementations and tests consistent.
+        bus_origin = canonical_city_name(origin_city)
+        bus_destination = canonical_city_name(destination_city)
         result["busplease_buses"] = search_buses(
-            origin_city, destination_city, departure_date
+            bus_origin, bus_destination, departure_date
         )
         if checkout_date:
             result["busplease_return_buses"] = search_buses(
-                destination_city, origin_city, checkout_date
+                bus_destination, bus_origin, checkout_date
             )
     else:
         result["busplease_buses"] = {

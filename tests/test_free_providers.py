@@ -68,3 +68,26 @@ def test_google_maps_route_is_optional_without_key(monkeypatch):
     monkeypatch.delenv("APISH_API_KEY", raising=False)
     result = providers.get_google_maps_route("Delhi", "Goa")
     assert result["status"] == "not_configured"
+
+
+
+def test_geocoder_ranks_indian_goa_above_similar_foreign_results(monkeypatch):
+    def fake_get(url, params):
+        assert params["count"] == 10
+        return {"results": [
+            {"name": "Genova", "admin1": "Liguria", "country": "Italy",
+             "country_code": "IT", "latitude": 44.4, "longitude": 8.9},
+            {"name": "Goa", "admin1": "Goa", "country": "India",
+             "country_code": "IN", "latitude": 15.3, "longitude": 74.1},
+        ]}
+
+    monkeypatch.setattr(providers, "_get", fake_get)
+    providers.geocode_city.cache_clear()
+    try:
+        result = providers.geocode_city("Goa")
+    finally:
+        providers.geocode_city.cache_clear()
+
+    assert result is not None
+    assert result[2] == "Goa, Goa, India"
+    assert result[0] == 15.3
