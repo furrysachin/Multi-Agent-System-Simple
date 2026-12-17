@@ -25,3 +25,15 @@ def test_open_trip_map_requires_optional_key(monkeypatch):
     monkeypatch.delenv("OPENTRIPMAP_API_KEY", raising=False)
     result = providers.get_places("Goa")
     assert result["status"] == "not_configured"
+
+
+def test_indian_train_provider_is_optional_without_key(monkeypatch):
+    monkeypatch.delenv("APISH_API_KEY", raising=False)
+    result = providers.search_indian_trains("Delhi", "Goa", "2027-01-10")
+    assert result["status"] == "not_configured"
+    assert result["provider"] == "API.SH Indian Railways"
+
+
+def test_indian_train_provider_requires_date():
+    result = providers.search_indian_trains("Delhi", "Goa", None)
+    assert result["status"] == "not_requested"
