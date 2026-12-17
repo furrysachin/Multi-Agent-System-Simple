@@ -33,7 +33,7 @@ INDIA_STATES_AND_UTS = {
 }
 
 CITY_ALIASES = {
-    "bangalore": "Bengaluru", "bombay": "Mumbai", "calcutta": "Kolkata",
+    "bangalore": "Bengaluru", "bombay": "Mumbai", "delhi": "New Delhi", "calcutta": "Kolkata",
     "madras": "Chennai", "cochin": "Kochi",
     "trivandrum": "Thiruvananthapuram", "poona": "Pune",
     "allahabad": "Prayagraj", "gurgaon": "Gurugram", "baroda": "Vadodara",
