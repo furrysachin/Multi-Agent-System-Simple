@@ -24,6 +24,7 @@ from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
+from travel_planner.location_resolver import canonical_city_name
 from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_duration_days, derive_checkout_date
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
 from travel_planner.prompt_context import compact_prompt_context
@@ -136,12 +137,16 @@ def free_provider_agent(state: TravelState):
         trip_days=context.get("days"),
     )
     if origin_city and destination_city and departure_date:
+        # Normalize provider-facing city names here as well as in the adapter:
+        # this keeps alternate search implementations and tests consistent.
+        bus_origin = canonical_city_name(origin_city)
+        bus_destination = canonical_city_name(destination_city)
         result["busplease_buses"] = search_buses(
-            origin_city, destination_city, departure_date
+            bus_origin, bus_destination, departure_date
         )
         if checkout_date:
             result["busplease_return_buses"] = search_buses(
-                destination_city, origin_city, checkout_date
+                bus_destination, bus_origin, checkout_date
             )
     else:
         result["busplease_buses"] = {
