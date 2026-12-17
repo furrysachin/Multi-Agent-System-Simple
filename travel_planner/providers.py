@@ -349,7 +349,9 @@ def search_indian_trains(origin_city: str | None, destination_city: str | None,
         }
 
         def find_station_rows(city: str, label: str) -> list[dict[str, Any]]:
-            candidates = station_queries.get(city.casefold(), [city])
+            from travel_planner.location_resolver import canonical_city_name
+            city_name = canonical_city_name(city) or city
+            candidates = station_queries.get(city.casefold(), station_queries.get(city_name.casefold(), [city_name]))
             for station_query in candidates:
                 try:
                     payload = _apish_get(
