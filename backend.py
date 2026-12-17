@@ -3,7 +3,7 @@ import os
 import re
 import uuid
 import time
-from datetime import date, timedelta
+from datetime import date
 from typing import Annotated, TypedDict
 import operator
 import airportsdata
@@ -25,7 +25,7 @@ from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
-from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_duration_days
+from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_duration_days, derive_checkout_date
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
 
 AIRPORTS_BY_IATA = airportsdata.load("IATA")
@@ -74,20 +74,13 @@ def request_analyzer(state: TravelState):
     query = state["user_query"]
     travelers_match = re.search(r"\b(\d{1,2})\s*(?:people|persons|travelers|travellers|लोग)\b", query, re.I)
     budget_match = re.search(r"(₹|INR|USD|\$|EUR|€|¥)\s?([\d,]+)", query, re.I)
-    days_match = re.search(r"(?<!\d)(\d{1,2})\s*(?:days?|din|दिन|दिवस)", query, re.I)
     origin_iata, destination_iata = parse_route(query)
     city_route = extract_city_route(query)
     trip_dates = extract_trip_dates(query)
     departure_date = trip_dates[0] if trip_dates else None
     return_date = trip_dates[1] if len(trip_dates) > 1 else None
     trip_days = extract_trip_duration_days(query)
-    checkout_date = return_date
-    if not checkout_date and departure_date and trip_days:
-        try:
-            # Inclusive trip length: 10–16 Jan is 7 calendar days / 6 hotel nights.
-            checkout_date = (date.fromisoformat(departure_date) + timedelta(days=max(1, trip_days) - 1)).isoformat()
-        except ValueError:
-            checkout_date = None
+    checkout_date = return_date or derive_checkout_date(departure_date, trip_days)
     origin_city = _airport_city(origin_iata) or (city_route[0] if city_route else None)
     destination_city = _airport_city(destination_iata) or (city_route[1] if city_route else None)
     context = {
@@ -253,6 +246,12 @@ def verification_agent(state: TravelState):
         state.get("sightseeing_results", ""), str(state.get("live_provider_context", {})),
     ])
     warnings = find_unsupported_prices(state.get("final_answer", ""), evidence)
+    requested_days = (state.get("request_context") or {}).get("days")
+    if requested_days:
+        rendered_days = re.findall(r"(?im)^\s*###\s*Day\s+(\d+)\b", state.get("final_answer", ""))
+        expected = {str(day) for day in range(1, requested_days + 1)}
+        if not expected.issubset(set(rendered_days)):
+            warnings.append(f"itinerary incomplete: expected Day 1 through Day {requested_days}, found {len(set(rendered_days))} day sections")
     final_answer = state.get("final_answer", "")
     if warnings:
         final_answer += "\n\n**Verification note:** The following displayed price(s) could not be matched to retrieved research and should be treated as unverified: " + ", ".join(warnings) + "."
