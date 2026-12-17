@@ -69,3 +69,12 @@ def test_full_travel_graph_executes_with_postgres_and_mocked_providers(monkeypat
         ("Mumbai", "New Delhi", "2027-01-10"),
         ("New Delhi", "Mumbai", "2027-01-16"),
     ]
+
+    stream_events = list(
+        backend.stream_travel_agent(query, thread_id="ci-full-graph-stream-smoke-test")
+    )
+    streamed_answer = "".join(
+        event["content"] for event in stream_events if event["type"] == "token"
+    )
+    assert streamed_answer.count("### Day") == 7
+    assert stream_events[-1]["type"] == "done"
