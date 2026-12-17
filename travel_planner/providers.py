@@ -1,0 +1,160 @@
+"""Free/low-cost travel data adapters with strict evidence labels.
+
+Open-Meteo: weather/geocoding (no key).
+OSRM public demo: road route estimate only; not transit or guaranteed SLA.
+OpenTripMap: optional POI enrichment (API key required).
+Amadeus: optional TEST-environment flight offers; test data is cached/limited,
+not live production inventory. Never use it to claim bookable fares.
+"""
+from __future__ import annotations
+
+import os
+import re
+import time
+from datetime import datetime, timezone
+from functools import lru_cache
+from typing import Any
+
+import requests
+from dotenv import load_dotenv
+
+load_dotenv()
+TIMEOUT = (3.05, 12)
+UA = os.getenv("TRAVEL_ASSISTANT_USER_AGENT", "AgenticTravelPlanner/1.0 (portfolio project)")
+SESSION = requests.Session()
+SESSION.headers.update({"User-Agent": UA, "Accept": "application/json"})
+CITY_RE = re.compile(r"\b(?:from|to|in|at)\s+([A-Z][A-Za-z .'-]{1,50}?)(?=\s+(?:to|from|for|on|with|under|for|and)\b|[,?.!]|$)")
+
+
+def _get(url: str, params: dict | None = None) -> dict:
+    response = SESSION.get(url, params=params, timeout=TIMEOUT)
+    response.raise_for_status()
+    return response.json()
+
+
+@lru_cache(maxsize=128)
+def geocode_city(city: str) -> tuple[float, float, str] | None:
+    """Open-Meteo geocoder; cache avoids repeat lookups."""
+    if not city or city.lower() in {"not supplied", "unknown"}:
+        return None
+    data = _get("https://geocoding-api.open-meteo.com/v1/search",
+                {"name": city, "count": 1, "language": "en", "format": "json"})
+    rows = data.get("results") or []
+    if not rows:
+        return None
+    item = rows[0]
+    label = ", ".join(x for x in [item.get("name"), item.get("admin1"), item.get("country")] if x)
+    return float(item["latitude"]), float(item["longitude"]), label
+
+
+def get_weather(city: str) -> dict[str, Any]:
+    """Return forecast when supported; mark forecast horizon and retrieval time."""
+    location = geocode_city(city)
+    if not location:
+        return {"status": "unavailable", "provider": "Open-Meteo", "reason": "Destination could not be geocoded."}
+    lat, lon, label = location
+    data = _get("https://api.open-meteo.com/v1/forecast", {
+        "latitude": lat, "longitude": lon,
+        "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+        "timezone": "auto", "forecast_days": 7,
+    })
+    return {"status": "forecast", "provider": "Open-Meteo", "location": label,
+            "daily": data.get("daily", {}), "timezone": data.get("timezone"),
+            "retrieved_at": datetime.now(timezone.utc).isoformat(),
+            "note": "Forecast, not a guarantee; forecast horizon is limited to 7 days in this request."}
+
+
+def get_road_route(origin: str, destination: str) -> dict[str, Any]:
+    """OSRM driving estimate between geocoded city centres; not transit directions."""
+    a, b = geocode_city(origin), geocode_city(destination)
+    if not a or not b:
+        return {"status": "unavailable", "provider": "OSRM", "reason": "Could not geocode both cities."}
+    coords = f"{a[1]},{a[0]};{b[1]},{b[0]}"
+    data = _get(f"https://router.project-osrm.org/route/v1/driving/{coords}",
+                {"overview": "false", "alternatives": "false", "steps": "false"})
+    routes = data.get("routes") or []
+    if not routes:
+        return {"status": "unavailable", "provider": "OSRM", "reason": "No road route returned."}
+    route = routes[0]
+    return {"status": "estimate", "provider": "OSRM", "origin": a[2], "destination": b[2],
+            "distance_km": round(route["distance"] / 1000, 1),
+            "duration_hours": round(route["duration"] / 3600, 2),
+            "note": "Driving estimate between city-centre geocodes; not a flight/train/bus timetable. Public demo service has no production SLA."}
+
+
+def get_places(city: str, limit: int = 8) -> dict[str, Any]:
+    """Optional OpenTripMap POI lookup. No key means explicit unavailable state."""
+    key = os.getenv("OPENTRIPMAP_API_KEY")
+    if not key:
+        return {"status": "not_configured", "provider": "OpenTripMap",
+                "reason": "Set OPENTRIPMAP_API_KEY to enable POI discovery."}
+    location = geocode_city(city)
+    if not location:
+        return {"status": "unavailable", "provider": "OpenTripMap", "reason": "Could not geocode destination."}
+    lat, lon, label = location
+    data = _get("https://api.opentripmap.com/0.1/en/places/radius",
+                {"radius": 8000, "lon": lon, "lat": lat, "limit": max(1, min(limit, 20)),
+                 "rate": 2, "format": "json", "apikey": key})
+    places = [{"name": p.get("name"), "kinds": p.get("kinds"),
+               "distance_m": p.get("dist"), "xid": p.get("xid")}
+              for p in data if p.get("name")]
+    return {"status": "poi_results", "provider": "OpenTripMap", "location": label,
+            "places": places, "retrieved_at": datetime.now(timezone.utc).isoformat(),
+            "note": "POI discovery only; not opening hours, ticket price, ratings or booking availability."}
+
+
+def _amadeus_token() -> str | None:
+    client_id, secret = os.getenv("AMADEUS_CLIENT_ID"), os.getenv("AMADEUS_CLIENT_SECRET")
+    if not client_id or not secret:
+        return None
+    response = SESSION.post("https://test.api.amadeus.com/v1/security/oauth2/token",
+        data={"grant_type": "client_credentials", "client_id": client_id, "client_secret": secret},
+        timeout=TIMEOUT)
+    response.raise_for_status()
+    return response.json()["access_token"]
+
+
+def search_amadeus_test_fares(origin: str | None, destination: str | None, departure_date: str | None,
+                              adults: int = 1) -> dict[str, Any]:
+    """Amadeus test environment only. Cached/limited test offers must never be labelled live."""
+    if not (origin and destination and departure_date):
+        return {"status": "not_requested", "provider": "Amadeus Test",
+                "reason": "Origin, destination and departure date are all required."}
+    token = _amadeus_token()
+    if not token:
+        return {"status": "not_configured", "provider": "Amadeus Test",
+                "reason": "Set AMADEUS_CLIENT_ID and AMADEUS_CLIENT_SECRET."}
+    response = SESSION.get("https://test.api.amadeus.com/v2/shopping/flight-offers",
+        headers={"Authorization": f"Bearer {token}"},
+        params={"originLocationCode": origin, "destinationLocationCode": destination,
+                "departureDate": departure_date, "adults": max(1, min(adults, 9)),
+                "currencyCode": "INR", "max": 5}, timeout=TIMEOUT)
+    response.raise_for_status()
+    offers = response.json().get("data", [])
+    return {"status": "test_offers" if offers else "no_test_offers", "provider": "Amadeus Test",
+            "offers": [{"price": o.get("price"), "itineraries": o.get("itineraries"),
+                        "validating_airline_codes": o.get("validatingAirlineCodes")}
+                       for o in offers],
+            "retrieved_at": datetime.now(timezone.utc).isoformat(),
+            "note": "Amadeus TEST data is limited/cached and is not a live production fare or bookable seat."}
+
+
+def collect_free_travel_context(origin: str | None, destination: str,
+                                departure_date: str | None = None, travelers: int = 1) -> dict[str, Any]:
+    """Best-effort provider aggregation. Individual failures do not fail the trip plan."""
+    result: dict[str, Any] = {"retrieved_at": datetime.now(timezone.utc).isoformat()}
+    jobs = {
+        "weather": lambda: get_weather(destination),
+        "road_route": lambda: get_road_route(origin, destination) if origin else
+            {"status": "not_requested", "provider": "OSRM"},
+        "places": lambda: get_places(destination),
+        "flight_test_offers": lambda: search_amadeus_test_fares(origin, destination, departure_date, travelers),
+    }
+    for name, job in jobs.items():
+        try:
+            result[name] = job()
+        except requests.RequestException as exc:
+            result[name] = {"status": "provider_error", "reason": str(exc)[:240]}
+        except (ValueError, KeyError, TypeError) as exc:
+            result[name] = {"status": "provider_error", "reason": str(exc)[:240]}
+    return result
