@@ -31,7 +31,7 @@ The graph uses parallel research branches to reduce wall-clock time and one fina
 
 - FreeModel OpenAI-compatible chat endpoint; model configurable by environment.
 - Parallel flight-status and web research for accommodation, transport, food and sightseeing.
-- Free provider enrichment: Open-Meteo destination weather, OSRM city-centre driving estimate, optional OpenTripMap POI discovery, API.SH Skyscanner flight fares, Skyscanner date-specific hotel offers, Indian Railways schedules/indicative fares, and optional Amadeus TEST offers.
+- Free provider enrichment: BusPlease public MCP bus search (live departures, fares and seats-left), Open-Meteo destination weather, OSRM city-centre driving estimate, optional OpenTripMap POI discovery, API.SH Skyscanner flight fares, Skyscanner date-specific hotel offers, Indian Railways schedules/indicative fares, and optional Amadeus TEST offers.
 - SSE status events followed by incremental final-answer tokens.
 - Trip/source/cost/budget Pydantic contracts.
 - Deterministic budget normalization for per-person vs group costs. Remaining budget is not shown when required categories are missing.
@@ -47,6 +47,7 @@ The graph uses parallel research branches to reduce wall-clock time and one fina
 | Flight fares | API.SH Skyscanner public search; Amadeus TEST fallback | Public displayed prices are read-only and can change; Amadeus TEST is cached/limited |
 | Hotels | API.SH Skyscanner public date search; optional Amadeus TEST | Public listing availability/prices can change; no in-app booking or guarantee |
 | Indian train schedules | API.SH Indian Railways adapter (station search + trains between stations) | 1,000 free credits/month; public timetable/indicative fares only, no seats, PNR or booking |
+| Intercity buses | BusPlease public MCP connector (live bus search, fares, seats left and booking links) | No API key/sign-in; read-only search. Seat selection and payment happen on BusPlease; inventory changes live |
 | Hotels | Tavily research + optional Amadeus TEST hotel-offer adapter | Amadeus TEST hotel inventory is limited/cached (e.g. selected test cities); live inventory/booking requires approved production supplier access |
 | Weather | Open-Meteo forecast (free non-commercial tier; attribution required) | Commercial use requires a suitable plan/self-hosting |
 | Road distance/time | OSRM public demo between city-centre geocodes | Self-host OSRM or contracted routing SLA for production; driving only |
@@ -119,18 +120,19 @@ Total group budget ₹50,000. Include outbound and return
 transport, hotel, local travel, food, cafes and sightseeing.
 ```
 
-## eTravelSmart bus integration
+## BusPlease live bus search
 
-The project includes read-only eTravelSmart bus station search, available-bus search and seat-layout endpoints. It uses HTTP Digest Authentication (username/email + password), not an API key. ETS must provide the real API base URL and allowlist the backend's stable outbound IP. Ticket blocking, booking and cancellation remain disabled. See [eTravelSmart setup](docs/ETRAVELSMART_BUS_API.md).
+The project uses BusPlease's public remote MCP connector at https://busplease.com/api/mcp. It requires **no API key, username or password** and is called server-side using Streamable HTTP MCP. The read-only search_buses tool returns provider-listed departures, operator, bus type, departure/arrival times, fare per seat, seats left, boarding information and a seat/booking link. The app never books, holds seats or takes payment; users recheck availability and complete booking on BusPlease. The provider asks clients not to bulk-copy timetables and rate-limits to 60 requests/minute per network address. See https://busplease.com/developers.
 
 ## Free provider setup
 
-1. **Weather:** Open-Meteo works without a key for non-commercial use. Forecast requests are integrated automatically; cite Open-Meteo and show retrieval time.
-2. **Attractions:** create an OpenTripMap account at https://dev.opentripmap.org/ and set `OPENTRIPMAP_API_KEY`. Its free tier is non-commercial and currently lists 5,000 requests/day; POIs do not imply current hours or ticket inventory.
-3. **Public flight, hotel, local places, routing and Indian train search:** create one API.SH account at https://api.sh/ and set `APISH_API_KEY`. Each account currently receives 1,000 free credits/month. The project uses Skyscanner flight/hotel searches, Google Maps business search and Distance Matrix, and Indian Railways station/train search. Flight/hotel searches request India market and INR. Each endpoint is generally 1 credit/call (except providers whose docs list different prices). These are read-only public results: fares/availability can change, Indian train results do not include seat availability/PNR/booking, and nothing is purchased. API.SH response cache and `fetched_at` metadata are preserved.
-4. **Amadeus TEST (optional):** create an app at https://developers.amadeus.com/ and set `AMADEUS_CLIENT_ID` + `AMADEUS_CLIENT_SECRET`. The code calls Amadeus TEST Flight Offers and Hotel Offers. Test data is limited/cached; hotel tests are mainly supported for selected chains/cities such as London/New York. It is not live bookable inventory. Production access requires moving the app to production and billing details.
-5. **Road routing:** OSRM public demo is used for city-centre driving estimates only. It has no production SLA; self-host OSRM or choose a contracted provider before public commercial deployment.
-6. **Hotels:** Amadeus test hotel data is limited to selected test chains/cities; no real-time room inventory is promised by this project yet. A hotel supplier/affiliate agreement is needed for bookable inventory.
+1. **Bus search:** BusPlease is integrated through its public MCP endpoint; no key or account setup is required. It returns live bus search results and seats-left counts where listed. It is read-only; seat selection and payment happen on BusPlease.
+2. **Weather:** Open-Meteo works without a key for non-commercial use. Forecast requests are integrated automatically; cite Open-Meteo and show retrieval time.
+3. **Attractions:** create an OpenTripMap account at https://dev.opentripmap.org/ and set `OPENTRIPMAP_API_KEY`. Its free tier is non-commercial and currently lists 5,000 requests/day; POIs do not imply current hours or ticket inventory.
+4. **Public flight, hotel, local places, routing and Indian train search:** create one API.SH account at https://api.sh/ and set `APISH_API_KEY`. Each account currently receives 1,000 free credits/month. The project uses Skyscanner flight/hotel searches, Google Maps business search and Distance Matrix, and Indian Railways station/train search. Flight/hotel searches request India market and INR. Each endpoint is generally 1 credit/call (except providers whose docs list different prices). These are read-only public results: fares/availability can change, Indian train results do not include seat availability/PNR/booking, and nothing is purchased. API.SH response cache and `fetched_at` metadata are preserved.
+5. **Amadeus TEST (optional):** create an app at https://developers.amadeus.com/ and set `AMADEUS_CLIENT_ID` + `AMADEUS_CLIENT_SECRET`. The code calls Amadeus TEST Flight Offers and Hotel Offers. Test data is limited/cached; hotel tests are mainly supported for selected chains/cities such as London/New York. It is not live bookable inventory. Production access requires moving the app to production and billing details.
+6. **Road routing:** OSRM public demo is used for city-centre driving estimates only. It has no production SLA; self-host OSRM or choose a contracted provider before public commercial deployment.
+7. **Hotels:** Amadeus test hotel data is limited to selected test chains/cities; no real-time room inventory is promised by this project yet. A hotel supplier/affiliate agreement is needed for bookable inventory.
 
 Provider calls are best-effort: a provider timeout or missing key is recorded as unavailable and must not prevent the rest of the itinerary from being generated.
 
