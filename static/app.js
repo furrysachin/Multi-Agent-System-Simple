@@ -41,7 +41,67 @@ function renderAssistantMarkdown(element, markdown) {
   }
 }
 
-function addMessage(role, text, loading = false) {
+
+function renderHotelCards(container, hotels) {
+  const section = document.createElement('section');
+  section.className = 'hotel-results';
+  const heading = document.createElement('h3');
+  heading.textContent = 'Hotel options';
+  section.append(heading);
+  const grid = document.createElement('div');
+  grid.className = 'hotel-card-grid';
+  hotels.forEach((hotel) => {
+    const card = document.createElement('article');
+    card.className = 'hotel-card';
+    if (hotel.image_url && /^https?:\\/\\//i.test(hotel.image_url)) {
+      const image = document.createElement('img');
+      image.className = 'hotel-card-image';
+      image.src = hotel.image_url;
+      image.alt = hotel.name ? `Photo of ${hotel.name}` : 'Hotel photo';
+      image.loading = 'lazy';
+      image.referrerPolicy = 'no-referrer';
+      image.onerror = () => image.remove();
+      card.append(image);
+    } else {
+      const placeholder = document.createElement('div');
+      placeholder.className = 'hotel-card-no-image';
+      placeholder.textContent = 'Photo not provided by source';
+      card.append(placeholder);
+    }
+    const body = document.createElement('div');
+    body.className = 'hotel-card-body';
+    const name = document.createElement('h4');
+    name.textContent = hotel.name || 'Hotel listing';
+    body.append(name);
+    if (hotel.booking_url && /^https?:\\/\\//i.test(hotel.booking_url)) {
+      const link = document.createElement('a');
+      link.className = 'hotel-booking-link';
+      link.href = hotel.booking_url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = 'View hotel / booking site ↗';
+      body.append(link);
+    } else {
+      const noLink = document.createElement('span');
+      noLink.className = 'hotel-no-link';
+      noLink.textContent = 'Booking link not provided';
+      body.append(noLink);
+    }
+    const details = [hotel.area, hotel.price, hotel.rating].filter(Boolean);
+    if (details.length) {
+      const meta = document.createElement('p');
+      meta.className = 'hotel-card-meta';
+      meta.textContent = details.join(' · ');
+      body.append(meta);
+    }
+    card.append(body);
+    grid.append(card);
+  });
+  section.append(grid);
+  container.append(section);
+}
+
+function addMessage(role, text, loading = false, hotels = []) {
   const row = document.createElement('div');
   row.className = `message ${role}${loading ? ' loading' : ''}`;
   if (role === 'assistant') row.innerHTML = iconMarkup();
@@ -56,6 +116,7 @@ function addMessage(role, text, loading = false) {
     content.textContent = text;
   }
   row.append(content);
+  if (role === 'assistant' && hotels.length) renderHotelCards(content, hotels);
   messageList.append(row);
   messageList.scrollTo({ top: messageList.scrollHeight, behavior: 'smooth' });
   return { row, content };
@@ -64,7 +125,7 @@ function addMessage(role, text, loading = false) {
 function renderMessages() {
   messageList.replaceChildren();
   welcome.hidden = activeChat.messages.length > 0;
-  activeChat.messages.forEach(({ role, text }) => addMessage(role, text));
+  activeChat.messages.forEach(({ role, text, hotels = [] }) => addMessage(role, text, false, hotels));
   renderChatList();
 }
 
@@ -105,6 +166,7 @@ async function sendMessage(message) {
   assistant.content.classList.add('stream-status');
   assistant.content.textContent = 'Connecting to travel research…';
   let answer = '';
+  let hotelCards = [];
 
   try {
     const response = await fetch('/chat/stream', {
@@ -144,6 +206,8 @@ async function sendMessage(message) {
       } else if (event.type === 'error') {
         throw new Error(event.content);
       } else if (event.type === 'done') {
+        hotelCards = Array.isArray(event.hotel_cards) ? event.hotel_cards : [];
+        if (hotelCards.length) renderHotelCards(assistant.content, hotelCards);
         completed = true;
       }
     };
@@ -160,13 +224,13 @@ async function sendMessage(message) {
     if (buffer.trim()) handleEvent(buffer);
 
     if (!answer) throw new Error('The assistant returned an empty response. Check server logs.');
-    chat.messages.push({ role: 'assistant', text: answer });
+    chat.messages.push({ role: 'assistant', text: answer, hotels: hotelCards });
   } catch (error) {
     const errorText = error.message || 'Could not reach the assistant. Please try again.';
     const finalText = answer ? answer + '\n\n' + errorText : errorText;
     assistant.content.classList.remove('stream-status');
     renderAssistantMarkdown(assistant.content, finalText);
-    chat.messages.push({ role: 'assistant', text: finalText });
+    chat.messages.push({ role: 'assistant', text: finalText, hotels: hotelCards });
   } finally {
     assistant.row.classList.remove('streaming');
     sendButton.disabled = false;
