@@ -224,8 +224,8 @@ def search_indian_trains(origin_city: str | None, destination_city: str | None,
                     "origin_candidates": origin_rows[:5], "destination_candidates": destination_rows[:5]}
         # Search a small cross-product to avoid silently selecting only one terminal.
         trains = []
-        for origin_station in origin_rows[:3]:
-            for destination_station in destination_rows[:3]:
+        for origin_station in origin_rows[:2]:
+            for destination_station in destination_rows[:2]:
                 from_code = origin_station.get("code")
                 to_code = destination_station.get("code")
                 if not from_code or not to_code:
