@@ -5,12 +5,12 @@ import re
 from datetime import datetime
 
 _DATE_PATTERNS = (
-    (re.compile(r"\\b20\\d{2}-\\d{1,2}-\\d{1,2}\\b"), ("%Y-%m-%d",)),
-    (re.compile(r"\\b20\\d{2}/\\d{1,2}/\\d{1,2}\\b"), ("%Y/%m/%d",)),
+    (re.compile(r"\b20\d{2}-\d{1,2}-\d{1,2}\b"), ("%Y-%m-%d",)),
+    (re.compile(r"\b20\d{2}/\d{1,2}/\d{1,2}\b"), ("%Y/%m/%d",)),
     # Indian date convention: day/month/year is preferred for ambiguous numeric dates.
-    (re.compile(r"\\b\\d{1,2}[/-]\\d{1,2}[/-]20\\d{2}\\b"), ("%d/%m/%Y", "%d-%m-%Y", "%m/%d/%Y", "%m-%d-%Y")),
-    (re.compile(r"\\b\\d{1,2}\\s+[A-Za-z]{3,9},?\\s+20\\d{2}\\b"), ("%d %B %Y", "%d %b %Y")),
-    (re.compile(r"\\b[A-Za-z]{3,9}\\s+\\d{1,2},?\\s+20\\d{2}\\b"), ("%B %d %Y", "%b %d %Y")),
+    (re.compile(r"\b\d{1,2}[/-]\d{1,2}[/-]20\d{2}\b"), ("%d/%m/%Y", "%d-%m-%Y", "%m/%d/%Y", "%m-%d-%Y")),
+    (re.compile(r"\b\d{1,2}\s+[A-Za-z]{3,9},?\s+20\d{2}\b"), ("%d %B %Y", "%d %b %Y")),
+    (re.compile(r"\b[A-Za-z]{3,9}\s+\d{1,2},?\s+20\d{2}\b"), ("%B %d %Y", "%b %d %Y")),
 )
 
 
