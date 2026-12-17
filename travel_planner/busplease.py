@@ -11,6 +11,8 @@ from typing import Any
 
 import requests
 
+from travel_planner.location_resolver import canonical_city_name
+
 MCP_URL = "https://busplease.com/api/mcp"
 MCP_PROTOCOL_VERSION = "2025-06-18"
 TIMEOUT = (5, 25)
@@ -146,7 +148,9 @@ def search_buses(
             "provider": "BusPlease",
             "reason": "Origin city, destination city and journey date are required.",
         }
-    if origin.strip().casefold() == destination.strip().casefold():
+    origin_name = canonical_city_name(origin)
+    destination_name = canonical_city_name(destination)
+    if origin_name.casefold() == destination_name.casefold():
         return {"status": "invalid_route", "provider": "BusPlease",
                 "reason": "Origin and destination must be different."}
     try:
@@ -156,8 +160,8 @@ def search_buses(
                 "reason": "Journey date must use YYYY-MM-DD."}
 
     arguments: dict[str, Any] = {
-        "from": origin.strip(),
-        "to": destination.strip(),
+        "from": origin_name,
+        "to": destination_name,
         "date": journey_date,
         "sort": sort,
     }
@@ -179,8 +183,8 @@ def search_buses(
         return {
             "status": "bus_results" if buses else "no_buses_found",
             "provider": "BusPlease",
-            "origin": data.get("from") or origin.strip(),
-            "destination": data.get("to") or destination.strip(),
+            "origin": data.get("from") or origin_name,
+            "destination": data.get("to") or destination_name,
             "journey_date": data.get("date") or journey_date,
             "count": data.get("count", len(buses)),
             "total_buses": data.get("total_buses"),
