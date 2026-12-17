@@ -142,6 +142,10 @@ python -m evals.run_evaluation
 
 The tests validate deterministic code paths only. They do not prove live provider credentials, provider quotas, current prices, booking, deployment or production load behavior.
 
+The API response includes end-to-end `latency_ms`, provider call/credit totals where returned, and LLM token usage when the model gateway exposes it. LLM dollar cost is deliberately left unavailable unless the gateway supplies a verified price; do not infer cost from token counts alone.
+
+`python -m evals.run_evaluation` validates the golden dataset and runs metric smoke checks. It is not an end-to-end LLM quality benchmark. Run the live workflow with controlled test requests and record task success, factuality, source coverage, latency and provider usage separately.
+
 Track these metrics before claiming production readiness:
 - Task success and required-field completeness
 - Source coverage and unsupported-price rate
