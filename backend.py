@@ -95,6 +95,8 @@ def free_provider_agent(state: TravelState):
         destination=context.get("destination_city") or state["user_query"],
         departure_date=context.get("departure_date"),
         travelers=context.get("travelers", 1),
+        origin_iata=context.get("origin_iata"),
+        destination_iata=context.get("destination_iata"),
     )
     return {"live_provider_context": result}
 
