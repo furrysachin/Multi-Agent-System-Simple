@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 _DATE_PATTERNS = (
     (re.compile(r"\b20\d{2}-\d{1,2}-\d{1,2}\b"), ("%Y-%m-%d",)),
@@ -76,3 +76,13 @@ def extract_trip_duration_days(query: str) -> int | None:
         return None
     days = int(value)
     return days if 1 <= days <= 60 else None
+
+
+def derive_checkout_date(departure_date: str | None, trip_days: int | None) -> str | None:
+    """Return the last calendar day/checkout date for an inclusive trip duration."""
+    if not departure_date or not trip_days or not 1 <= trip_days <= 60:
+        return None
+    try:
+        return (date.fromisoformat(departure_date) + timedelta(days=trip_days - 1)).isoformat()
+    except ValueError:
+        return None
