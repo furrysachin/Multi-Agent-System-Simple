@@ -40,3 +40,21 @@ def extract_trip_dates(query: str) -> list[str]:
         if len(unique) == 2:
             break
     return unique
+
+
+_ROUTE_PATTERN = re.compile(
+    r"\\bfrom\\s+([A-Za-z][A-Za-z .'-]*?)\\s+to\\s+"
+    r"([A-Za-z][A-Za-z .'-]*?)(?=\\s+(?:on|for|with|return|round|budget|under|including)\\b|[,?.!]|$)",
+    re.IGNORECASE,
+)
+
+
+def extract_city_route(query: str) -> tuple[str, str] | None:
+    """Extract explicit 'from CITY to CITY' names, including non-airport bus towns."""
+    match = _ROUTE_PATTERN.search(query or "")
+    if not match:
+        return None
+    origin, destination = (part.strip(" ,.") for part in match.groups())
+    if not origin or not destination or origin.casefold() == destination.casefold():
+        return None
+    return origin, destination
