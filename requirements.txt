@@ -1,6 +1,6 @@
 langgraph
 langchain
-langchain-groq
+langchain-openai
 langchain-community
 langchain-tavily
 psycopg[binary]
