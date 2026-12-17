@@ -54,7 +54,7 @@ def test_bus_layout_is_read_only_and_returns_seats(monkeypatch):
 
 def test_stations_are_cached(monkeypatch):
     calls = []
-    monkeypatch.setattr(etravelsmart, "_get", lambda path, params: (
+    monkeypatch.setattr(etravelsmart, "_get", lambda path, params=None: (
         calls.append(path) or {"apiStatus": {"success": True}, "stationList": [{"stationId": 1, "stationName": "Pune"}]}
     ))
     etravelsmart._station_cache.update({"expires_at": 0.0, "data": None})
