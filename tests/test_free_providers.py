@@ -44,3 +44,15 @@ def test_amadeus_hotel_test_provider_is_optional_without_credentials(monkeypatch
     monkeypatch.delenv("AMADEUS_CLIENT_SECRET", raising=False)
     result = providers.search_amadeus_test_hotels("LON", "2027-01-10", "2027-01-14", 2)
     assert result["status"] == "not_configured"
+
+
+def test_public_flight_fares_are_optional_without_apish_key(monkeypatch):
+    monkeypatch.delenv("APISH_API_KEY", raising=False)
+    result = providers.search_public_flight_fares("DEL", "GOI", "2027-01-10", "2027-01-15", 2)
+    assert result["status"] == "not_configured"
+
+
+def test_public_hotel_offers_are_optional_without_apish_key(monkeypatch):
+    monkeypatch.delenv("APISH_API_KEY", raising=False)
+    result = providers.search_public_hotel_offers("Goa", "2027-01-10", "2027-01-15", 2)
+    assert result["status"] == "not_configured"
