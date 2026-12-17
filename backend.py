@@ -24,7 +24,7 @@ from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.etravelsmart import search_available_buses
-from travel_planner.date_parser import extract_trip_dates
+from travel_planner.date_parser import extract_trip_dates, extract_city_route
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
 
 AIRPORTS_BY_IATA = airportsdata.load("IATA")
@@ -75,14 +75,17 @@ def request_analyzer(state: TravelState):
     budget_match = re.search(r"(₹|INR|USD|\$|EUR|€|¥)\s?([\d,]+)", query, re.I)
     days_match = re.search(r"\b(\d{1,2})\s*[- ]?days?\b", query, re.I)
     origin_iata, destination_iata = parse_route(query)
+    city_route = extract_city_route(query)
     trip_dates = extract_trip_dates(query)
     departure_date = trip_dates[0] if trip_dates else None
     return_date = trip_dates[1] if len(trip_dates) > 1 else None
+    origin_city = _airport_city(origin_iata) or (city_route[0] if city_route else None)
+    destination_city = _airport_city(destination_iata) or (city_route[1] if city_route else None)
     context = {
         "origin_iata": origin_iata,
         "destination_iata": destination_iata,
-        "origin_city": _airport_city(origin_iata),
-        "destination_city": _airport_city(destination_iata),
+        "origin_city": origin_city,
+        "destination_city": destination_city,
         "departure_date": departure_date,
         "return_date": return_date,
         "travelers": int(travelers_match.group(1)) if travelers_match else 1,
