@@ -75,7 +75,7 @@ def request_analyzer(state: TravelState):
         "destination_iata": destination_iata,
         "origin_city": _airport_city(origin_iata),
         "destination_city": _airport_city(destination_iata),
-        "departure_date": (re.search(r"\b20\d{2}-\d{2}-\d{2}\b", query).group(0) if re.search(r"\\b20\\d{2}-\\d{2}-\\d{2}\\b", query) else None),
+        "departure_date": (re.search(r"\b20\d{2}-\d{2}-\d{2}\b", query).group(0) if re.search(r"\b20\d{2}-\d{2}-\d{2}\b", query) else None),
         "travelers": int(travelers_match.group(1)) if travelers_match else 1,
         "budget_amount": float(budget_match.group(2).replace(",", "")) if budget_match else None,
         "budget_currency": budget_match.group(1) if budget_match else None,
