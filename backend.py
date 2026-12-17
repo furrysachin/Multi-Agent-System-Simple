@@ -3,7 +3,6 @@ import os
 import re
 import uuid
 import time
-from datetime import date, timedelta
 from typing import Annotated, TypedDict
 import operator
 import airportsdata
@@ -25,8 +24,9 @@ from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
-from travel_planner.date_parser import extract_trip_dates, extract_city_route
+from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_duration_days, derive_checkout_date
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
+from travel_planner.prompt_context import compact_prompt_context
 
 AIRPORTS_BY_IATA = airportsdata.load("IATA")
 
@@ -49,9 +49,12 @@ llm = ChatOpenAI(
     base_url=os.getenv("FREEMODEL_BASE_URL", "https://freemodel.in/v1"),
     api_key=FREEMODEL_API_KEY,
     temperature=0,
-    streaming=True,
+    # FreeModel's streaming endpoint has returned successful HTTP responses with empty bodies.
+    # Use a single non-streaming completion and allow for the gateway's observed latency.
+    streaming=False,
     max_retries=2,
-    timeout=60,
+    timeout=180,
+    max_tokens=6000,
 )
 
 class TravelState(TypedDict, total=False):
@@ -74,19 +77,13 @@ def request_analyzer(state: TravelState):
     query = state["user_query"]
     travelers_match = re.search(r"\b(\d{1,2})\s*(?:people|persons|travelers|travellers|लोग)\b", query, re.I)
     budget_match = re.search(r"(₹|INR|USD|\$|EUR|€|¥)\s?([\d,]+)", query, re.I)
-    days_match = re.search(r"(?<!\d)(\d{1,2})\s*(?:days?|din|दिन|दिवस)", query, re.I)
     origin_iata, destination_iata = parse_route(query)
     city_route = extract_city_route(query)
     trip_dates = extract_trip_dates(query)
     departure_date = trip_dates[0] if trip_dates else None
     return_date = trip_dates[1] if len(trip_dates) > 1 else None
-    trip_days = int(days_match.group(1)) if days_match else None
-    checkout_date = return_date
-    if not checkout_date and departure_date and trip_days:
-        try:
-            checkout_date = (date.fromisoformat(departure_date) + timedelta(days=max(1, trip_days))).isoformat()
-        except ValueError:
-            checkout_date = None
+    trip_days = extract_trip_duration_days(query)
+    checkout_date = return_date or derive_checkout_date(departure_date, trip_days)
     origin_city = _airport_city(origin_iata) or (city_route[0] if city_route else None)
     destination_city = _airport_city(destination_iata) or (city_route[1] if city_route else None)
     context = {
@@ -102,11 +99,20 @@ def request_analyzer(state: TravelState):
         "budget_amount": float(budget_match.group(2).replace(",", "")) if budget_match else None,
         "budget_currency": budget_match.group(1) if budget_match else None,
         "days": trip_days,
-        "dates": (f"{departure_date} to {return_date}" if return_date else departure_date) or "not supplied",
+        "dates": (f"{departure_date} to {return_date or checkout_date}" if departure_date and (return_date or checkout_date) else departure_date) or "not supplied",
     }
     return {"request_context": context}
 
 def flight_agent(state: TravelState):
+    context = state.get("request_context", {})
+    if context.get("departure_date"):
+        return {
+            "flight_results": (
+                "AviationStack live flight-status lookup was skipped: this request is for a dated future trip, "
+                "and AviationStack status data is not a dated fare or future timetable search. "
+                "Use the API.SH Skyscanner fare result in live_provider_context for price comparisons."
+            )
+        }
     return {"flight_results": search_flights(state["user_query"])}
 
 def free_provider_agent(state: TravelState):
@@ -175,27 +181,31 @@ def budget_agent(state: TravelState):
 def final_agent(state: TravelState):
     history = state.get("messages", [])
     recent_history = "\n".join(
-        f"{'User' if isinstance(m, HumanMessage) else 'Assistant'}: {str(m.content)[:1200]}"
-        for m in history[-8:]
+        f"{'User' if isinstance(m, HumanMessage) else 'Assistant'}: {str(m.content)[:500]}"
+        for m in history[-4:]
     )
+    provider_context = compact_prompt_context(state.get("live_provider_context", {}))
+    research_context = {
+        "flight": str(state.get("flight_results", ""))[:1800],
+        "accommodation": str(state.get("accommodation_results", ""))[:1800],
+        "transport": str(state.get("transport_results", ""))[:1800],
+        "food": str(state.get("food_results", ""))[:1400],
+        "sightseeing": str(state.get("sightseeing_results", ""))[:1800],
+        "budget": str(state.get("budget_results", ""))[:1000],
+    }
     prompt = f"""
 Build a complete, practical travel plan from the user's request and evidence.
 USER REQUEST: {state['user_query']}
 RECENT CONVERSATION: {recent_history}
 REQUEST ANALYSIS: {state.get('request_context', {})}
-FLIGHT STATUS DATA: {state.get('flight_results', '')}
-ACCOMMODATION RESEARCH: {state.get('accommodation_results', '')}
-TRANSPORT RESEARCH: {state.get('transport_results', '')}
-FOOD / CAFE RESEARCH: {state.get('food_results', '')}
-SIGHTSEEING RESEARCH: {state.get('sightseeing_results', '')}
-BUDGET ENGINE: {state.get('budget_results', '')}
-FREE PROVIDER DATA (each field includes status and limitations): {state.get('live_provider_context', {})}
+RESEARCH EVIDENCE (bounded excerpts): {research_context}
+FREE PROVIDER DATA (compact; original provider status/URLs retained where available): {provider_context}
 
 Rules:
 - Use the user's actual origin, destination, dates, party size and budget. Ask one essential follow-up only if a route cannot be identified; otherwise state assumptions.
 - Produce a day-by-day itinerary with sensible nearby-area grouping, transfer time considerations, food/cafe suggestions, check-in/check-out timing guidance, and a return journey plan.
 - Clearly distinguish flight status from airfare. AviationStack is NOT a ticket-pricing or seat-availability API.
-- Tavily snippets are web research, NOT live hotel rooms, restaurant availability, train seats or confirmed prices.
+- Tavily snippets are web research, NOT live hotel rooms, restaurant availability, train seats or confirmed prices. Never use undated or off-date hotel prices as quotes or trip totals. A hotel price may be shown only when the named property and requested check-in/check-out dates are explicitly present in provider evidence; otherwise show "Not available".
 - Open-Meteo weather is a forecast with a limited horizon; do not present it as certainty.
 - OSRM is a driving estimate between city-centre coordinates, NOT public transport or a guaranteed ETA.
 - OpenTripMap results are POI discovery only; no live opening hours, admission prices or booking availability.
@@ -209,11 +219,11 @@ Rules:
   ## 1. Trip Snapshot & Assumptions
   Give a compact table: route/airport codes, dates, duration/nights, travelers, budget, stay preference. Mark every inferred value as "Assumption"; mark missing details as "Not provided".
   ## 2. Transport Options
-  Compare outbound and return options in a compact table (mode, provider/route, duration, fare, availability, evidence/status). Clearly recommend the practical option and explain why. Never invent missing fares or live availability.
+  Compare outbound and return options in a compact table (mode, provider/route, duration, fare, availability, evidence/status). Recommend a mode only when route-matched evidence supports it; if fares or schedules are unavailable, state that no evidence-based ranking is possible.
   ## 3. Budget Breakdown
   Use a table with item, per-person cost, group total, basis/source, and status. Keep currencies and units consistent. Show arithmetic only for comparable numeric evidence. If costs are missing, label them "Not available" and state why a total/remaining balance cannot be calculated. If the user gives a total budget, propose clearly labeled spending caps, not fake quotes.
   ## 4. Hotel Shortlist
-  Recommend 2–4 suitable properties only when actual provider/research evidence names them. Table columns: hotel, area, rating (only if sourced), nightly price, total stay estimate, source/status, and why it fits. If no named properties or live rates were found, give area recommendations separately and say hotel inventory was not verified. Never call an area recommendation a hotel.
+  Recommend 2–4 suitable properties only from date-matched public_hotel_offers provider results that include a hotel name. Do not populate hotel rates from generic web snippets, event/conference rates, or prices for different dates. If the provider did not return named hotels with prices for the requested stay, say no date-matched hotel offers were returned and give area recommendations separately. Never call an area recommendation a hotel.
   ## 5. Day-by-Day Itinerary
   Create one subsection per day (### Day 1 — date — area/theme). Include morning, afternoon, evening, sensible nearby-area grouping, realistic transfer notes, and meal suggestions only when supported. Make arrival and departure days light. Don't schedule attractions on known closure days; if dates are unknown, flag opening days for verification.
   ## 6. Where to Stay / Area Guide
@@ -235,11 +245,21 @@ Rules:
         SystemMessage(content="You are a careful travel operations planner. Ground every factual claim in supplied evidence; never fabricate live inventory or prices."),
         HumanMessage(content=prompt),
     ])
+    answer = response.content
+    if isinstance(answer, list):
+        answer = "\n".join(
+            str(part.get("text", "")) if isinstance(part, dict) else str(part)
+            for part in answer
+        ).strip()
+    if not isinstance(answer, str) or not answer.strip():
+        raise RuntimeError(
+            "FreeModel returned an empty completion. Check the selected model, quota and gateway status."
+        )
     raw_usage = getattr(response, "usage_metadata", None)
     if not raw_usage:
         raw_usage = (getattr(response, "response_metadata", {}) or {}).get("token_usage")
     return {
-        "final_answer": response.content,
+        "final_answer": answer,
         "messages": [response],
         "llm_calls": state.get("llm_calls", 0) + 1,
         "llm_usage": normalize_llm_usage(raw_usage) or {},
@@ -252,9 +272,15 @@ def verification_agent(state: TravelState):
         state.get("sightseeing_results", ""), str(state.get("live_provider_context", {})),
     ])
     warnings = find_unsupported_prices(state.get("final_answer", ""), evidence)
+    requested_days = (state.get("request_context") or {}).get("days")
+    if requested_days:
+        rendered_days = re.findall(r"(?im)^\s*###\s*Day\s+(\d+)\b", state.get("final_answer", ""))
+        expected = {str(day) for day in range(1, requested_days + 1)}
+        if not expected.issubset(set(rendered_days)):
+            warnings.append(f"itinerary incomplete: expected Day 1 through Day {requested_days}, found {len(set(rendered_days))} day sections")
     final_answer = state.get("final_answer", "")
     if warnings:
-        final_answer += "\n\n**Verification note:** The following displayed price(s) could not be matched to retrieved research and should be treated as unverified: " + ", ".join(warnings) + "."
+        final_answer += "\n\n**Verification note:** " + "; ".join(warnings) + "."
     return {"verification_warnings": warnings, "final_answer": final_answer}
 
 workflow = StateGraph(TravelState)
@@ -411,6 +437,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     config = {"configurable": {"thread_id": thread_id}}
     yield {"type": "status", "stage": "analysis", "content": "Understanding your route, dates, group size and budget…"}
     completed = set()
+    streamed_model_tokens = False
     stage_names = {
         "flight_agent": "Flight status research",
         "free_provider_agent": "Flight/hotel fares, trains, buses, weather, places and route APIs",
@@ -429,6 +456,11 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                 if node == "final_agent":
                     llm_usage = node_update.get("llm_usage", {})
                     llm_calls = node_update.get("llm_calls", 0)
+                    # The configured FreeModel path is non-streaming. If the model
+                    # emitted no token chunks, forward its completed answer over SSE.
+                    final_text = node_update.get("final_answer", "")
+                    if not streamed_model_tokens and isinstance(final_text, str) and final_text:
+                        yield {"type": "token", "content": final_text}
                 if node in stage_names:
                     yield {"type": "status", "stage": "research", "content": stage_names[node] + " completed."}
                 if node == "verification_agent" and node_update.get("verification_warnings"):
@@ -442,6 +474,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
             if metadata.get("langgraph_node") == "final_agent":
                 token = getattr(message, "content", "")
                 if isinstance(token, str) and token:
+                    streamed_model_tokens = True
                     yield {"type": "token", "content": token}
     provider_usage = summarize_provider_usage(provider_context)
     yield {

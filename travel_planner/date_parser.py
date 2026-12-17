@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 _DATE_PATTERNS = (
     (re.compile(r"\b20\d{2}-\d{1,2}-\d{1,2}\b"), ("%Y-%m-%d",)),
@@ -58,3 +58,31 @@ def extract_city_route(query: str) -> tuple[str, str] | None:
     if not origin or not destination or origin.casefold() == destination.casefold():
         return None
     return origin, destination
+
+
+_DURATION_PATTERN = re.compile(
+    r"(?<!\d)(\d{1,2})\s*(?:-\s*)?days?\b|(?<!\d)(\d{1,2})\s*(?:din|दिन|दिवस)",
+    re.IGNORECASE,
+)
+
+
+def extract_trip_duration_days(query: str) -> int | None:
+    """Extract an explicit trip length such as '7-day', '7 days' or '7 din'."""
+    match = _DURATION_PATTERN.search(query or "")
+    if not match:
+        return None
+    value = next((group for group in match.groups() if group is not None), None)
+    if value is None:
+        return None
+    days = int(value)
+    return days if 1 <= days <= 60 else None
+
+
+def derive_checkout_date(departure_date: str | None, trip_days: int | None) -> str | None:
+    """Return the last calendar day/checkout date for an inclusive trip duration."""
+    if not departure_date or not trip_days or not 1 <= trip_days <= 60:
+        return None
+    try:
+        return (date.fromisoformat(departure_date) + timedelta(days=trip_days - 1)).isoformat()
+    except ValueError:
+        return None
