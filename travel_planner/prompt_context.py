@@ -37,4 +37,8 @@ def compact_prompt_context(value: Any, max_chars: int = 24000) -> str:
         rendered = json.dumps(compacted, ensure_ascii=False, separators=(",", ":"), default=str)
         if len(rendered) <= max_chars:
             return rendered
-    return rendered[: max_chars - 32] + '…[evidence truncated]"'
+    return json.dumps(
+        {"truncated": True, "preview": rendered[: max_chars // 2]},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
