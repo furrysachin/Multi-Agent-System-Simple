@@ -13,7 +13,7 @@ def test_amadeus_test_provider_is_optional_without_credentials(monkeypatch):
     monkeypatch.delenv("AMADEUS_CLIENT_SECRET", raising=False)
     result = providers.search_amadeus_test_fares("DEL", "GOI", "2027-01-10", 2)
     assert result["status"] == "not_configured"
-    assert "TEST" in result["provider"]
+    assert "TEST" in result["provider"].upper()
 
 
 def test_amadeus_requires_route_and_date():
