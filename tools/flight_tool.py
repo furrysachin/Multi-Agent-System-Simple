@@ -5,6 +5,7 @@ import airportsdata
 import pycountry
 import requests
 from dotenv import load_dotenv
+from travel_planner.location_resolver import split_location_query
 
 load_dotenv()
 
@@ -238,55 +239,55 @@ def resolve_location_to_iata(location: str):
 
     raw_location = location.strip()
 
-    # Direct IATA code
-    if re.fullmatch(r"[A-Za-z]{3}", raw_location):
-        code = raw_location.upper()
-        if code in AIRPORTS:
-            return code
+    # Uppercase three-letter tokens are explicit IATA codes. "Goa" is a city;
+    # "GOA" is the IATA code for Genova, Italy.
+    if re.fullmatch(r"[A-Z]{3}", raw_location) and raw_location in AIRPORTS:
+        return raw_location
 
-    location_clean = clean_text(raw_location)
-
+    city_text, country_hint, state_hint = split_location_query(raw_location)
+    location_clean = clean_text(city_text)
     if not location_clean:
         return None
 
-    # City preferred airport
     if location_clean in CITY_MAIN_AIRPORT:
         return CITY_MAIN_AIRPORT[location_clean]
 
-    # Country preferred airport
-    country_code = country_name_to_code(location_clean)
-    if country_code:
-        airport = get_best_airport_for_country(country_code)
-        if airport:
-            return airport
+    # Country-only queries resolve to a representative airport.
+    if location_clean == clean_text(raw_location):
+        country_code = country_hint or country_name_to_code(raw_location)
+        if country_code:
+            airport = get_best_airport_for_country(country_code)
+            if airport:
+                return airport
 
-    # Exact city match from airport database
     city_matches = []
-
     for iata, airport in AIRPORTS.items():
-        city = str(airport.get("city", "")).lower().strip()
-        name = str(airport.get("name", "")).lower().strip()
-
+        city = clean_text(str(airport.get("city", "")))
+        name = clean_text(str(airport.get("name", "")))
+        subd = str(airport.get("subd", "")).casefold().strip()
+        airport_country = str(airport.get("country", "")).upper().strip()
         score = 0
 
         if city == location_clean:
-            score += 100
-        elif location_clean in city:
-            score += 70
-
-        if location_clean in name:
-            score += 50
-
+            score += 120
+        elif len(location_clean) >= 4 and location_clean in city:
+            score += 55
+        if len(location_clean) >= 4 and location_clean in name:
+            score += 35
+        if state_hint:
+            score += 45 if subd == state_hint else -60
+        if country_hint:
+            score += 80 if airport_country == country_hint else -120
+        elif airport_country == "IN":
+            score += 15
         if "international" in name:
-            score += 10
-
+            score += 8
         if score > 0:
             city_matches.append((score, iata))
 
     if city_matches:
         city_matches.sort(reverse=True)
         return city_matches[0][1]
-
     return None
 
 
@@ -311,8 +312,14 @@ def find_location_mentions(query: str):
         if len(name) >= 4 and re.search(rf"\b{re.escape(name)}\b", q):
             mentions.append(name)
 
-    # City names from our preferred city map
-    for city in CITY_MAIN_AIRPORT:
+    # Include every airport-served city, not only the small preferred-city map.
+    city_names = set(CITY_MAIN_AIRPORT)
+    city_names.update(
+        str(airport.get("city", "")).strip().lower()
+        for airport in AIRPORTS.values()
+        if airport.get("city") and len(str(airport.get("city")).strip()) >= 3
+    )
+    for city in sorted(city_names, key=len, reverse=True):
         if re.search(rf"\b{re.escape(city)}\b", q):
             mentions.append(city)
 
@@ -375,7 +382,8 @@ def parse_route(query: str):
     match = re.search(
         r"\bfrom\s+([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
         r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|under|including|with|in|at|starting|start|departing|departure|return|round|budget)\b|[,?.!]|$)",
-        q_lower,
+        q,
+        re.IGNORECASE,
     )
     if match:
         origin_text, dest_text = match.groups()
@@ -388,7 +396,8 @@ def parse_route(query: str):
     match = re.match(
         r"^\s*([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
         r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|under|including|with|in|at|starting|start|departing|departure|return|round|budget)\b|[,?.!]|$)",
-        q_lower,
+        q,
+        re.IGNORECASE,
     )
     if match:
         dep_iata = resolve_location_to_iata(match.group(1).strip())
@@ -405,7 +414,8 @@ def parse_route(query: str):
     # Pattern: to Y from X
     match = re.search(
         r"\bto\s+(.+?)\s+\bfrom\s+(.+?)(?:\s+(?:on|for|under|including|with|in|at)\b|[.!?]|$)",
-        q_lower,
+        q,
+        re.IGNORECASE,
     )
 
     if match:
@@ -418,7 +428,7 @@ def parse_route(query: str):
         return dep_iata, arr_iata
 
     # Pattern: flights from X
-    match = re.search(r"\bfrom\s+(.+?)(?:[.!?]|$)", q_lower)
+    match = re.search(r"\bfrom\s+(.+?)(?:[.!?]|$)", q, re.IGNORECASE)
 
     if match:
         origin_text = match.group(1)
@@ -426,7 +436,7 @@ def parse_route(query: str):
         return dep_iata, None
 
     # Pattern: flights to X
-    match = re.search(r"\bto\s+(.+?)(?:[.!?]|$)", q_lower)
+    match = re.search(r"\bto\s+(.+?)(?:[.!?]|$)", q, re.IGNORECASE)
 
     if match:
         dest_text = match.group(1)
@@ -506,7 +516,7 @@ def search_flights(query: str, limit: int = 10):
     dep_iata, arr_iata = parse_route(query)
 
     mentions = find_location_mentions(query)
-    has_origin = bool(re.search(r"\bfrom\b", query, re.IGNORECASE)) or bool(DEFAULT_ORIGIN_IATA)
+    has_origin = bool(dep_iata) or bool(DEFAULT_ORIGIN_IATA)
     if len(mentions) == 1 and not has_origin:
         return (
             "Please specify your departure city or airport so I can search the correct route. "
