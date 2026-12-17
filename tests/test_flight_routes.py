@@ -7,6 +7,7 @@ from tools.flight_tool import parse_route, resolve_location_to_iata
     ("query", "expected"),
     [
         ("Find flights from Pune to Tokyo", ("PNQ", "NRT")),
+        ("Plan a 4-day trip from Pune to Goa, India for 2 people", ("PNQ", "GOI")),
         ("Find flights to Tokyo from Pune", ("PNQ", "NRT")),
         ("Flights from Mumbai", ("BOM", None)),
         ("Flights to Singapore", (None, "SIN")),
@@ -21,6 +22,10 @@ def test_parse_route(query, expected):
     ("location", "expected"),
     [
         ("Pune", "PNQ"),
+        ("Goa", "GOI"),
+        ("goa", "GOI"),
+        ("GOA", "GOA"),
+        ("Goa, India", "GOI"),
         ("Bhopal", "BHO"),
         ("Hyderabad", "HYD"),
         ("Tokyo", "NRT"),
