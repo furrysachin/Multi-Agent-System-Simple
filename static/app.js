@@ -89,24 +89,62 @@ async function sendMessage(message) {
   input.value = '';
   input.style.height = 'auto';
   sendButton.disabled = true;
-  const loading = addMessage('assistant', '', true);
+  const assistant = addMessage('assistant', '', false);
+  let answer = '';
 
   try {
-    const response = await fetch('/chat', {
+    const response = await fetch('/chat/stream', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text, thread_id: activeChat.id }),
+      body: JSON.stringify({ message: text, thread_id: chat.id }),
     });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.detail || 'Something went wrong. Please try again.');
-    loading.row.remove();
-    chat.messages.push({ role: 'assistant', text: data.answer });
-    if (activeChat === chat) addMessage('assistant', data.answer);
+    if (!response.ok) {
+      let detail = 'Something went wrong. Please try again.';
+      try {
+        const errorData = await response.json();
+        detail = errorData.detail || detail;
+      } catch {}
+      throw new Error(detail);
+    }
+    if (!response.body) throw new Error('Streaming is not supported by this browser.');
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let completed = false;
+
+    while (!completed) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const events = buffer.split('\n\n');
+      buffer = events.pop() || '';
+
+      for (const eventText of events) {
+        const line = eventText.split('\n').find((item) => item.startsWith('data: '));
+        if (!line) continue;
+        const event = JSON.parse(line.slice(6));
+        if (event.type === 'token') {
+          answer += event.content;
+          assistant.content.textContent = answer;
+          if (activeChat === chat) {
+            messageList.scrollTo({ top: messageList.scrollHeight, behavior: 'auto' });
+          }
+        } else if (event.type === 'error') {
+          throw new Error(event.content);
+        } else if (event.type === 'done') {
+          completed = true;
+        }
+      }
+    }
+
+    if (!answer) throw new Error('The assistant returned an empty response. Check server logs.');
+    chat.messages.push({ role: 'assistant', text: answer });
   } catch (error) {
-    loading.row.remove();
     const errorText = error.message || 'Could not reach the assistant. Please try again.';
-    chat.messages.push({ role: 'assistant', text: errorText });
-    if (activeChat === chat) addMessage('assistant', errorText);
+    const finalText = answer ? answer + '\n\n' + errorText : errorText;
+    assistant.content.textContent = finalText;
+    chat.messages.push({ role: 'assistant', text: finalText });
   } finally {
     sendButton.disabled = false;
     input.focus();
