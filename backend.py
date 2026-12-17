@@ -84,8 +84,10 @@ def request_analyzer(state: TravelState):
     return_date = trip_dates[1] if len(trip_dates) > 1 else None
     trip_days = extract_trip_duration_days(query)
     checkout_date = return_date or derive_checkout_date(departure_date, trip_days)
-    origin_city = _airport_city(origin_iata) or (city_route[0] if city_route else None)
-    destination_city = _airport_city(destination_iata) or (city_route[1] if city_route else None)
+    # Preserve the names the traveller actually typed. IATA codes are an adapter detail;
+    # an airport code such as GOA must never overwrite the city name "Goa".
+    origin_city = (city_route[0] if city_route else None) or _airport_city(origin_iata)
+    destination_city = (city_route[1] if city_route else None) or _airport_city(destination_iata)
     context = {
         "origin_iata": origin_iata,
         "destination_iata": destination_iata,
