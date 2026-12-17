@@ -2,6 +2,7 @@
 import os
 import re
 import uuid
+import time
 from typing import Annotated, TypedDict
 import operator
 import airportsdata
@@ -23,6 +24,7 @@ from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.date_parser import extract_trip_dates
+from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
 
 AIRPORTS_BY_IATA = airportsdata.load("IATA")
 
@@ -64,6 +66,7 @@ class TravelState(TypedDict, total=False):
     final_answer: str
     verification_warnings: list[str]
     llm_calls: int
+    llm_usage: dict
 
 def request_analyzer(state: TravelState):
     query = state["user_query"]
@@ -174,7 +177,15 @@ Rules:
         SystemMessage(content="You are a careful travel operations planner. Ground every factual claim in supplied evidence; never fabricate live inventory or prices."),
         HumanMessage(content=prompt),
     ])
-    return {"final_answer": response.content, "messages": [response], "llm_calls": state.get("llm_calls", 0) + 1}
+    raw_usage = getattr(response, "usage_metadata", None)
+    if not raw_usage:
+        raw_usage = (getattr(response, "response_metadata", {}) or {}).get("token_usage")
+    return {
+        "final_answer": response.content,
+        "messages": [response],
+        "llm_calls": state.get("llm_calls", 0) + 1,
+        "llm_usage": normalize_llm_usage(raw_usage) or {},
+    }
 
 def verification_agent(state: TravelState):
     evidence = "\n".join([
@@ -237,14 +248,25 @@ def _initial_state(user_input: str):
     }
 
 def run_travel_agent(user_input: str, thread_id: str | None = None):
+    started_at = time.perf_counter()
     user_input = user_input.strip()
     if not user_input:
         raise ValueError("Travel request cannot be empty.")
     thread_id = thread_id or f"user_{uuid.uuid4().hex}"
     config = {"configurable": {"thread_id": thread_id}}
     result = travel_graph.invoke(_initial_state(user_input), config=config)
+    provider_usage = summarize_provider_usage(result.get("live_provider_context", {}))
+    metrics = {
+        **provider_usage,
+        "latency_ms": round((time.perf_counter() - started_at) * 1000, 1),
+        "llm_calls": result.get("llm_calls", 0),
+        "llm_usage": result.get("llm_usage") or None,
+        "estimated_llm_cost_usd": None,
+        "cost_note": "The model gateway does not expose a verified per-request price; token usage is reported only when returned by the provider.",
+    }
     return {
         "thread_id": thread_id,
+        "metrics": metrics,
         "answer": result.get("final_answer", ""),
         "flight_results": result.get("flight_results", ""),
         "hotel_results": result.get("accommodation_results", ""),
@@ -258,7 +280,11 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
     }
 
 def stream_travel_agent(user_input: str, thread_id: str | None = None):
-    """Yield stage updates and actual LLM token chunks to the SSE endpoint."""
+    """Yield stage updates, LLM token chunks and final usage metrics over SSE."""
+    started_at = time.perf_counter()
+    provider_context: dict = {}
+    llm_usage: dict = {}
+    llm_calls = 0
     user_input = user_input.strip()
     if not user_input:
         raise ValueError("Travel request cannot be empty.")
@@ -279,6 +305,11 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         if mode == "updates" and isinstance(chunk, dict):
             completed.update(chunk.keys())
             for node, node_update in chunk.items():
+                if node == "free_provider_agent":
+                    provider_context = node_update.get("live_provider_context", {})
+                if node == "final_agent":
+                    llm_usage = node_update.get("llm_usage", {})
+                    llm_calls = node_update.get("llm_calls", 0)
                 if node in stage_names:
                     yield {"type": "status", "stage": "research", "content": stage_names[node] + " completed."}
                 if node == "verification_agent" and node_update.get("verification_warnings"):
@@ -293,4 +324,16 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                 token = getattr(message, "content", "")
                 if isinstance(token, str) and token:
                     yield {"type": "token", "content": token}
-    yield {"type": "done", "thread_id": thread_id}
+    provider_usage = summarize_provider_usage(provider_context)
+    yield {
+        "type": "done",
+        "thread_id": thread_id,
+        "metrics": {
+            **provider_usage,
+            "latency_ms": round((time.perf_counter() - started_at) * 1000, 1),
+            "llm_calls": llm_calls,
+            "llm_usage": llm_usage or None,
+            "estimated_llm_cost_usd": None,
+            "cost_note": "Model cost is not calculated because the gateway does not expose a verified per-request price.",
+        },
+    }
