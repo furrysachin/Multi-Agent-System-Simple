@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Any
@@ -56,7 +57,7 @@ def get_weather(city: str) -> dict[str, Any]:
     data = _get("https://api.open-meteo.com/v1/forecast", {
         "latitude": lat, "longitude": lon,
         "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
-        "timezone": "auto", "forecast_days": 7,
+        "timezone": "auto", "forecast_days": 16,
     })
     return {"status": "forecast", "provider": "Open-Meteo", "location": label,
             "daily": data.get("daily", {}), "timezone": data.get("timezone"),
@@ -239,11 +240,18 @@ def collect_free_travel_context(origin: str | None, destination: str,
         "flight_test_offers": lambda: search_amadeus_test_fares(origin_iata, destination_iata, departure_date, travelers, return_date),
         "hotel_test_offers": lambda: search_amadeus_test_hotels(destination_iata, departure_date, return_date, travelers),
     }
-    for name, job in jobs.items():
+    def run_one(name: str, job):
         try:
-            result[name] = job()
+            return name, job()
         except requests.RequestException as exc:
-            result[name] = {"status": "provider_error", "reason": str(exc)[:240]}
-        except (ValueError, KeyError, TypeError) as exc:
-            result[name] = {"status": "provider_error", "reason": str(exc)[:240]}
+            return name, {"status": "provider_error", "reason": str(exc)[:240]}
+        except (ValueError, KeyError, TypeError, RuntimeError) as exc:
+            return name, {"status": "provider_error", "reason": str(exc)[:240]}
+
+    # Independent providers run concurrently; one slow provider cannot serialize all lookups.
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        futures = [pool.submit(run_one, name, job) for name, job in jobs.items()]
+        for future in as_completed(futures):
+            name, value = future.result()
+            result[name] = value
     return result
