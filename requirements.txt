@@ -13,3 +13,7 @@ pycountry
 fastapi
 uvicorn
 jinja2
+tavily-python
+certifi
+pytest
+httpx
