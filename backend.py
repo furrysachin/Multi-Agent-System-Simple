@@ -437,6 +437,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     config = {"configurable": {"thread_id": thread_id}}
     yield {"type": "status", "stage": "analysis", "content": "Understanding your route, dates, group size and budget…"}
     completed = set()
+    streamed_model_tokens = False
     stage_names = {
         "flight_agent": "Flight status research",
         "free_provider_agent": "Flight/hotel fares, trains, buses, weather, places and route APIs",
@@ -455,6 +456,11 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                 if node == "final_agent":
                     llm_usage = node_update.get("llm_usage", {})
                     llm_calls = node_update.get("llm_calls", 0)
+                    # The configured FreeModel path is non-streaming. If the model
+                    # emitted no token chunks, forward its completed answer over SSE.
+                    final_text = node_update.get("final_answer", "")
+                    if not streamed_model_tokens and isinstance(final_text, str) and final_text:
+                        yield {"type": "token", "content": final_text}
                 if node in stage_names:
                     yield {"type": "status", "stage": "research", "content": stage_names[node] + " completed."}
                 if node == "verification_agent" and node_update.get("verification_warnings"):
@@ -468,6 +474,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
             if metadata.get("langgraph_node") == "final_agent":
                 token = getattr(message, "content", "")
                 if isinstance(token, str) and token:
+                    streamed_model_tokens = True
                     yield {"type": "token", "content": token}
     provider_usage = summarize_provider_usage(provider_context)
     yield {
