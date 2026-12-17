@@ -62,7 +62,7 @@ def get_weather(city: str) -> dict[str, Any]:
     return {"status": "forecast", "provider": "Open-Meteo", "location": label,
             "daily": data.get("daily", {}), "timezone": data.get("timezone"),
             "retrieved_at": datetime.now(timezone.utc).isoformat(),
-            "note": "Forecast, not a guarantee; forecast horizon is limited to 7 days in this request."}
+            "note": "Forecast, not a guarantee; this request asks Open-Meteo for up to 16 forecast days."}
 
 
 def get_road_route(origin: str, destination: str) -> dict[str, Any]:
@@ -213,7 +213,7 @@ def search_public_flight_fares(origin_iata: str | None, destination_iata: str | 
     data = _apish_get("/skyscanner/v1/flights", params)
     flights = data.get("itineraries") or []
     return {"status": "public_fare_results" if flights else "no_fares_found",
-            "provider": "API.SH Google Flights", "origin": origin_iata,
+            "provider": "API.SH Skyscanner Flights", "origin": origin_iata,
             "destination": destination_iata, "departure_date": departure_date,
             "return_date": return_date, "currency": data.get("currency", "INR"),
             "search_complete": data.get("complete"), "flights": flights[:12],
@@ -242,7 +242,7 @@ def search_public_hotel_offers(destination: str, check_in: str | None, check_out
     })
     hotels = data.get("hotels") or []
     return {"status": "public_hotel_results" if hotels else "no_hotels_found",
-            "provider": "API.SH Hotels.com", "destination": destination,
+            "provider": "API.SH Skyscanner Hotels", "destination": destination,
             "check_in": check_in, "check_out": check_out,
             "rooms_requested": room_count, "adults_per_room": adults_per_room,
             "currency": data.get("currency", "INR"), "median_price": data.get("median_price"), "hotels": hotels[:12],
