@@ -93,21 +93,23 @@ async function sendMessage(message) {
   const chat = activeChat;
   welcome.hidden = true;
   chat.messages.push({ role: 'user', text });
-  if (chat.messages.length === 1) {
-    chat.title = text.split(/\s+/).slice(0, 5).join(' ');
-  }
+  if (chat.messages.length === 1) chat.title = text.split(/\s+/).slice(0, 5).join(' ');
   addMessage('user', text);
   renderChatList();
   input.value = '';
   input.style.height = 'auto';
   sendButton.disabled = true;
+
   const assistant = addMessage('assistant', '', false);
+  assistant.row.classList.add('streaming');
+  assistant.content.classList.add('stream-status');
+  assistant.content.textContent = 'Connecting to travel research…';
   let answer = '';
 
   try {
     const response = await fetch('/chat/stream', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
       body: JSON.stringify({ message: text, thread_id: chat.id }),
     });
     if (!response.ok) {
@@ -125,39 +127,48 @@ async function sendMessage(message) {
     let buffer = '';
     let completed = false;
 
+    const handleEvent = (eventText) => {
+      const line = eventText.split(/\r?\n/).find((item) => item.startsWith('data: '));
+      if (!line) return;
+      const event = JSON.parse(line.slice(6));
+      if (event.type === 'status') {
+        if (!answer) {
+          assistant.content.textContent = event.content;
+          assistant.content.classList.add('stream-status');
+        }
+      } else if (event.type === 'token') {
+        answer += event.content;
+        assistant.content.classList.remove('stream-status');
+        renderAssistantMarkdown(assistant.content, answer);
+        if (activeChat === chat) messageList.scrollTo({ top: messageList.scrollHeight, behavior: 'auto' });
+      } else if (event.type === 'error') {
+        throw new Error(event.content);
+      } else if (event.type === 'done') {
+        completed = true;
+      }
+    };
+
     while (!completed) {
       const { value, done } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
-      const events = buffer.split('\n\n');
+      const events = buffer.split(/\r?\n\r?\n/);
       buffer = events.pop() || '';
-
-      for (const eventText of events) {
-        const line = eventText.split('\n').find((item) => item.startsWith('data: '));
-        if (!line) continue;
-        const event = JSON.parse(line.slice(6));
-        if (event.type === 'token') {
-          answer += event.content;
-          renderAssistantMarkdown(assistant.content, answer);
-          if (activeChat === chat) {
-            messageList.scrollTo({ top: messageList.scrollHeight, behavior: 'auto' });
-          }
-        } else if (event.type === 'error') {
-          throw new Error(event.content);
-        } else if (event.type === 'done') {
-          completed = true;
-        }
-      }
+      for (const eventText of events) handleEvent(eventText);
     }
+    buffer += decoder.decode();
+    if (buffer.trim()) handleEvent(buffer);
 
     if (!answer) throw new Error('The assistant returned an empty response. Check server logs.');
     chat.messages.push({ role: 'assistant', text: answer });
   } catch (error) {
     const errorText = error.message || 'Could not reach the assistant. Please try again.';
     const finalText = answer ? answer + '\n\n' + errorText : errorText;
+    assistant.content.classList.remove('stream-status');
     renderAssistantMarkdown(assistant.content, finalText);
     chat.messages.push({ role: 'assistant', text: finalText });
   } finally {
+    assistant.row.classList.remove('streaming');
     sendButton.disabled = false;
     input.focus();
   }
