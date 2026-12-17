@@ -26,6 +26,7 @@ from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
 from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_duration_days, derive_checkout_date
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
+from travel_planner.prompt_context import compact_prompt_context
 
 AIRPORTS_BY_IATA = airportsdata.load("IATA")
 
@@ -48,9 +49,11 @@ llm = ChatOpenAI(
     base_url=os.getenv("FREEMODEL_BASE_URL", "https://freemodel.in/v1"),
     api_key=FREEMODEL_API_KEY,
     temperature=0,
-    streaming=True,
+    # FreeModel's streaming endpoint has returned successful HTTP responses with empty bodies.
+    # Use a single non-streaming completion and allow for the gateway's observed latency.
+    streaming=False,
     max_retries=2,
-    timeout=60,
+    timeout=180,
     max_tokens=6000,
 )
 
@@ -178,21 +181,25 @@ def budget_agent(state: TravelState):
 def final_agent(state: TravelState):
     history = state.get("messages", [])
     recent_history = "\n".join(
-        f"{'User' if isinstance(m, HumanMessage) else 'Assistant'}: {str(m.content)[:1200]}"
-        for m in history[-8:]
+        f"{'User' if isinstance(m, HumanMessage) else 'Assistant'}: {str(m.content)[:500]}"
+        for m in history[-4:]
     )
+    provider_context = compact_prompt_context(state.get("live_provider_context", {}))
+    research_context = {
+        "flight": str(state.get("flight_results", ""))[:1800],
+        "accommodation": str(state.get("accommodation_results", ""))[:1800],
+        "transport": str(state.get("transport_results", ""))[:1800],
+        "food": str(state.get("food_results", ""))[:1400],
+        "sightseeing": str(state.get("sightseeing_results", ""))[:1800],
+        "budget": str(state.get("budget_results", ""))[:1000],
+    }
     prompt = f"""
 Build a complete, practical travel plan from the user's request and evidence.
 USER REQUEST: {state['user_query']}
 RECENT CONVERSATION: {recent_history}
 REQUEST ANALYSIS: {state.get('request_context', {})}
-FLIGHT STATUS DATA: {state.get('flight_results', '')}
-ACCOMMODATION RESEARCH: {state.get('accommodation_results', '')}
-TRANSPORT RESEARCH: {state.get('transport_results', '')}
-FOOD / CAFE RESEARCH: {state.get('food_results', '')}
-SIGHTSEEING RESEARCH: {state.get('sightseeing_results', '')}
-BUDGET ENGINE: {state.get('budget_results', '')}
-FREE PROVIDER DATA (each field includes status and limitations): {state.get('live_provider_context', {})}
+RESEARCH EVIDENCE (bounded excerpts): {research_context}
+FREE PROVIDER DATA (compact; original provider status/URLs retained where available): {provider_context}
 
 Rules:
 - Use the user's actual origin, destination, dates, party size and budget. Ask one essential follow-up only if a route cannot be identified; otherwise state assumptions.
@@ -238,11 +245,21 @@ Rules:
         SystemMessage(content="You are a careful travel operations planner. Ground every factual claim in supplied evidence; never fabricate live inventory or prices."),
         HumanMessage(content=prompt),
     ])
+    answer = response.content
+    if isinstance(answer, list):
+        answer = "\n".join(
+            str(part.get("text", "")) if isinstance(part, dict) else str(part)
+            for part in answer
+        ).strip()
+    if not isinstance(answer, str) or not answer.strip():
+        raise RuntimeError(
+            "FreeModel returned an empty completion. Check the selected model, quota and gateway status."
+        )
     raw_usage = getattr(response, "usage_metadata", None)
     if not raw_usage:
         raw_usage = (getattr(response, "response_metadata", {}) or {}).get("token_usage")
     return {
-        "final_answer": response.content,
+        "final_answer": answer,
         "messages": [response],
         "llm_calls": state.get("llm_calls", 0) + 1,
         "llm_usage": normalize_llm_usage(raw_usage) or {},

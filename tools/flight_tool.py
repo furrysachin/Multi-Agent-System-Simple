@@ -355,6 +355,21 @@ def parse_route(query: str):
     if any(keyword in q_lower for keyword in global_keywords):
         return None, None
 
+    # Handle the reverse phrasing first with city-name-only captures. This avoids
+    # treating trailing route text as part of the destination (e.g. "Tokyo from Pune").
+    reverse_route = re.search(
+        r"\bto\s+([A-Za-z][A-Za-z .'-]*?)\s+from\s+"
+        r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|under|including|with|in|at|starting|start|departing|departure|return|round|budget)\b|[,?.!]|$)",
+        q,
+        re.IGNORECASE,
+    )
+    if reverse_route:
+        destination_text, origin_text = reverse_route.groups()
+        origin_iata = resolve_location_to_iata(origin_text.strip())
+        destination_iata = resolve_location_to_iata(destination_text.strip())
+        if origin_iata and destination_iata:
+            return origin_iata, destination_iata
+
     # Prefer an explicit "from X to Y" route over broad token/mention matching.
     # Stop destination capture before trip metadata such as party size or start date.
     match = re.search(
