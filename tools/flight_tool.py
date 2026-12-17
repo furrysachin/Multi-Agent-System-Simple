@@ -355,40 +355,37 @@ def parse_route(query: str):
     if any(keyword in q_lower for keyword in global_keywords):
         return None, None
 
-    # Direct IATA code route: DAC to NRT
-    codes = re.findall(r"\b[A-Z]{3}\b", q)
-
-    if len(codes) >= 2:
-        dep = codes[0].upper()
-        arr = codes[1].upper()
-        return dep, arr
-
-    # Pattern: X to Y (common natural-language trip request, e.g. "Mumbai to Delhi 7 din")
+    # Prefer an explicit "from X to Y" route over broad token/mention matching.
+    # Stop destination capture before trip metadata such as party size or start date.
     match = re.search(
-        r"\b([A-Za-z][A-Za-z .'-]*?)\s+\bto\s+([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:\d|on\b|for\b|with\b|return\b|round\b|budget\b|under\b|including\b)|[,?.!]|$)",
+        r"\bfrom\s+([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
+        r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|under|including|with|in|at|starting|start|departing|departure|return|round|budget)\b|[,?.!]|$)",
         q_lower,
     )
-    if match and not match.group(1).strip().startswith("from "):
+    if match:
         origin_text, dest_text = match.groups()
-        dep_iata = resolve_location_to_iata(origin_text)
-        arr_iata = resolve_location_to_iata(dest_text)
-        if dep_iata or arr_iata:
+        dep_iata = resolve_location_to_iata(origin_text.strip())
+        arr_iata = resolve_location_to_iata(dest_text.strip())
+        if dep_iata and arr_iata:
             return dep_iata, arr_iata
 
-    # Pattern: from X to Y
-    match = re.search(
-        r"\bfrom\s+(.+?)\s+\bto\s+(.+?)(?:\s+(?:on|for|under|including|with|in|at)\b|[.!?]|$)",
+    # Support a concise route at the beginning, e.g. "Mumbai to Delhi, 7 days".
+    match = re.match(
+        r"^\s*([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
+        r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|under|including|with|in|at|starting|start|departing|departure|return|round|budget)\b|[,?.!]|$)",
         q_lower,
     )
-
     if match:
-        origin_text = match.group(1)
-        dest_text = match.group(2)
+        dep_iata = resolve_location_to_iata(match.group(1).strip())
+        arr_iata = resolve_location_to_iata(match.group(2).strip())
+        if dep_iata and arr_iata:
+            return dep_iata, arr_iata
 
-        dep_iata = resolve_location_to_iata(origin_text)
-        arr_iata = resolve_location_to_iata(dest_text)
-
-        return dep_iata, arr_iata
+    # Direct IATA code route: BOM to DEL. Validate both codes against airport data.
+    codes = re.findall(r"\b[A-Z]{3}\b", q)
+    valid_codes = [code.upper() for code in codes if code.upper() in AIRPORTS]
+    if len(valid_codes) >= 2:
+        return valid_codes[0], valid_codes[1]
 
     # Pattern: to Y from X
     match = re.search(
