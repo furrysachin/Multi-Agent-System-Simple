@@ -358,8 +358,8 @@ def parse_route(query: str):
     # Handle the reverse phrasing first with city-name-only captures. This avoids
     # treating trailing route text as part of the destination (e.g. "Tokyo from Pune").
     reverse_route = re.search(
-        r"\\bto\\s+([A-Za-z][A-Za-z .'-]*?)\\s+from\\s+"
-        r"([A-Za-z][A-Za-z .'-]*?)(?=\\s+(?:on|for|under|including|with|in|at|starting|start|departing|departure|return|round|budget)\\b|[,?.!]|$)",
+        r"\bto\s+([A-Za-z][A-Za-z .'-]*?)\s+from\s+"
+        r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|under|including|with|in|at|starting|start|departing|departure|return|round|budget)\b|[,?.!]|$)",
         q,
         re.IGNORECASE,
     )
