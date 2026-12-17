@@ -211,7 +211,19 @@ def search_public_flight_fares(origin_iata: str | None, destination_iata: str | 
               "cabin": "economy", "sort": "cheapest", "limit": 12, "raw": 0}
     if return_date:
         params["return_date"] = return_date
-    data = _apish_get("/skyscanner/v1/flights", params)
+    try:
+        data = _apish_get("/skyscanner/v1/flights", params)
+    except requests.HTTPError as exc:
+        if exc.response is not None and exc.response.status_code == 404:
+            return {
+                "status": "no_fares_found", "provider": "API.SH Skyscanner Flights",
+                "origin": origin_iata, "destination": destination_iata,
+                "departure_date": departure_date, "return_date": return_date,
+                "currency": "INR",
+                "reason": "API.SH returned 404; its documentation defines this as a completed lookup with no matching results.",
+                "retrieved_at": datetime.now(timezone.utc).isoformat(),
+            }
+        raise
     flights = data.get("itineraries") or []
     return {"status": "public_fare_results" if flights else "no_fares_found",
             "provider": "API.SH Skyscanner Flights", "origin": origin_iata,
@@ -235,12 +247,22 @@ def search_public_hotel_offers(destination: str, check_in: str | None, check_out
                 "reason": "Set APISH_API_KEY; free account includes 1,000 monthly credits."}
     room_count = max(1, min(8, rooms if rooms > 1 else (adults + 1) // 2))
     adults_per_room = max(1, min(14, (adults + room_count - 1) // room_count))
-    data = _apish_get("/skyscanner/v1/hotels", {
-        "q": destination, "checkin": check_in, "checkout": check_out,
-        "adults": adults_per_room, "rooms": room_count,
-        "sort": "price", "price_type": "total", "market": "IN", "currency": "INR",
-        "limit": 12, "raw": 0,
-    })
+    try:
+        data = _apish_get("/skyscanner/v1/hotels", {
+            "q": destination, "checkin": check_in, "checkout": check_out,
+            "adults": adults_per_room, "rooms": room_count,
+            "sort": "price", "price_type": "total", "market": "IN", "currency": "INR",
+            "limit": 12, "raw": 0,
+        })
+    except requests.HTTPError as exc:
+        if exc.response is not None and exc.response.status_code == 404:
+            return {
+                "status": "no_hotels_found", "provider": "API.SH Skyscanner Hotels",
+                "destination": destination, "check_in": check_in, "check_out": check_out,
+                "reason": "API.SH returned 404; its documentation defines this as a completed lookup with no matching results.",
+                "retrieved_at": datetime.now(timezone.utc).isoformat(),
+            }
+        raise
     hotels = data.get("hotels") or []
     return {"status": "public_hotel_results" if hotels else "no_hotels_found",
             "provider": "API.SH Skyscanner Hotels", "destination": destination,
@@ -285,12 +307,31 @@ def search_indian_trains(origin_city: str | None, destination_city: str | None,
         }
 
     try:
-        origin_data = _apish_get("/indian-rail/v1/stations", {"q": origin_city, "limit": 8, "raw": 0})
-        record_call("stations:origin", origin_data)
-        destination_data = _apish_get("/indian-rail/v1/stations", {"q": destination_city, "limit": 8, "raw": 0})
-        record_call("stations:destination", destination_data)
-        origin_rows = origin_data.get("stations") or []
-        destination_rows = destination_data.get("stations") or []
+        station_queries = {
+            "mumbai": ["Mumbai", "Mumbai Central", "Chhatrapati Shivaji Maharaj Terminus", "Dadar"],
+            "delhi": ["Delhi", "New Delhi", "Hazrat Nizamuddin", "Delhi Sarai Rohilla"],
+        }
+
+        def find_station_rows(city: str, label: str) -> list[dict[str, Any]]:
+            candidates = station_queries.get(city.casefold(), [city])
+            for station_query in candidates:
+                try:
+                    payload = _apish_get(
+                        "/indian-rail/v1/stations",
+                        {"q": station_query, "limit": 8, "raw": 0},
+                    )
+                    record_call(f"stations:{label}:{station_query}", payload)
+                    rows = payload.get("stations") or []
+                    if rows:
+                        return rows
+                except requests.HTTPError as exc:
+                    if exc.response is None or exc.response.status_code != 404:
+                        raise
+                    provider_errors.append(f"station lookup returned no match for {station_query}")
+            return []
+
+        origin_rows = find_station_rows(origin_city, "origin")
+        destination_rows = find_station_rows(destination_city, "destination")
         if not origin_rows or not destination_rows:
             return {"status": "no_station_match", "provider": "API.SH Indian Railways",
                     "origin_candidates": origin_rows[:5], "destination_candidates": destination_rows[:5],
