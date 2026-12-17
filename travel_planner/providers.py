@@ -139,11 +139,63 @@ def search_amadeus_test_fares(origin: str | None, destination: str | None, depar
             "note": "Amadeus TEST data is limited/cached and is not a live production fare or bookable seat."}
 
 
+
+def _apish_get(path: str, params: dict) -> dict:
+    key = os.getenv("APISH_API_KEY")
+    if not key:
+        raise RuntimeError("APISH_API_KEY is not configured.")
+    response = SESSION.get("https://api.api.sh" + path, params=params,
+                          headers={"x-api-key": key}, timeout=(5, 120))
+    response.raise_for_status()
+    return response.json()
+
+
+def search_indian_trains(origin_city: str | None, destination_city: str | None,
+                         departure_date: str | None) -> dict[str, Any]:
+    """Search public Indian train timetable/indicative fare data through API.SH."""
+    if not (origin_city and destination_city and departure_date):
+        return {"status": "not_requested", "provider": "API.SH Indian Railways",
+                "reason": "Origin, destination and ISO departure date are required."}
+    if not os.getenv("APISH_API_KEY"):
+        return {"status": "not_configured", "provider": "API.SH Indian Railways",
+                "reason": "Set APISH_API_KEY; free account includes 1,000 monthly credits."}
+    try:
+        origin_data = _apish_get("/indian-rail/v1/stations", {"q": origin_city, "limit": 8, "raw": 0})
+        destination_data = _apish_get("/indian-rail/v1/stations", {"q": destination_city, "limit": 8, "raw": 0})
+        origin_rows = origin_data.get("stations") or []
+        destination_rows = destination_data.get("stations") or []
+        if not origin_rows or not destination_rows:
+            return {"status": "no_station_match", "provider": "API.SH Indian Railways",
+                    "origin_candidates": origin_rows[:5], "destination_candidates": destination_rows[:5]}
+        # Search a small cross-product to avoid silently selecting only one terminal.
+        trains = []
+        for origin_station in origin_rows[:3]:
+            for destination_station in destination_rows[:3]:
+                from_code = origin_station.get("code")
+                to_code = destination_station.get("code")
+                if not from_code or not to_code:
+                    continue
+                try:
+                    data = _apish_get("/indian-rail/v1/trains",
+                                     {"from": from_code, "to": to_code, "date": departure_date, "raw": 0})
+                    trains.extend(data.get("trains") or data.get("results") or [])
+                except requests.RequestException:
+                    continue
+        return {"status": "schedule_results" if trains else "no_trains_found",
+                "provider": "API.SH Indian Railways", "origin": origin_city,
+                "destination": destination_city, "date": departure_date,
+                "trains": trains[:15], "retrieved_at": datetime.now(timezone.utc).isoformat(),
+                "note": "Public timetable and indicative fare data only. Not seat availability, confirmed fare, PNR or ticket booking. Verify on IRCTC/authorized seller before purchase."}
+    except (requests.RequestException, ValueError, KeyError) as exc:
+        return {"status": "provider_error", "provider": "API.SH Indian Railways", "reason": str(exc)[:240]}
+
+
 def collect_free_travel_context(origin: str | None, destination: str,
                                 departure_date: str | None = None, travelers: int = 1) -> dict[str, Any]:
     """Best-effort provider aggregation. Individual failures do not fail the trip plan."""
     result: dict[str, Any] = {"retrieved_at": datetime.now(timezone.utc).isoformat()}
     jobs = {
+        "indian_trains": lambda: search_indian_trains(origin, destination, departure_date),
         "weather": lambda: get_weather(destination),
         "road_route": lambda: get_road_route(origin, destination) if origin else
             {"status": "not_requested", "provider": "OSRM"},
