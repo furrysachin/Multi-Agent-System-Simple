@@ -1,4 +1,5 @@
 from pathlib import Path
+import logging
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
@@ -43,6 +44,7 @@ async def chat(request: ChatRequest):
         return await run_in_threadpool(run_travel_agent, message, request.thread_id)
     except Exception as exc:
         # Keep provider credentials and internal exception details out of API responses.
+        logging.exception("Travel assistant request failed")
         raise HTTPException(
             status_code=502,
             detail="The travel assistant could not complete this request. Check server logs and provider configuration.",
