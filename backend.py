@@ -355,7 +355,9 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 image_url = first if isinstance(first, str) else (
                     first.get("url") or first.get("image_url") if isinstance(first, dict) else None
                 )
-        booking_url = pick("booking_url", "deep_link", "hotel_url", "url", "link", "web_url")
+        offers = hotel.get("offers") or []
+        offer_url = next((offer.get("url") for offer in offers if isinstance(offer, dict) and isinstance(offer.get("url"), str)), None) if isinstance(offers, list) else None
+        booking_url = offer_url or pick("booking_url", "deep_link", "hotel_url", "url", "link", "web_url")
         for key, value in (("image_url", image_url), ("booking_url", booking_url)):
             if value and not value.lower().startswith(("https://", "http://")):
                 if key == "image_url":
@@ -368,13 +370,16 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
             currency = price_value.get("currency") or payload.get("currency", "INR")
             price = f"{currency} {amount}" if amount is not None else None
         else:
-            price = str(price_value) if price_value is not None else None
+            price = f"{payload.get('currency', 'INR')} {price_value}" if price_value is not None else None
         rating_value = hotel.get("rating") or hotel.get("stars")
         area = pick("area", "address", "location", "neighborhood")
+        rating = f"Rating {rating_value}" if rating_value is not None else None
+        reviews = hotel.get("reviews") or hotel.get("review_count")
+        if rating and reviews:
+            rating += f" · {reviews} reviews"
         cards.append({
             "name": name, "image_url": image_url, "booking_url": booking_url,
-            "price": price, "rating": f"Rating {rating_value}" if rating_value is not None else None,
-            "area": area,
+            "price": price, "rating": rating, "area": area,
         })
         if len(cards) >= 8:
             break
