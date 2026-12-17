@@ -62,7 +62,13 @@ function renderHotelCards(container, hotels) {
       image.alt = hotel.name ? `Photo of ${hotel.name}` : 'Hotel photo';
       image.loading = 'lazy';
       image.referrerPolicy = 'no-referrer';
-      image.onerror = () => image.remove();
+      image.onerror = () => {
+        image.remove();
+        const fallback = document.createElement('div');
+        fallback.className = 'hotel-card-no-image';
+        fallback.textContent = 'Hotel photo unavailable';
+        media.append(fallback);
+      };
       media.append(image);
     } else {
       const placeholder = document.createElement('div');
