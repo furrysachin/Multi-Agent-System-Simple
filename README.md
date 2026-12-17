@@ -45,7 +45,7 @@ The graph uses parallel research branches to reduce wall-clock time and one fina
 |---|---|---|
 | Flight schedules/status | AviationStack status feed | Fare/seat provider such as an approved Amadeus/Duffel integration |
 | Flight fares | Optional Amadeus TEST Flight Offers Search | Test offers are cached/limited; production access and billing approval required for live fares |
-| Train options | Web research only | Authorized rail API/provider with route, schedule and fare access |
+| Indian train schedules | Optional API.SH Indian Railways adapter (station search + trains between stations) | 1,000 free credits/month; public timetable/indicative fares only, no seats, PNR or booking |
 | Hotels | Tavily research and official links | Supplier inventory API + partner approval for live offers/booking |
 | Weather | Open-Meteo forecast (free non-commercial tier; attribution required) | Commercial use requires a suitable plan/self-hosting |
 | Road distance/time | OSRM public demo between city-centre geocodes | Self-host OSRM or contracted routing SLA for production; driving only |
@@ -97,6 +97,7 @@ Optional:
 - `AVIATIONSTACK_API_KEY` (flight status only)
 - `AMADEUS_CLIENT_ID` and `AMADEUS_CLIENT_SECRET` (Amadeus TEST offers only; cached/limited, not live inventory)
 - `OPENTRIPMAP_API_KEY` (POI discovery; free tier is non-commercial)
+- `APISH_API_KEY` (Indian train schedules and indicative fare data; 1,000 free credits/month)
 - `TRAVEL_ASSISTANT_USER_AGENT` (identify the app in provider requests)
 - `DEFAULT_ORIGIN_IATA` (leave empty to ask for origin)
 - LangSmith tracing variables
@@ -122,8 +123,8 @@ transport, hotel, local travel, food, cafes and sightseeing.
 1. **Weather:** Open-Meteo works without a key for non-commercial use. Forecast requests are integrated automatically; cite Open-Meteo and show retrieval time.
 2. **Attractions:** create an OpenTripMap account at https://dev.opentripmap.org/ and set `OPENTRIPMAP_API_KEY`. Its free tier is non-commercial and currently lists 5,000 requests/day; POIs do not imply current hours or ticket inventory.
 3. **Flight fares (test only):** create an app at https://developers.amadeus.com/ and set `AMADEUS_CLIENT_ID` + `AMADEUS_CLIENT_SECRET`. The code calls the Amadeus TEST environment. Amadeus documents this as free monthly quota with limited, cached data; it is not a live fare source. Production access requires moving the app to production and billing details.
-4. **Road routing:** OSRM public demo is used for city-centre driving estimates only. It has no production SLA; self-host OSRM or choose a contracted provider before public commercial deployment.
-5. **Indian trains:** no official, open, self-serve IRCTC developer API was verified. Do not scrape IRCTC or use unofficial endpoints as guaranteed inventory. A licensed/authorized rail data provider is still needed for live schedule, fare and seat availability.
+4. **Indian trains:** create an API.SH account at https://api.sh/ and set `APISH_API_KEY`. The free account currently includes 1,000 monthly credits; the Indian Railways endpoints are listed at 1 credit/call. Data includes public train schedules and indicative fares, but not seat availability, PNR or booking. Always verify with IRCTC/authorized seller.
+5. **Road routing:** OSRM public demo is used for city-centre driving estimates only. It has no production SLA; self-host OSRM or choose a contracted provider before public commercial deployment.
 6. **Hotels:** Amadeus test hotel data is limited to selected test chains/cities; no real-time room inventory is promised by this project yet. A hotel supplier/affiliate agreement is needed for bookable inventory.
 
 Provider calls are best-effort: a provider timeout or missing key is recorded as unavailable and must not prevent the rest of the itinerary from being generated.
