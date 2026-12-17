@@ -41,7 +41,7 @@ CITY_ALIASES = {
 
 def normalize_place_name(value: str | None) -> str:
     """Normalize names for exact comparisons without losing Unicode letters."""
-    return re.sub(r"[^\\w]+", " ", (value or "").casefold(), flags=re.UNICODE).strip()
+    return re.sub(r"[^\w]+", " ", (value or "").casefold(), flags=re.UNICODE).strip()
 
 
 def split_location_query(location: str) -> tuple[str, str | None, str | None]:
