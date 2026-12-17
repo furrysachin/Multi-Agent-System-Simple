@@ -1,4 +1,5 @@
 from travel_planner.location_resolver import select_geocoding_result, split_location_query
+from travel_planner.date_parser import extract_city_route
 
 
 def test_goa_prefers_india_over_genoa():
@@ -33,3 +34,12 @@ def test_state_qualifier_disambiguates_city():
 
 def test_split_location_query_keeps_place_and_qualifiers():
     assert split_location_query("Pune, Maharashtra, India") == ("Pune", "IN", "maharashtra")
+
+
+
+def test_city_route_supports_concise_city_to_city_prompt():
+    assert extract_city_route("Pune to Goa for 2 people") == ("Pune", "Goa")
+
+
+def test_city_route_supports_reverse_to_from_prompt():
+    assert extract_city_route("Plan a trip to Goa from Pune for 2 people") == ("Pune", "Goa")
