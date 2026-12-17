@@ -56,3 +56,15 @@ def test_public_hotel_offers_are_optional_without_apish_key(monkeypatch):
     monkeypatch.delenv("APISH_API_KEY", raising=False)
     result = providers.search_public_hotel_offers("Goa", "2027-01-10", "2027-01-15", 2)
     assert result["status"] == "not_configured"
+
+
+def test_google_maps_business_search_is_optional_without_key(monkeypatch):
+    monkeypatch.delenv("APISH_API_KEY", raising=False)
+    result = providers.search_google_maps_places("Goa", "cafes")
+    assert result["status"] == "not_configured"
+
+
+def test_google_maps_route_is_optional_without_key(monkeypatch):
+    monkeypatch.delenv("APISH_API_KEY", raising=False)
+    result = providers.get_google_maps_route("Delhi", "Goa")
+    assert result["status"] == "not_configured"
