@@ -186,7 +186,8 @@ def verification_agent(state: TravelState):
 
 workflow = StateGraph(TravelState)
 workflow.add_node("request_analyzer", request_analyzer)
-workflow.add_node("flight_agent", flight_agent)\nworkflow.add_node("free_provider_agent", free_provider_agent)
+workflow.add_node("flight_agent", flight_agent)
+workflow.add_node("free_provider_agent", free_provider_agent)
 workflow.add_node("accommodation_agent", _research_agent("accommodation"))
 workflow.add_node("transport_agent", _research_agent("transport"))
 workflow.add_node("food_agent", _research_agent("food"))
