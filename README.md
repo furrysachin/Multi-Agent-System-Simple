@@ -1,165 +1,155 @@
-# Travel AI Assistant — LangGraph + MCP
+# Agentic Travel Planner
 
-A FastAPI travel assistant that coordinates flight search, hotel/web research, and itinerary generation. The core workflow is implemented as a LangGraph state graph, with PostgreSQL-backed checkpointing so conversations can continue using a thread identifier.
+A production-oriented travel planning application built with FastAPI, LangGraph, FreeModel, Tavily and PostgreSQL. It researches a trip across specialist domains, streams progress and answer tokens, and keeps price/booking uncertainty explicit.
 
-## What it does
+> **Honest status:** this is a portfolio-grade implementation under active development, not a live travel agency. Real-time airfare, train inventory, hotel availability, restaurant reservations, payments and supplier bookings require approved provider access and credentials. Search snippets are never presented as confirmed inventory.
 
-1. Receives a travel request through the `POST /chat` endpoint.
-2. Searches flight information using the AviationStack-backed flight tool.
-3. Searches for hotel information using Tavily.
-4. Runs independent flight and hotel research nodes in parallel.
-5. Uses FreeModel's free-tier `deepseek-v4.1-flash-1017` model for itinerary generation and final response synthesis.
-6. Persists graph checkpoints with PostgreSQL and tracks actual LLM calls (not tool-node executions).
-
-The graph is a parallel research-and-synthesis workflow. It does not currently perform autonomous booking or dynamic planner-based routing.
-
-The repository also includes an MCP server exposing flight and hotel search as tools over stdio.
-
-## Architecture
+## Workflow
 
 ```text
-Browser UI
+User request
    |
-   v
-FastAPI: POST /chat
+Request analyzer (route, dates, travelers, budget hints)
    |
-   v
-LangGraph state workflow
+   +-- Flight status agent (AviationStack; status only)
+   +-- Accommodation research agent (Tavily web research)
+   +-- Transport research agent (Tavily; provider links, not live seats)
+   +-- Food & cafe research agent (Tavily)
+   +-- Sightseeing research agent (Tavily)
+   +-- Budget agent (deterministic Python; no LLM arithmetic)
    |
-   +--> Flight research agent (AviationStack) --+
-   |                                            |
-   +--> Hotel research agent (Tavily) ----------+--> Itinerary specialist (FreeModel)
-                                                |
-                                                +--> Final response (FreeModel)
+Single FreeModel synthesis call
    |
-   v
-PostgreSQL checkpoint store (thread_id)
-
-Separate MCP stdio server
-   +--> search_flights_tool
-   +--> search_hotels_tool
+Deterministic verification checks
+   |
+Markdown response streamed over Server-Sent Events
 ```
+
+The graph uses parallel research branches to reduce wall-clock time and one final LLM call to control latency and token cost. PostgreSQL-backed LangGraph checkpoints support a stable `thread_id` across turns.
+
+## Implemented capabilities
+
+- FreeModel OpenAI-compatible chat endpoint; model configurable by environment.
+- Parallel flight-status and web research for accommodation, transport, food and sightseeing.
+- SSE status events followed by incremental final-answer tokens.
+- Trip/source/cost/budget Pydantic contracts.
+- Deterministic budget normalization for per-person vs group costs. Remaining budget is not shown when required categories are missing.
+- Source URL allow-listing/deduplication and unsupported-price warning utility.
+- Offline regression tests and a travel golden dataset.
+- Provider-neutral hotel booking contract that requires explicit confirmation, offer recheck, idempotency and read-after-write verification. It fails closed without an authorized supplier adapter.
+
+## Important provider distinctions
+
+| Need | Current capability | What is still required |
+|---|---|---|
+| Flight schedules/status | AviationStack status feed | Fare/seat provider such as an approved Amadeus/Duffel integration |
+| Train options | Web research only | Authorized rail API/provider with route, schedule and fare access |
+| Hotels | Tavily research and official links | Supplier inventory API + partner approval for live offers/booking |
+| Maps and travel time | Not yet wired | Google Maps/Mapbox key and route adapter |
+| Cafes/restaurants | Tavily research | Places/menu/availability provider for current operational details |
+| Reservations/payments | No live booking | Contracted supplier, payment/security/compliance design and explicit user confirmation |
+
+Do not use AviationStack as an airfare provider. Do not claim a hotel room, seat or reservation is available based only on a search result.
 
 ## Tech stack
 
 - Python 3.11+
-- FastAPI, Uvicorn, Pydantic
-- LangGraph and LangChain
-- FreeModel OpenAI-compatible API via LangChain's ChatOpenAI
-- Tavily search
-- AviationStack flight search integration
-- PostgreSQL with psycopg and LangGraph Postgres checkpointing
-- MCP Python SDK (stdio transport)
-- Docker support
+- FastAPI + Uvicorn
+- LangGraph + LangChain
+- FreeModel through `ChatOpenAI`
+- Tavily Search
+- AviationStack flight status
+- PostgreSQL + LangGraph Postgres checkpointer
+- Pydantic, pytest, Docker
 
-## Requirements
-
-- Python 3.11+
-- PostgreSQL database
-- FreeModel API key (free-tier model available)
-- Tavily API key
-- AviationStack API key
-- Docker Desktop (optional)
-
-## Configuration
-
-Create a `.env` file in the project root:
-
-```env
-FREEMODEL_API_KEY=your_freemodel_api_key
-FREEMODEL_BASE_URL=https://freemodel.in/v1
-FREEMODEL_MODEL=deepseek-v4.1-flash-1017
-TAVILY_API_KEY=your_tavily_api_key
-AVIATIONSTACK_API_KEY=your_aviationstack_api_key
-# Optional fallback origin (IATA code). Without it, destination-only requests ask for an origin.
-DEFAULT_ORIGIN_IATA=PNQ
-DATABASE_URL=postgresql://user:password@localhost:5432/agent
-
-# Optional LangSmith tracing
-LANGSMITH_TRACING=false
-LANGSMITH_API_KEY=your_langsmith_api_key
-LANGSMITH_PROJECT=travel-assistant
-```
-
-Use the exact variable names read by the source code. Never commit `.env` or real credentials.
-
-## Run locally
+## Setup (Windows PowerShell)
 
 ```powershell
+git clone https://github.com/furrysachin/Multi-Agent-System-Simple.git
+cd Multi-Agent-System-Simple
+git switch feat/production-travel-platform
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
 pip install -r requirements.txt
-uvicorn app:app --reload
 ```
 
-Open `http://localhost:8000`.
+Create local configuration:
 
-On macOS/Linux, activate with:
-
-```bash
-source .venv/bin/activate
+```powershell
+Copy-Item .env.example .env
 ```
 
-## HTTP API
+Edit `.env` and provide your own keys. Never commit this file or paste credentials into chat.
 
-### `GET /`
+Required for the current application:
+- `FREEMODEL_API_KEY`
+- `TAVILY_API_KEY`
+- `DATABASE_URL` pointing to a running PostgreSQL database
 
-Serves the browser interface.
+Optional:
+- `AVIATIONSTACK_API_KEY` (flight status only)
+- `DEFAULT_ORIGIN_IATA` (leave empty to ask for origin)
+- LangSmith tracing variables
 
-### `POST /chat`
+Start PostgreSQL and create the configured database before starting the app. Then:
 
-Request:
-
-```json
-{
-  "message": "Plan a five-day trip from Dhaka to Japan",
-  "thread_id": "optional-conversation-id"
-}
+```powershell
+python -m uvicorn app:app --reload
 ```
 
-The `thread_id` is used for conversation checkpoint continuity. Messages are limited to 4,000 characters. The API returns a generic gateway-style error if the assistant workflow fails; detailed exceptions are written to server logs.
+Open http://127.0.0.1:8000.
 
-## Evaluation and tests
+## Example request
 
-Run the deterministic regression suite locally:
+```text
+Plan a 5-day trip from Delhi to Goa for 3 people.
+Total group budget ₹50,000. Include outbound and return
+transport, hotel, local travel, food, cafes and sightseeing.
+```
 
-```bash
+## Tests and evaluation
+
+Offline regression tests:
+
+```powershell
+pip install -r requirements-dev.txt
 pytest -q
+python -m evals.run_evaluation
 ```
 
-The tests cover common city/country-to-airport mappings, route parsing in both directions, the missing-origin guard, API input validation, and the liveness endpoint. GitHub Actions runs these tests on pushes to `main` and feature branches and on pull requests to `main`.
+The tests validate deterministic code paths only. They do not prove live provider credentials, provider quotas, current prices, booking, deployment or production load behavior.
 
-These are offline regression tests. They do not prove that FreeModel, Tavily, AviationStack, or PostgreSQL credentials and live services are working. A live integration run is still required with your own environment variables.
+Track these metrics before claiming production readiness:
+- Task success and required-field completeness
+- Source coverage and unsupported-price rate
+- Budget arithmetic correctness
+- Tool success/error/timeout rates
+- End-to-end p50/p95 latency
+- LLM token usage and estimated cost per trip
+- Regression pass rate on the golden dataset
 
-## MCP tools
+## Project structure
 
-Run the MCP server separately:
-
-```bash
-python mcp_server.py
+```text
+app.py
+backend.py
+travel_planner/       # typed contracts, budget engine, research tasks, quality guards
+tools/                # AviationStack and Tavily adapters
+booking/              # fail-closed supplier booking contract
+evals/                # golden dataset and offline metrics
+tests/                # API, route and domain regression tests
+static/ templates/     # browser UI
+docs/                 # production readiness status
 ```
 
-It uses stdio transport and exposes:
+## Security notes
 
-- `search_flights_tool(query)`
-- `search_hotels_tool(query)`
-
-## Docker
-
-The repository includes a Dockerfile. Build and run:
-
-```bash
-docker build -t travel-ai-assistant .
-docker run --rm --env-file .env -p 8000:8000 travel-ai-assistant
-```
-
-If PostgreSQL is running on the host machine, configure the database host appropriately for Docker (for example, `host.docker.internal` on Docker Desktop).
-
-## Limitations
-
-- Search results depend on external provider availability and API quotas.
-- This assistant provides travel research and planning; it does not complete flight or hotel bookings.
-- Prices and availability must be verified with the relevant provider before purchase.
+- Keep all secrets in environment variables or deployment secret stores.
+- Add authentication, per-user authorization, rate limiting, CSRF/origin policy, request limits and log redaction before exposing a public deployment.
+- Never store payment-card data in this application.
+- Require explicit user confirmation before any irreversible booking or cancellation.
+- Configure HTTPS, database backups, retention/deletion policy and observability before production traffic.
 
 ## Author
 
