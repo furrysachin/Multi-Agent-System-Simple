@@ -43,8 +43,8 @@ def extract_trip_dates(query: str) -> list[str]:
 
 
 _ROUTE_PATTERN = re.compile(
-    r"\\bfrom\\s+([A-Za-z][A-Za-z .'-]*?)\\s+to\\s+"
-    r"([A-Za-z][A-Za-z .'-]*?)(?=\\s+(?:on|for|with|return|round|budget|under|including)\\b|[,?.!]|$)",
+    r"\bfrom\s+([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
+    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including)\b|[,?.!]|$)",
     re.IGNORECASE,
 )
 
