@@ -175,3 +175,34 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
         "itinerary": result.get("itinerary", ""),
         "llm_calls": result.get("llm_calls", 0),
     }
+
+
+def stream_travel_agent(user_input: str, thread_id: str | None = None):
+    """Yield final-agent text chunks as they are generated."""
+    user_input = user_input.strip()
+    if not user_input:
+        raise ValueError("Travel request cannot be empty.")
+
+    thread_id = thread_id or f"user_{uuid.uuid4().hex}"
+    config = {"configurable": {"thread_id": thread_id}}
+    initial_state = {
+        "messages": [HumanMessage(content=user_input)],
+        "user_query": user_input,
+        "flight_results": "",
+        "hotel_results": "",
+        "itinerary": "",
+        "llm_calls": 0,
+    }
+
+    for chunk, metadata in travel_graph.stream(
+        initial_state,
+        config=config,
+        stream_mode="messages",
+    ):
+        if metadata.get("langgraph_node") != "final_agent":
+            continue
+        content = getattr(chunk, "content", "")
+        if isinstance(content, str) and content:
+            yield {"type": "token", "content": content}
+
+    yield {"type": "done", "thread_id": thread_id}
