@@ -1,5 +1,6 @@
 from pathlib import Path
 import logging
+import json
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
@@ -61,11 +62,11 @@ async def chat_stream(request: ChatRequest):
         try:
             from backend import stream_travel_agent
             for event in stream_travel_agent(message, request.thread_id):
-                yield f"data: {json.dumps(event, ensure_ascii=False)}\\n\\n"
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         except Exception:
             logging.exception("Streaming travel assistant request failed")
             error = {"type": "error", "content": "The travel assistant could not complete this request. Check server logs and provider configuration."}
-            yield f"data: {json.dumps(error, ensure_ascii=False)}\\n\\n"
+            yield f"data: {json.dumps(error, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(
         event_stream(),
