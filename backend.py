@@ -248,7 +248,7 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
         "food_results": result.get("food_results", ""),
         "sightseeing_results": result.get("sightseeing_results", ""),
         "budget_results": result.get("budget_results", ""),
-        "live_provider_context": result.get("live_provider_context", {}),\n        "live_provider_context": result.get("live_provider_context", {}),
+        "live_provider_context": result.get("live_provider_context", {}),
         "verification_warnings": result.get("verification_warnings", []),
         "llm_calls": result.get("llm_calls", 0),
     }
@@ -263,7 +263,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     yield {"type": "status", "stage": "analysis", "content": "Understanding your route, dates, group size and budget…"}
     completed = set()
     stage_names = {
-        "flight_agent": "Flight status research",\n        "free_provider_agent": "Weather, places and road-distance APIs",
+        "flight_agent": "Flight status research",
+        "free_provider_agent": "Weather, places and road-distance APIs",
         "accommodation_agent": "Accommodation research",
         "transport_agent": "Outbound and return transport research",
         "food_agent": "Food and cafe research",
