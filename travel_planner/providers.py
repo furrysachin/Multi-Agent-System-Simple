@@ -260,17 +260,43 @@ def search_indian_trains(origin_city: str | None, destination_city: str | None,
                 "reason": "Origin, destination and ISO departure date are required."}
     if not os.getenv("APISH_API_KEY"):
         return {"status": "not_configured", "provider": "API.SH Indian Railways",
-                "reason": "Set APISH_API_KEY; free account includes 1,000 monthly credits."}
+                "reason": "Set APISH_API_KEY to enable public train timetable search."}
+
+    provider_calls: list[dict[str, Any]] = []
+    provider_errors: list[str] = []
+
+    def record_call(endpoint: str, payload: dict) -> None:
+        item = {"endpoint": endpoint}
+        for field in ("cached", "fetched_at", "credits_used"):
+            if field in payload:
+                item[field] = payload[field]
+        provider_calls.append(item)
+
+    def usage_fields() -> dict[str, Any]:
+        credits = [
+            call["credits_used"] for call in provider_calls
+            if isinstance(call.get("credits_used"), (int, float))
+        ]
+        return {
+            "api_calls": len(provider_calls),
+            "credits_used": sum(credits) if credits else None,
+            "provider_calls": provider_calls,
+        }
+
     try:
         origin_data = _apish_get("/indian-rail/v1/stations", {"q": origin_city, "limit": 8, "raw": 0})
+        record_call("stations:origin", origin_data)
         destination_data = _apish_get("/indian-rail/v1/stations", {"q": destination_city, "limit": 8, "raw": 0})
+        record_call("stations:destination", destination_data)
         origin_rows = origin_data.get("stations") or []
         destination_rows = destination_data.get("stations") or []
         if not origin_rows or not destination_rows:
             return {"status": "no_station_match", "provider": "API.SH Indian Railways",
-                    "origin_candidates": origin_rows[:5], "destination_candidates": destination_rows[:5]}
-        # Search a small cross-product to avoid silently selecting only one terminal.
+                    "origin_candidates": origin_rows[:5], "destination_candidates": destination_rows[:5],
+                    **usage_fields()}
+
         trains = []
+        # A small cross-product handles common multi-terminal cities while bounding API credits.
         for origin_station in origin_rows[:2]:
             for destination_station in destination_rows[:2]:
                 from_code = origin_station.get("code")
@@ -280,18 +306,20 @@ def search_indian_trains(origin_city: str | None, destination_city: str | None,
                 try:
                     data = _apish_get("/indian-rail/v1/trains",
                                      {"from": from_code, "to": to_code, "date": departure_date, "raw": 0})
+                    record_call(f"trains:{from_code}-{to_code}", data)
                     trains.extend(data.get("trains") or data.get("results") or [])
-                except requests.RequestException:
-                    continue
+                except requests.RequestException as exc:
+                    provider_errors.append(str(exc)[:180])
+
         return {"status": "schedule_results" if trains else "no_trains_found",
                 "provider": "API.SH Indian Railways", "origin": origin_city,
                 "destination": destination_city, "date": departure_date,
                 "trains": trains[:15], "retrieved_at": datetime.now(timezone.utc).isoformat(),
+                **usage_fields(), "provider_errors": provider_errors,
                 "note": "Public timetable and indicative fare data only. Not seat availability, confirmed fare, PNR or ticket booking. Verify on IRCTC/authorized seller before purchase."}
     except (requests.RequestException, ValueError, KeyError) as exc:
-        return {"status": "provider_error", "provider": "API.SH Indian Railways", "reason": str(exc)[:240]}
-
-
+        return {"status": "provider_error", "provider": "API.SH Indian Railways",
+                "reason": str(exc)[:240], **usage_fields()}
 
 def search_amadeus_test_hotels(city_code: str | None, check_in: str | None,
                                check_out: str | None, adults: int = 1) -> dict[str, Any]:
