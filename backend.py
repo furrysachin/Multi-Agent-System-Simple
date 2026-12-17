@@ -22,6 +22,7 @@ from travel_planner.budget import summarize_budget
 from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices
 from travel_planner.providers import collect_free_travel_context
+from travel_planner.date_parser import extract_trip_dates
 
 AIRPORTS_BY_IATA = airportsdata.load("IATA")
 
@@ -70,18 +71,21 @@ def request_analyzer(state: TravelState):
     budget_match = re.search(r"(₹|INR|USD|\$|EUR|€|¥)\s?([\d,]+)", query, re.I)
     days_match = re.search(r"\b(\d{1,2})\s*[- ]?days?\b", query, re.I)
     origin_iata, destination_iata = parse_route(query)
+    trip_dates = extract_trip_dates(query)
+    departure_date = trip_dates[0] if trip_dates else None
+    return_date = trip_dates[1] if len(trip_dates) > 1 else None
     context = {
         "origin_iata": origin_iata,
         "destination_iata": destination_iata,
         "origin_city": _airport_city(origin_iata),
         "destination_city": _airport_city(destination_iata),
-        "departure_date": (re.findall(r"\b20\d{2}-\d{2}-\d{2}\b", query) or [None])[0],
-        "return_date": (re.findall(r"\b20\d{2}-\d{2}-\d{2}\b", query) or [None, None])[1],
+        "departure_date": departure_date,
+        "return_date": return_date,
         "travelers": int(travelers_match.group(1)) if travelers_match else 1,
         "budget_amount": float(budget_match.group(2).replace(",", "")) if budget_match else None,
         "budget_currency": budget_match.group(1) if budget_match else None,
         "days": int(days_match.group(1)) if days_match else None,
-        "dates": "dates supplied in user request" if re.search(r"\b(20\d{2}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}\s+[A-Za-z]+\s+20\d{2})\b", query) else "not supplied",
+        "dates": (f"{departure_date} to {return_date}" if return_date else departure_date) or "not supplied",
     }
     return {"request_context": context}
 
