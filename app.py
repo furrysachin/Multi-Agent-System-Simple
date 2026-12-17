@@ -29,11 +29,6 @@ class BusSearchRequest(BaseModel):
     journey_date: str = Field(min_length=10, max_length=10)
 
 
-class BusLayoutRequest(BusSearchRequest):
-    inventory_type: int
-    route_schedule_id: str = Field(min_length=1, max_length=100)
-
-
 @app.get("/", include_in_schema=False)
 async def home():
     return FileResponse(BASE_DIR / "templates" / "index.html")
@@ -45,19 +40,12 @@ async def health():
     return {"status": "ok", "service": "travel-assistant"}
 
 
-@app.get("/api/bus/stations")
-async def bus_stations():
-    """Return eTravelSmart stations (cached by the provider adapter)."""
-    from travel_planner.etravelsmart import get_stations
-    return await run_in_threadpool(get_stations)
-
-
 @app.post("/api/bus/search")
 async def bus_search(request: BusSearchRequest):
-    """Search available eTravelSmart buses; this endpoint never books."""
-    from travel_planner.etravelsmart import search_available_buses
+    """Search live BusPlease buses, fares and seats-left counts; never books."""
+    from travel_planner.busplease import search_buses
     result = await run_in_threadpool(
-        search_available_buses,
+        search_buses,
         request.source_city.strip(),
         request.destination_city.strip(),
         request.journey_date,
@@ -65,20 +53,6 @@ async def bus_search(request: BusSearchRequest):
     if result.get("status") == "invalid_route":
         raise HTTPException(status_code=422, detail=result["reason"])
     return result
-
-
-@app.post("/api/bus/layout")
-async def bus_layout(request: BusLayoutRequest):
-    """Fetch a read-only eTravelSmart seat layout for a selected service."""
-    from travel_planner.etravelsmart import get_bus_layout
-    return await run_in_threadpool(
-        get_bus_layout,
-        request.source_city.strip(),
-        request.destination_city.strip(),
-        request.journey_date,
-        request.inventory_type,
-        request.route_schedule_id,
-    )
 
 
 @app.post("/chat")
