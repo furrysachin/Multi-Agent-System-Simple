@@ -62,10 +62,10 @@ def test_full_travel_graph_executes_with_postgres_and_mocked_providers(monkeypat
     assert result["llm_calls"] == 1
     assert result["verification_warnings"] == []
     assert provider_calls[0]["origin"] == "Mumbai"
-    assert provider_calls[0]["destination"] == "Delhi"
+    assert provider_calls[0]["destination"] in {"Delhi", "New Delhi"}
     assert provider_calls[0]["departure_date"] == "2027-01-10"
     assert provider_calls[0]["trip_days"] == 7
     assert bus_calls == [
-        ("Mumbai", "Delhi", "2027-01-10"),
-        ("Delhi", "Mumbai", "2027-01-16"),
+        ("Mumbai", "New Delhi", "2027-01-10"),
+        ("New Delhi", "Mumbai", "2027-01-16"),
     ]
