@@ -31,6 +31,16 @@ function renderChatList() {
   });
 }
 
+function renderAssistantMarkdown(element, markdown) {
+  if (window.marked && window.DOMPurify) {
+    element.innerHTML = window.DOMPurify.sanitize(
+      window.marked.parse(markdown, { breaks: true, gfm: true })
+    );
+  } else {
+    element.textContent = markdown;
+  }
+}
+
 function addMessage(role, text, loading = false) {
   const row = document.createElement('div');
   row.className = `message ${role}${loading ? ' loading' : ''}`;
@@ -40,6 +50,8 @@ function addMessage(role, text, loading = false) {
   if (loading) {
     content.setAttribute('aria-label', 'Assistant is thinking');
     content.innerHTML = '<span class="loading-dot"></span><span class="loading-dot"></span><span class="loading-dot"></span>';
+  } else if (role === 'assistant') {
+    renderAssistantMarkdown(content, text);
   } else {
     content.textContent = text;
   }
@@ -126,7 +138,7 @@ async function sendMessage(message) {
         const event = JSON.parse(line.slice(6));
         if (event.type === 'token') {
           answer += event.content;
-          assistant.content.textContent = answer;
+          renderAssistantMarkdown(assistant.content, answer);
           if (activeChat === chat) {
             messageList.scrollTo({ top: messageList.scrollHeight, behavior: 'auto' });
           }
@@ -143,7 +155,7 @@ async function sendMessage(message) {
   } catch (error) {
     const errorText = error.message || 'Could not reach the assistant. Please try again.';
     const finalText = answer ? answer + '\n\n' + errorText : errorText;
-    assistant.content.textContent = finalText;
+    renderAssistantMarkdown(assistant.content, finalText);
     chat.messages.push({ role: 'assistant', text: finalText });
   } finally {
     sendButton.disabled = false;
