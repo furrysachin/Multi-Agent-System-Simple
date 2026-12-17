@@ -52,6 +52,7 @@ async def bus_search(request: BusSearchRequest):
     )
     if result.get("status") in {"invalid_route", "invalid_date"}:
         raise HTTPException(status_code=422, detail=result["reason"])
+    result.setdefault("provider", "BusPlease")
     return result
 
 
