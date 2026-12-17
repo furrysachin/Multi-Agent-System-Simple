@@ -327,6 +327,60 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
         "llm_calls": result.get("llm_calls", 0),
     }
 
+
+def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
+    """Extract only provider-supplied hotel names, photos, links and display details."""
+    payload = provider_context.get("public_hotel_offers") or {}
+    if payload.get("status") != "public_hotel_results":
+        return []
+    cards = []
+    for hotel in payload.get("hotels") or []:
+        if not isinstance(hotel, dict):
+            continue
+        def pick(*keys):
+            for key in keys:
+                value = hotel.get(key)
+                if isinstance(value, str) and value.strip():
+                    return value.strip()
+            return None
+
+        name = pick("name", "hotel_name", "title", "property_name")
+        if not name:
+            continue
+        image_url = pick("image_url", "photo_url", "thumbnail_url", "image", "photo", "thumbnail")
+        if not image_url:
+            images = hotel.get("images") or hotel.get("photos") or []
+            if isinstance(images, list) and images:
+                first = images[0]
+                image_url = first if isinstance(first, str) else (
+                    first.get("url") or first.get("image_url") if isinstance(first, dict) else None
+                )
+        booking_url = pick("booking_url", "deep_link", "hotel_url", "url", "link", "web_url")
+        for key, value in (("image_url", image_url), ("booking_url", booking_url)):
+            if value and not value.lower().startswith(("https://", "http://")):
+                if key == "image_url":
+                    image_url = None
+                else:
+                    booking_url = None
+        price_value = hotel.get("price") or hotel.get("lowest_price") or hotel.get("price_per_night")
+        if isinstance(price_value, dict):
+            amount = price_value.get("amount") or price_value.get("value")
+            currency = price_value.get("currency") or payload.get("currency", "INR")
+            price = f"{currency} {amount}" if amount is not None else None
+        else:
+            price = str(price_value) if price_value is not None else None
+        rating_value = hotel.get("rating") or hotel.get("stars")
+        area = pick("area", "address", "location", "neighborhood")
+        cards.append({
+            "name": name, "image_url": image_url, "booking_url": booking_url,
+            "price": price, "rating": f"Rating {rating_value}" if rating_value is not None else None,
+            "area": area,
+        })
+        if len(cards) >= 8:
+            break
+    return cards
+
+
 def stream_travel_agent(user_input: str, thread_id: str | None = None):
     """Yield stage updates, LLM token chunks and final usage metrics over SSE."""
     started_at = time.perf_counter()
@@ -376,6 +430,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     yield {
         "type": "done",
         "thread_id": thread_id,
+        "hotel_cards": _hotel_cards_from_provider_context(provider_context),
         "metrics": {
             **provider_usage,
             "latency_ms": round((time.perf_counter() - started_at) * 1000, 1),
