@@ -190,6 +190,39 @@ def search_indian_trains(origin_city: str | None, destination_city: str | None,
         return {"status": "provider_error", "provider": "API.SH Indian Railways", "reason": str(exc)[:240]}
 
 
+
+def search_amadeus_test_hotels(city_code: str | None, check_in: str | None,
+                               check_out: str | None, adults: int = 1) -> dict[str, Any]:
+    """Amadeus TEST hotel offers; test inventory is limited/cached and not bookable live."""
+    if not (city_code and check_in and check_out):
+        return {"status": "not_requested", "provider": "Amadeus Hotel TEST",
+                "reason": "Destination city code, check-in and check-out dates are required."}
+    token = _amadeus_token()
+    if not token:
+        return {"status": "not_configured", "provider": "Amadeus Hotel TEST",
+                "reason": "Set AMADEUS_CLIENT_ID and AMADEUS_CLIENT_SECRET."}
+    headers = {"Authorization": f"Bearer {token}"}
+    hotels_response = SESSION.get("https://test.api.amadeus.com/v1/reference-data/locations/hotels/by-city",
+        headers=headers, params={"cityCode": city_code, "radius": 5, "radiusUnit": "KM",
+                                 "hotelSource": "ALL"}, timeout=TIMEOUT)
+    hotels_response.raise_for_status()
+    hotels = hotels_response.json().get("data", [])[:5]
+    hotel_ids = [h.get("hotelId") for h in hotels if h.get("hotelId")][:3]
+    if not hotel_ids:
+        return {"status": "no_test_hotels", "provider": "Amadeus Hotel TEST",
+                "city_code": city_code, "note": "Amadeus test hotel data is limited to selected cities/chains."}
+    offers_response = SESSION.get("https://test.api.amadeus.com/v3/shopping/hotel-offers",
+        headers=headers, params={"hotelIds": ",".join(hotel_ids), "adults": max(1, min(adults, 9)),
+                                  "checkInDate": check_in, "checkOutDate": check_out,
+                                  "roomQuantity": 1}, timeout=TIMEOUT)
+    offers_response.raise_for_status()
+    offers = offers_response.json().get("data", [])
+    return {"status": "test_offers" if offers else "no_test_offers",
+            "provider": "Amadeus Hotel TEST", "city_code": city_code,
+            "hotels": offers, "retrieved_at": datetime.now(timezone.utc).isoformat(),
+            "note": "TEST environment only; limited/cached test inventory, not a live production quote or confirmed room. Verify before relying on any price."}
+
+
 def collect_free_travel_context(origin: str | None, destination: str,
                                 departure_date: str | None = None, travelers: int = 1,
                                 origin_iata: str | None = None, destination_iata: str | None = None,
@@ -204,6 +237,7 @@ def collect_free_travel_context(origin: str | None, destination: str,
             {"status": "not_requested", "provider": "OSRM"},
         "places": lambda: get_places(destination),
         "flight_test_offers": lambda: search_amadeus_test_fares(origin_iata, destination_iata, departure_date, travelers, return_date),
+        "hotel_test_offers": lambda: search_amadeus_test_hotels(destination_iata, departure_date, return_date, travelers),
     }
     for name, job in jobs.items():
         try:
