@@ -151,6 +151,60 @@ def _apish_get(path: str, params: dict) -> dict:
     return response.json()
 
 
+
+def search_public_flight_fares(origin_iata: str | None, destination_iata: str | None,
+                               departure_date: str | None, return_date: str | None,
+                               adults: int = 1) -> dict[str, Any]:
+    """Public Google Flights fare search through API.SH; read-only, not a booking."""
+    if not (origin_iata and destination_iata and departure_date):
+        return {"status": "not_requested", "provider": "API.SH Google Flights",
+                "reason": "Origin, destination and departure date are required."}
+    if not os.getenv("APISH_API_KEY"):
+        return {"status": "not_configured", "provider": "API.SH Google Flights",
+                "reason": "Set APISH_API_KEY; free account includes 1,000 monthly credits."}
+    params = {"origin": origin_iata, "destination": destination_iata, "depart": departure_date,
+              "adults": max(1, min(adults, 9)), "currency": "INR", "cabin": "economy",
+              "sort": "price", "raw": 0}
+    if return_date:
+        params["return"] = return_date
+    data = _apish_get("/google-flights/v1/search", params)
+    flights = data.get("flights") or []
+    return {"status": "public_fare_results" if flights else "no_fares_found",
+            "provider": "API.SH Google Flights", "origin": origin_iata,
+            "destination": destination_iata, "departure_date": departure_date,
+            "return_date": return_date, "currency": data.get("currency", "INR"),
+            "price_insight": data.get("price_insight"), "flights": flights[:12],
+            "cached": data.get("cached"), "source_fetched_at": data.get("fetched_at"),
+            "credits_used": data.get("credits_used"),
+            "retrieved_at": datetime.now(timezone.utc).isoformat(),
+            "note": "Public Google Flights search results, read-only. Prices and seats can change; not a ticket hold, guarantee or booking. Recheck with airline/seller before purchase."}
+
+
+def search_public_hotel_offers(destination: str, check_in: str | None, check_out: str | None,
+                               adults: int = 1, rooms: int = 1) -> dict[str, Any]:
+    """Hotels.com public search via API.SH; date-priced listings, no in-app booking."""
+    if not (destination and check_in and check_out):
+        return {"status": "not_requested", "provider": "API.SH Hotels.com",
+                "reason": "Destination, check-in and check-out dates are required."}
+    if not os.getenv("APISH_API_KEY"):
+        return {"status": "not_configured", "provider": "API.SH Hotels.com",
+                "reason": "Set APISH_API_KEY; free account includes 1,000 monthly credits."}
+    data = _apish_get("/hotels-com/v1/search", {
+        "destination": destination, "check_in": check_in, "check_out": check_out,
+        "adults": max(1, min(adults, 14)), "rooms": max(1, min(rooms, 8)),
+        "sort": "price_asc", "available_only": "true", "raw": 0,
+    })
+    hotels = data.get("hotels") or []
+    return {"status": "public_hotel_results" if hotels else "no_hotels_found",
+            "provider": "API.SH Hotels.com", "destination": destination,
+            "check_in": check_in, "check_out": check_out,
+            "currency": data.get("currency", "USD"), "hotels": hotels[:12],
+            "cached": data.get("cached"), "source_fetched_at": data.get("fetched_at"),
+            "credits_used": data.get("credits_used"),
+            "retrieved_at": datetime.now(timezone.utc).isoformat(),
+            "note": "Public Hotels.com search results; prices are returned in the site's displayed currency (often USD). Availability and prices can change. Booking completes on Hotels.com, not in this app."}
+
+
 def search_indian_trains(origin_city: str | None, destination_city: str | None,
                          departure_date: str | None) -> dict[str, Any]:
     """Search public Indian train timetable/indicative fare data through API.SH."""
@@ -231,6 +285,8 @@ def collect_free_travel_context(origin: str | None, destination: str,
     """Best-effort provider aggregation. Individual failures do not fail the trip plan."""
     result: dict[str, Any] = {"retrieved_at": datetime.now(timezone.utc).isoformat()}
     jobs = {
+        "public_flight_fares": lambda: search_public_flight_fares(origin_iata, destination_iata, departure_date, return_date, travelers),
+        "public_hotel_offers": lambda: search_public_hotel_offers(destination, departure_date, return_date, travelers),
         "indian_trains": lambda: search_indian_trains(origin, destination, departure_date),
         "indian_return_trains": lambda: search_indian_trains(destination, origin, return_date) if return_date else {"status": "not_requested", "provider": "API.SH Indian Railways"},
         "weather": lambda: get_weather(destination),
