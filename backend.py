@@ -4,6 +4,7 @@ import re
 import uuid
 from typing import Annotated, TypedDict
 import operator
+import airportsdata
 
 import certifi
 import psycopg
@@ -21,6 +22,14 @@ from travel_planner.budget import summarize_budget
 from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices
 from travel_planner.providers import collect_free_travel_context
+
+AIRPORTS_BY_IATA = airportsdata.load("IATA")
+
+def _airport_city(iata: str | None) -> str | None:
+    if not iata:
+        return None
+    airport = AIRPORTS_BY_IATA.get(iata.upper(), {})
+    return airport.get("city") or airport.get("name") or iata
 
 load_dotenv()
 os.environ["SSL_CERT_FILE"] = certifi.where()
@@ -64,6 +73,9 @@ def request_analyzer(state: TravelState):
     context = {
         "origin_iata": origin_iata,
         "destination_iata": destination_iata,
+        "origin_city": _airport_city(origin_iata),
+        "destination_city": _airport_city(destination_iata),
+        "departure_date": (re.search(r"\\b20\\d{2}-\\d{2}-\\d{2}\\b", query).group(0) if re.search(r"\\b20\\d{2}-\\d{2}-\\d{2}\\b", query) else None),
         "travelers": int(travelers_match.group(1)) if travelers_match else 1,
         "budget_amount": float(budget_match.group(2).replace(",", "")) if budget_match else None,
         "budget_currency": budget_match.group(1) if budget_match else None,
@@ -79,8 +91,8 @@ def free_provider_agent(state: TravelState):
     """Collect free weather, POI and indicative road-distance data plus optional Amadeus TEST offers."""
     context = state.get("request_context", {})
     result = collect_free_travel_context(
-        origin=context.get("origin_iata"),
-        destination=context.get("destination_iata") or state["user_query"],
+        origin=context.get("origin_city"),
+        destination=context.get("destination_city") or state["user_query"],
         departure_date=context.get("departure_date"),
         travelers=context.get("travelers", 1),
     )
@@ -90,8 +102,8 @@ def _research_agent(name: str):
     def run(state: TravelState):
         context = state.get("request_context", {})
         queries = build_research_queries(
-            origin=context.get("origin_iata") or "not supplied",
-            destination=context.get("destination_iata") or state["user_query"],
+            origin=context.get("origin_city") or "not supplied",
+            destination=context.get("destination_city") or state["user_query"],
             dates=context.get("dates", "not supplied"),
             travelers=context.get("travelers", 1),
         )
