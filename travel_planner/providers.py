@@ -152,6 +152,49 @@ def _apish_get(path: str, params: dict) -> dict:
 
 
 
+
+def search_google_maps_places(destination: str, category: str, limit: int = 8) -> dict[str, Any]:
+    """Public Google Maps business search via API.SH for cafes, restaurants or attractions."""
+    if not os.getenv("APISH_API_KEY"):
+        return {"status": "not_configured", "provider": "API.SH Google Maps",
+                "reason": "Set APISH_API_KEY to enable local business search."}
+    data = _apish_get("/google-maps/v1/search", {
+        "q": f"{category} in {destination}", "limit": max(1, min(limit, 20)),
+        "gl": "IN", "hl": "en", "raw": 0,
+    })
+    places = data.get("places") or []
+    return {"status": "place_results" if places else "no_places_found",
+            "provider": "API.SH Google Maps", "destination": destination,
+            "category": category, "places": places[:limit],
+            "cached": data.get("cached"), "source_fetched_at": data.get("fetched_at"),
+            "credits_used": data.get("credits_used"),
+            "retrieved_at": datetime.now(timezone.utc).isoformat(),
+            "note": "Public Google Maps listing data. Ratings/review counts are provider-reported; verify current hours, menu, prices and availability before visiting."}
+
+
+def get_google_maps_route(origin: str | None, destination: str,
+                          mode: str = "driving") -> dict[str, Any]:
+    """Google Maps Distance Matrix route estimate via API.SH."""
+    if not (origin and destination):
+        return {"status": "not_requested", "provider": "API.SH Google Maps"}
+    if not os.getenv("APISH_API_KEY"):
+        return {"status": "not_configured", "provider": "API.SH Google Maps",
+                "reason": "Set APISH_API_KEY to enable Google Maps routing."}
+    data = _apish_get("/google-maps/v1/distance-matrix", {
+        "origins": origin, "destinations": destination, "mode": mode,
+        "gl": "IN", "hl": "en", "raw": 0,
+    })
+    rows = data.get("rows") or []
+    elements = (rows[0].get("elements") or []) if rows else []
+    route = elements[0] if elements else {}
+    return {"status": "route_estimate" if route.get("status") == "ok" else "no_route",
+            "provider": "API.SH Google Maps", "mode": mode, "origin": origin,
+            "destination": destination, "route": route,
+            "cached": data.get("cached"), "source_fetched_at": data.get("fetched_at"),
+            "credits_used": data.get("credits_used"),
+            "note": "Google Maps route estimate; actual time varies with traffic, date and departure time."}
+
+
 def search_public_flight_fares(origin_iata: str | None, destination_iata: str | None,
                                departure_date: str | None, return_date: str | None,
                                adults: int = 1) -> dict[str, Any]:
@@ -294,8 +337,10 @@ def collect_free_travel_context(origin: str | None, destination: str,
         "indian_trains": lambda: search_indian_trains(origin, destination, departure_date),
         "indian_return_trains": lambda: search_indian_trains(destination, origin, return_date) if return_date else {"status": "not_requested", "provider": "API.SH Indian Railways"},
         "weather": lambda: get_weather(destination),
-        "road_route": lambda: get_road_route(origin, destination) if origin else
-            {"status": "not_requested", "provider": "OSRM"},
+        "road_route": lambda: get_google_maps_route(origin, destination) if os.getenv("APISH_API_KEY") else (get_road_route(origin, destination) if origin else {"status": "not_requested", "provider": "OSRM"}),
+        "cafes": lambda: search_google_maps_places(destination, "cafes"),
+        "restaurants": lambda: search_google_maps_places(destination, "restaurants"),
+        "attractions": lambda: search_google_maps_places(destination, "tourist attractions"),
         "places": lambda: get_places(destination),
         "flight_test_offers": lambda: search_amadeus_test_fares(origin_iata, destination_iata, departure_date, travelers, return_date),
         "hotel_test_offers": lambda: search_amadeus_test_hotels(destination_iata, departure_date, return_date, travelers),
