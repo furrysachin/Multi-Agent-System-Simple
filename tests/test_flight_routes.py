@@ -12,6 +12,8 @@ from tools.flight_tool import parse_route, resolve_location_to_iata
         ("Flights from Mumbai", ("BOM", None)),
         ("Flights to Singapore", (None, "SIN")),
         ("DAC to NRT", ("DAC", "NRT")),
+        ("GOA to PNQ", ("GOA", "PNQ")),
+        ("Goa to Pune", ("GOI", "PNQ")),
     ],
 )
 def test_parse_route(query, expected):
