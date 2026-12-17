@@ -53,7 +53,9 @@ _REVERSE_ROUTE_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _CONCISE_ROUTE_PATTERN = re.compile(
-    r"^\s*([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
+    r"^\s*(?!plan\b|find\b|search\b|book\b|show\b|get\b|need\b|want\b|"
+    r"looking\b|help\b|suggest\b|recommend\b)"
+    r"([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
     r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including)\b|[,?.!]|$)",
     re.IGNORECASE,
 )
