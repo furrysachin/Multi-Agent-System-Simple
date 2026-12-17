@@ -2,7 +2,7 @@ from pathlib import Path
 import logging
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
@@ -49,3 +49,26 @@ async def chat(request: ChatRequest):
             status_code=502,
             detail="The travel assistant could not complete this request. Check server logs and provider configuration.",
         ) from exc
+
+
+@app.post("/chat/stream")
+async def chat_stream(request: ChatRequest):
+    message = request.message.strip()
+    if not message:
+        raise HTTPException(status_code=422, detail="Message cannot be empty.")
+
+    def event_stream():
+        try:
+            from backend import stream_travel_agent
+            for event in stream_travel_agent(message, request.thread_id):
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\\n\\n"
+        except Exception:
+            logging.exception("Streaming travel assistant request failed")
+            error = {"type": "error", "content": "The travel assistant could not complete this request. Check server logs and provider configuration."}
+            yield f"data: {json.dumps(error, ensure_ascii=False)}\\n\\n"
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
