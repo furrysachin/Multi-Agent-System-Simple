@@ -24,7 +24,7 @@ def reciprocal_rank(retrieved: Sequence[str], relevant: Iterable[str]) -> float:
 def context_term_coverage(answer: str, required_terms: Iterable[str]) -> float:
     terms=[t.strip().casefold() for t in required_terms if t.strip()]
     if not terms: return 1.0
-    answer=re.sub(r"\\s+"," ",answer.casefold())
+    answer=re.sub(r"\s+"," ",answer.casefold())
     return sum(t in answer for t in terms)/len(terms)
 
 
