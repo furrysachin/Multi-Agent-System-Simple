@@ -75,7 +75,8 @@ def request_analyzer(state: TravelState):
         "destination_iata": destination_iata,
         "origin_city": _airport_city(origin_iata),
         "destination_city": _airport_city(destination_iata),
-        "departure_date": (re.search(r"\b20\d{2}-\d{2}-\d{2}\b", query).group(0) if re.search(r"\b20\d{2}-\d{2}-\d{2}\b", query) else None),
+        "departure_date": (re.findall(r"\b20\d{2}-\d{2}-\d{2}\b", query) or [None])[0],
+        "return_date": (re.findall(r"\b20\d{2}-\d{2}-\d{2}\b", query) or [None, None])[1],
         "travelers": int(travelers_match.group(1)) if travelers_match else 1,
         "budget_amount": float(budget_match.group(2).replace(",", "")) if budget_match else None,
         "budget_currency": budget_match.group(1) if budget_match else None,
@@ -97,6 +98,7 @@ def free_provider_agent(state: TravelState):
         travelers=context.get("travelers", 1),
         origin_iata=context.get("origin_iata"),
         destination_iata=context.get("destination_iata"),
+        return_date=context.get("return_date"),
     )
     return {"live_provider_context": result}
 
@@ -174,7 +176,7 @@ def verification_agent(state: TravelState):
     evidence = "\n".join([
         state.get("flight_results", ""), state.get("accommodation_results", ""),
         state.get("transport_results", ""), state.get("food_results", ""),
-        state.get("sightseeing_results", ""),
+        state.get("sightseeing_results", ""), str(state.get("live_provider_context", {})),
     ])
     warnings = find_unsupported_prices(state.get("final_answer", ""), evidence)
     final_answer = state.get("final_answer", "")
