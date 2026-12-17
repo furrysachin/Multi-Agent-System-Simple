@@ -483,9 +483,12 @@ def search_flights(query: str, limit: int = 10):
     dep_iata, arr_iata = parse_route(query)
 
     mentions = find_location_mentions(query)
-    explicit_route = bool(re.search(r"\\b(from|to)\\b", query, re.IGNORECASE))
-    if len(mentions) == 1 and not explicit_route and not DEFAULT_ORIGIN_IATA:
-        return (\n            "Please specify your departure city or airport so I can search the correct route. "\n            "Example: flights from Pune to Tokyo. No default origin is configured."\n        )
+    has_origin = bool(re.search(r"\\bfrom\\b", query, re.IGNORECASE)) or bool(DEFAULT_ORIGIN_IATA)
+    if len(mentions) == 1 and not has_origin:
+        return (
+            "Please specify your departure city or airport so I can search the correct route. "
+            "Example: flights from Pune to Tokyo. No default origin is configured."
+        )
 
     params = {
         "access_key": API_KEY,
