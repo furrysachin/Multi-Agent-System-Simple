@@ -20,6 +20,7 @@ from travel_planner.research import build_research_queries
 from travel_planner.budget import summarize_budget
 from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices
+from travel_planner.providers import collect_free_travel_context
 
 load_dotenv()
 os.environ["SSL_CERT_FILE"] = certifi.where()
@@ -124,7 +125,7 @@ Rules:
 - Use the user's actual origin, destination, dates, party size and budget. Ask one essential follow-up only if a route cannot be identified; otherwise state assumptions.
 - Produce a day-by-day itinerary with sensible nearby-area grouping, transfer time considerations, food/cafe suggestions, check-in/check-out timing guidance, and a return journey plan.
 - Clearly distinguish flight status from airfare. AviationStack is NOT a ticket-pricing or seat-availability API.
-- Tavily snippets are web research, NOT live hotel rooms, restaurant availability, train seats or confirmed prices.
+- Tavily snippets are web research, NOT live hotel rooms, restaurant availability, train seats or confirmed prices.\n- Open-Meteo weather is a forecast with a limited horizon; do not present it as certainty.\n- OSRM is a driving estimate between city-centre coordinates, NOT public transport or a guaranteed ETA.\n- OpenTripMap results are POI discovery only; no live opening hours, admission prices or availability.\n- Amadeus TEST offers are cached/limited test data, NOT live production fares or bookable inventory. Label them TEST and never mix them with live prices.
 - Do not invent fares, timetables, prices, ratings, opening hours, room availability or URLs. Quote only evidence actually present and label its source and retrieval status.
 - Never claim a reservation or ticket is booked. Provide official/provider links where available.
 - Budget calculations must be based only on numeric, comparable, sourced costs. Separate group total from per-person amounts. If required categories are missing, say so and do not fabricate a remaining balance.
@@ -152,7 +153,7 @@ def verification_agent(state: TravelState):
 
 workflow = StateGraph(TravelState)
 workflow.add_node("request_analyzer", request_analyzer)
-workflow.add_node("flight_agent", flight_agent)
+workflow.add_node("flight_agent", flight_agent)\nworkflow.add_node("free_provider_agent", free_provider_agent)
 workflow.add_node("accommodation_agent", _research_agent("accommodation"))
 workflow.add_node("transport_agent", _research_agent("transport"))
 workflow.add_node("food_agent", _research_agent("food"))
@@ -162,7 +163,7 @@ workflow.add_node("final_agent", final_agent)
 workflow.add_node("verification_agent", verification_agent)
 workflow.add_edge(START, "request_analyzer")
 workflow.add_edge("request_analyzer", [
-    "flight_agent", "accommodation_agent", "transport_agent",
+    "flight_agent", "free_provider_agent", "accommodation_agent", "transport_agent",
     "food_agent", "sightseeing_agent", "budget_agent"
 ])
 workflow.add_edge([
@@ -211,7 +212,7 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
         "transport_results": result.get("transport_results", ""),
         "food_results": result.get("food_results", ""),
         "sightseeing_results": result.get("sightseeing_results", ""),
-        "budget_results": result.get("budget_results", ""),
+        "budget_results": result.get("budget_results", ""),\n        "live_provider_context": result.get("live_provider_context", {}),
         "verification_warnings": result.get("verification_warnings", []),
         "llm_calls": result.get("llm_calls", 0),
     }
@@ -226,7 +227,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     yield {"type": "status", "stage": "analysis", "content": "Understanding your route, dates, group size and budget…"}
     completed = set()
     stage_names = {
-        "flight_agent": "Flight status research",
+        "flight_agent": "Flight status research",\n        "free_provider_agent": "Weather, places and road-distance APIs",
         "accommodation_agent": "Accommodation research",
         "transport_agent": "Outbound and return transport research",
         "food_agent": "Food and cafe research",
