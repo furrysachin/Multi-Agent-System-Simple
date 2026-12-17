@@ -362,7 +362,8 @@ def collect_free_travel_context(origin: str | None, destination: str,
     effective_return_date = return_date
     if not effective_return_date and departure_date and trip_days:
         try:
-            effective_return_date = (date.fromisoformat(departure_date) + timedelta(days=max(1, trip_days))).isoformat()
+            # Inclusive trip length: N days means N-1 nights between arrival and checkout.
+            effective_return_date = (date.fromisoformat(departure_date) + timedelta(days=max(1, trip_days) - 1)).isoformat()
         except ValueError:
             effective_return_date = None
     result: dict[str, Any] = {
