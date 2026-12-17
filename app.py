@@ -3,40 +3,47 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 BASE_DIR = Path(__file__).resolve().parent
 
-app = FastAPI(title="Travel AI Assistant")
+app = FastAPI(
+    title="Travel AI Assistant",
+    description="Research and itinerary planning assistant. It does not book travel.",
+    version="1.1.0",
+)
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
 
 class ChatRequest(BaseModel):
-	message: str
-	thread_id: str | None = None
+    message: str = Field(min_length=1, max_length=4000)
+    thread_id: str | None = Field(default=None, max_length=128)
 
 
 @app.get("/", include_in_schema=False)
 async def home():
-	return FileResponse(BASE_DIR / "templates" / "index.html")
+    return FileResponse(BASE_DIR / "templates" / "index.html")
+
+
+@app.get("/health")
+async def health():
+    # Liveness only: this does not assert that external APIs or PostgreSQL are reachable.
+    return {"status": "ok", "service": "travel-assistant"}
 
 
 @app.post("/chat")
 async def chat(request: ChatRequest):
-	if not request.message.strip():
-		raise HTTPException(status_code=422, detail="Message cannot be empty.")
+    message = request.message.strip()
+    if not message:
+        raise HTTPException(status_code=422, detail="Message cannot be empty.")
 
-	try:
-		from backend import run_travel_agent
-
-		return await run_in_threadpool(
-			run_travel_agent,
-			request.message.strip(),
-			request.thread_id,
-		)
-	except Exception as exc:
-		raise HTTPException(
-			status_code=502,
-			detail="The travel assistant could not complete this request.",
-		) from exc
+    try:
+        from backend import run_travel_agent
+        return await run_in_threadpool(run_travel_agent, message, request.thread_id)
+    except Exception as exc:
+        # Keep provider credentials and internal exception details out of API responses.
+        raise HTTPException(
+            status_code=502,
+            detail="The travel assistant could not complete this request. Check server logs and provider configuration.",
+        ) from exc
