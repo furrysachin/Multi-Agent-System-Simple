@@ -6,7 +6,6 @@ cancellation are intentionally not exposed by this portfolio application.
 from __future__ import annotations
 
 import os
-import re
 import time
 from datetime import date, datetime, timezone
 from threading import Lock
