@@ -211,7 +211,7 @@ Rules:
   ## 1. Trip Snapshot & Assumptions
   Give a compact table: route/airport codes, dates, duration/nights, travelers, budget, stay preference. Mark every inferred value as "Assumption"; mark missing details as "Not provided".
   ## 2. Transport Options
-  Compare outbound and return options in a compact table (mode, provider/route, duration, fare, availability, evidence/status). Clearly recommend the practical option and explain why. Never invent missing fares or live availability.
+  Compare outbound and return options in a compact table (mode, provider/route, duration, fare, availability, evidence/status). Recommend a mode only when route-matched evidence supports it; if fares or schedules are unavailable, state that no evidence-based ranking is possible.
   ## 3. Budget Breakdown
   Use a table with item, per-person cost, group total, basis/source, and status. Keep currencies and units consistent. Show arithmetic only for comparable numeric evidence. If costs are missing, label them "Not available" and state why a total/remaining balance cannot be calculated. If the user gives a total budget, propose clearly labeled spending caps, not fake quotes.
   ## 4. Hotel Shortlist
