@@ -119,11 +119,11 @@ def search_amadeus_test_fares(origin: str | None, destination: str | None, depar
                               adults: int = 1, return_date: str | None = None) -> dict[str, Any]:
     """Amadeus test environment only. Cached/limited test offers must never be labelled live."""
     if not (origin and destination and departure_date):
-        return {"status": "not_requested", "provider": "Amadeus Test",
+        return {"status": "not_requested", "provider": "Amadeus TEST",
                 "reason": "Origin, destination and departure date are all required."}
     token = _amadeus_token()
     if not token:
-        return {"status": "not_configured", "provider": "Amadeus Test",
+        return {"status": "not_configured", "provider": "Amadeus TEST",
                 "reason": "Set AMADEUS_CLIENT_ID and AMADEUS_CLIENT_SECRET."}
     response = SESSION.get("https://test.api.amadeus.com/v2/shopping/flight-offers",
         headers={"Authorization": f"Bearer {token}"},
@@ -132,7 +132,7 @@ def search_amadeus_test_fares(origin: str | None, destination: str | None, depar
                 "currencyCode": "INR", "max": 5, **({"returnDate": return_date} if return_date else {})}, timeout=TIMEOUT)
     response.raise_for_status()
     offers = response.json().get("data", [])
-    return {"status": "test_offers" if offers else "no_test_offers", "provider": "Amadeus Test",
+    return {"status": "test_offers" if offers else "no_test_offers", "provider": "Amadeus TEST",
             "offers": [{"price": o.get("price"), "itineraries": o.get("itineraries"),
                         "validating_airline_codes": o.get("validatingAirlineCodes")}
                        for o in offers],
