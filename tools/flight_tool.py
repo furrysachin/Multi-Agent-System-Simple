@@ -15,7 +15,7 @@ API_KEY = os.getenv("AVIATIONSTACK_API_KEY")
 
 # Default origin when user says only destination, e.g. "Japan trip"
 # Change this if your default location is not Bangladesh/Dhaka.
-DEFAULT_ORIGIN_IATA = os.getenv("DEFAULT_ORIGIN_IATA", "DAC")
+DEFAULT_ORIGIN_IATA = os.getenv("DEFAULT_ORIGIN_IATA")
 
 
 BASE_URL = "https://api.aviationstack.com/v1/flights"
@@ -94,6 +94,12 @@ COUNTRY_MAIN_AIRPORT = {
 CITY_MAIN_AIRPORT = {
     "dhaka": "DAC",
     "delhi": "DEL",
+    "pune": "PNQ",
+    "hyderabad": "HYD",
+    "ahmedabad": "AMD",
+    "bhopal": "BHO",
+    "jaipur": "JAI",
+    "goa": "GOI",
     "new delhi": "DEL",
     "mumbai": "BOM",
     "kolkata": "CCU",
@@ -475,6 +481,11 @@ def search_flights(query: str, limit: int = 10):
         )
 
     dep_iata, arr_iata = parse_route(query)
+
+    mentions = find_location_mentions(query)
+    explicit_route = bool(re.search(r"\\b(from|to)\\b", query, re.IGNORECASE))
+    if len(mentions) == 1 and not explicit_route and not DEFAULT_ORIGIN_IATA:
+        return (\n            "Please specify your departure city or airport so I can search the correct route. "\n            "Example: flights from Pune to Tokyo. No default origin is configured."\n        )
 
     params = {
         "access_key": API_KEY,
