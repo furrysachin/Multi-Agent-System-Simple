@@ -181,9 +181,18 @@ def budget_agent(state: TravelState):
 def final_agent(state: TravelState):
     history = state.get("messages", [])
     recent_history = "\n".join(
-        f"{'User' if isinstance(m, HumanMessage) else 'Assistant'}: {str(m.content)[:1200]}"
-        for m in history[-8:]
+        f"{'User' if isinstance(m, HumanMessage) else 'Assistant'}: {str(m.content)[:500]}"
+        for m in history[-4:]
     )
+    provider_context = compact_prompt_context(state.get("live_provider_context", {}))
+    research_context = {
+        "flight": str(state.get("flight_results", ""))[:1800],
+        "accommodation": str(state.get("accommodation_results", ""))[:1800],
+        "transport": str(state.get("transport_results", ""))[:1800],
+        "food": str(state.get("food_results", ""))[:1400],
+        "sightseeing": str(state.get("sightseeing_results", ""))[:1800],
+        "budget": str(state.get("budget_results", ""))[:1000],
+    }
     prompt = f"""
 Build a complete, practical travel plan from the user's request and evidence.
 USER REQUEST: {state['user_query']}
