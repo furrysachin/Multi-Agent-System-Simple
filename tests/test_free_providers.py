@@ -1,0 +1,27 @@
+from travel_planner import providers
+
+
+def test_weather_returns_unavailable_when_city_cannot_be_geocoded(monkeypatch):
+    monkeypatch.setattr(providers, "geocode_city", lambda city: None)
+    result = providers.get_weather("Not A Real City")
+    assert result["status"] == "unavailable"
+    assert result["provider"] == "Open-Meteo"
+
+
+def test_amadeus_test_provider_is_optional_without_credentials(monkeypatch):
+    monkeypatch.delenv("AMADEUS_CLIENT_ID", raising=False)
+    monkeypatch.delenv("AMADEUS_CLIENT_SECRET", raising=False)
+    result = providers.search_amadeus_test_fares("DEL", "GOI", "2027-01-10", 2)
+    assert result["status"] == "not_configured"
+    assert "TEST" in result["provider"]
+
+
+def test_amadeus_requires_route_and_date():
+    result = providers.search_amadeus_test_fares("DEL", "GOI", None, 1)
+    assert result["status"] == "not_requested"
+
+
+def test_open_trip_map_requires_optional_key(monkeypatch):
+    monkeypatch.delenv("OPENTRIPMAP_API_KEY", raising=False)
+    result = providers.get_places("Goa")
+    assert result["status"] == "not_configured"
