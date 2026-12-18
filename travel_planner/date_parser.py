@@ -63,7 +63,7 @@ def extract_city_route(query: str) -> tuple[str, str] | None:
 def extract_trip_days(query: str) -> int | None:
     """Extract an explicit trip duration, accepting forms such as '3 days' and '3-day'."""
     match = re.search(
-        r"(?<!\\d)(\\d{1,2})\\s*[- ]?\\s*(?:days?|din|दिन|दिवस)\\b",
+        r"(?<!\d)(\d{1,2})\s*[- ]?\s*(?:days?|din|दिन|दिवस)\b",
         query or "",
         re.IGNORECASE,
     )
