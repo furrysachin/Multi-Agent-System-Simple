@@ -102,8 +102,10 @@ function renderHotelCards(container, hotels) {
 }
 
 
-function renderPlaceCards(container, places) {
-  if (!Array.isArray(places) || !places.length) return;
+function renderPlaceCards(container, places, route = null) {
+  places = Array.isArray(places) ? places : [];
+  const routeCoordinates = route && route.geometry && Array.isArray(route.geometry.coordinates) ? route.geometry.coordinates : [];
+  if (!places.length && routeCoordinates.length < 2) return;
   const section = document.createElement('section');
   section.className = 'place-results';
   const heading = document.createElement('h3');
@@ -111,7 +113,7 @@ function renderPlaceCards(container, places) {
   section.append(heading);
 
   const mapped = places.filter((p) => Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude)));
-  if (mapped.length && window.L) {
+  if ((mapped.length || routeCoordinates.length >= 2) && window.L) {
     const mapWrap = document.createElement('div');
     mapWrap.className = 'trip-map-wrap';
     const mapNode = document.createElement('div');
@@ -126,6 +128,14 @@ function renderPlaceCards(container, places) {
       maxZoom: 19
     }).addTo(map);
     const bounds = [];
+    if (routeCoordinates.length >= 2) {
+      const latLngs = routeCoordinates.map((point) => [Number(point[1]), Number(point[0])]).filter((point) => Number.isFinite(point[0]) && Number.isFinite(point[1]));
+      if (latLngs.length >= 2) {
+        const line = window.L.polyline(latLngs, { color: '#326f9b', weight: 4, opacity: 0.78 }).addTo(map);
+        line.bindPopup('OSRM driving route estimate — not public transport');
+        bounds.push(...latLngs);
+      }
+    }
     mapped.forEach((place, index) => {
       const lat = Number(place.latitude);
       const lon = Number(place.longitude);
@@ -145,7 +155,8 @@ function renderPlaceCards(container, places) {
       bounds.push([lat, lon]);
     });
     if (bounds.length === 1) map.setView(bounds[0], 14);
-    else map.fitBounds(bounds, { padding: [24, 24], maxZoom: 14 });
+    else if (bounds.length > 1) map.fitBounds(bounds, { padding: [24, 24], maxZoom: 13 });
+    else map.setView([20.5937, 78.9629], 5);
     requestAnimationFrame(() => map.invalidateSize());
   } else {
     const note = document.createElement('p');
@@ -217,7 +228,7 @@ function renderPlaceCards(container, places) {
 }
 
 
-function addMessage(role, text, loading = false, hotels = [], places = []) {
+function addMessage(role, text, loading = false, hotels = [], places = [], route = null) {
   const row = document.createElement('div');
   row.className = `message ${role}${loading ? ' loading' : ''}`;
   if (role === 'assistant') row.innerHTML = iconMarkup();
@@ -233,7 +244,7 @@ function addMessage(role, text, loading = false, hotels = [], places = []) {
   }
   row.append(content);
   if (role === 'assistant' && hotels.length) renderHotelCards(content, hotels);
-  if (role === 'assistant' && places.length) renderPlaceCards(content, places);
+  if (role === 'assistant' && (places.length || (route && route.geometry))) renderPlaceCards(content, places, route);
   messageList.append(row);
   messageList.scrollTo({ top: messageList.scrollHeight, behavior: 'smooth' });
   return { row, content };
@@ -242,7 +253,7 @@ function addMessage(role, text, loading = false, hotels = [], places = []) {
 function renderMessages() {
   messageList.replaceChildren();
   welcome.hidden = activeChat.messages.length > 0;
-  activeChat.messages.forEach(({ role, text, hotels = [], places = [] }) => addMessage(role, text, false, hotels, places));
+  activeChat.messages.forEach(({ role, text, hotels = [], places = [], route = null }) => addMessage(role, text, false, hotels, places, route));
   renderChatList();
 }
 
@@ -285,6 +296,7 @@ async function sendMessage(message) {
   let answer = '';
   let hotelCards = [];
   let placeCards = [];
+  let roadRoute = null;
 
   try {
     const response = await fetch('/chat/stream', {
@@ -326,8 +338,9 @@ async function sendMessage(message) {
       } else if (event.type === 'done') {
         hotelCards = Array.isArray(event.hotel_cards) ? event.hotel_cards : [];
         placeCards = Array.isArray(event.place_cards) ? event.place_cards : [];
+        roadRoute = event.road_route || null;
         if (hotelCards.length) renderHotelCards(assistant.content, hotelCards);
-        if (placeCards.length) renderPlaceCards(assistant.content, placeCards);
+        if (placeCards.length || (roadRoute && roadRoute.geometry)) renderPlaceCards(assistant.content, placeCards, roadRoute);
         completed = true;
       }
     };
@@ -344,13 +357,13 @@ async function sendMessage(message) {
     if (buffer.trim()) handleEvent(buffer);
 
     if (!answer) throw new Error('The assistant returned an empty response. Check server logs.');
-    chat.messages.push({ role: 'assistant', text: answer, hotels: hotelCards, places: placeCards });
+    chat.messages.push({ role: 'assistant', text: answer, hotels: hotelCards, places: placeCards, route: roadRoute });
   } catch (error) {
     const errorText = error.message || 'Could not reach the assistant. Please try again.';
     const finalText = answer ? answer + '\n\n' + errorText : errorText;
     assistant.content.classList.remove('stream-status');
     renderAssistantMarkdown(assistant.content, finalText);
-    chat.messages.push({ role: 'assistant', text: finalText, hotels: hotelCards, places: placeCards });
+    chat.messages.push({ role: 'assistant', text: finalText, hotels: hotelCards, places: placeCards, route: roadRoute });
   } finally {
     assistant.row.classList.remove('streaming');
     sendButton.disabled = false;
