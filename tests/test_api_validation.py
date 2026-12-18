@@ -80,3 +80,11 @@ def test_registration_fails_closed_without_auth_secret(monkeypatch):
         "password": "a-long-enough-password",
     })
     assert response.status_code == 503
+
+
+
+def test_security_headers_are_present():
+    response = client.get("/health/live")
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
