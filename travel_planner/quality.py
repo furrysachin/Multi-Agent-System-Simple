@@ -28,6 +28,25 @@ def evidence_to_text(*items: object) -> str:
     return "\n".join(str(item) for item in items if item is not None)
 
 
+
+def compact_writer_input(value: object, max_chars: int = 1200) -> str:
+    """Serialize evidence and cap its size before adding it to the final LLM prompt."""
+    import json
+
+    if max_chars < 64:
+        raise ValueError("max_chars must be at least 64")
+    if isinstance(value, str):
+        text = value
+    else:
+        try:
+            text = json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str)
+        except (TypeError, ValueError):
+            text = str(value)
+    if len(text) <= max_chars:
+        return text
+    marker = " …[truncated]"
+    return text[: max_chars - len(marker)] + marker
+
 def describe_writer_error(exc: Exception) -> str:
     """Expose actionable, non-secret LLM failure metadata without dumping request data."""
     details = [type(exc).__name__]

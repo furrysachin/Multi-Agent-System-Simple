@@ -23,7 +23,7 @@ from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
 from travel_planner.budget import summarize_budget
 from travel_planner.schemas import CostLine
-from travel_planner.quality import validate_sources, find_unsupported_prices, evidence_to_text, describe_writer_error
+from travel_planner.quality import validate_sources, find_unsupported_prices, evidence_to_text, compact_writer_input, describe_writer_error
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
 from travel_planner.date_parser import extract_trip_dates, extract_city_route
@@ -53,6 +53,7 @@ llm = ChatOpenAI(
     temperature=0,
     streaming=True,
     max_retries=2,
+    max_tokens=2048,
     timeout=60,
 )
 
@@ -178,21 +179,22 @@ def budget_agent(state: TravelState):
 def final_agent(state: TravelState):
     history = state.get("messages", [])
     recent_history = "\n".join(
-        f"{'User' if isinstance(m, HumanMessage) else 'Assistant'}: {str(m.content)[:1200]}"
-        for m in history[-8:]
+        f"{'User' if isinstance(m, HumanMessage) else 'Assistant'}: "
+        f"{compact_writer_input(m.content, 350)}"
+        for m in history[-3:]
     )
     prompt = f"""
 Build a complete, practical travel plan from the user's request and evidence.
-USER REQUEST: {state['user_query']}
+USER REQUEST: {compact_writer_input(state['user_query'], 1000)}
 RECENT CONVERSATION: {recent_history}
-REQUEST ANALYSIS: {state.get('request_context', {})}
-FLIGHT STATUS DATA: {state.get('flight_results', '')}
-ACCOMMODATION RESEARCH: {state.get('accommodation_results', '')}
-TRANSPORT RESEARCH: {state.get('transport_results', '')}
-FOOD / CAFE RESEARCH: {state.get('food_results', '')}
-SIGHTSEEING RESEARCH: {state.get('sightseeing_results', '')}
-BUDGET ENGINE: {state.get('budget_results', '')}
-FREE PROVIDER DATA (each field includes status and limitations): {state.get('live_provider_context', {})}
+REQUEST ANALYSIS: {compact_writer_input(state.get('request_context', {}), 600)}
+FLIGHT STATUS DATA: {compact_writer_input(state.get('flight_results', ''), 1000)}
+ACCOMMODATION RESEARCH: {compact_writer_input(state.get('accommodation_results', ''), 1200)}
+TRANSPORT RESEARCH: {compact_writer_input(state.get('transport_results', ''), 1200)}
+FOOD / CAFE RESEARCH: {compact_writer_input(state.get('food_results', ''), 700)}
+SIGHTSEEING RESEARCH: {compact_writer_input(state.get('sightseeing_results', ''), 1200)}
+BUDGET ENGINE: {compact_writer_input(state.get('budget_results', ''), 600)}
+FREE PROVIDER DATA (prioritized, compact provider fields; statuses and limitations retained where possible): {compact_writer_input(state.get('live_provider_context', {}), 3000)}
 
 Rules:
 - Use the user's actual origin, destination, dates, party size and budget. Ask one essential follow-up only if a route cannot be identified; otherwise state assumptions.
