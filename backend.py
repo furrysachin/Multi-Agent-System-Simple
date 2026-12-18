@@ -304,12 +304,12 @@ workflow.add_node("sightseeing_agent", safe_agent_node(
     fallback="[Sightseeing research unavailable; hours and ticket prices are not verified.]",
 ))
 workflow.add_node("budget_agent", safe_agent_node(
-    "budget_agentworkflow.add_node("final_agent", final_agent)
-state.get("llm_calls", 0), "llm_usage": {}}
-    return {**result, "agent_statuses": {"final_agent": status}}
-
-
-workflow.add_node("final_agent", resilient_final_agent)
+    "budget_agent", budget_agent, "budget_results", timeout_seconds=5, max_attempts=1,
+    fallback="Budget validation unavailable; do not calculate a total or remaining balance.",
+))
+# Keep the final LLM call in the LangGraph execution context so token events
+# are captured by stream_mode="messages". The final_agent handles model errors.
+workflow.add_node("final_agent", final_agent)
 workflow.add_node("verification_agent", verification_agent)
 workflow.add_edge(START, "request_analyzer")
 # Fan out from the analyzer to all specialist agents in parallel.
