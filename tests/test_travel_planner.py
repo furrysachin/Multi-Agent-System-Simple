@@ -120,3 +120,24 @@ def test_writer_model_candidates_use_defaults_for_blank_setting():
         "glm-5.3-flash",
         "grok-4.7",
     ]
+
+
+def test_writer_error_diagnostic_exposes_safe_model_failure_summary():
+    from travel_planner.quality import describe_writer_error
+
+    error = RuntimeError(
+        "All itinerary writer models failed "
+        "(deepseek-v4.1-flash-1017: APITimeoutError, "
+        "claude-haiku-5.5: RateLimitError, glm-5.3-flash: APITimeoutError)."
+    )
+    diagnostic = describe_writer_error(error)
+    assert "deepseek-v4.1-flash-1017: APITimeoutError" in diagnostic
+    assert "claude-haiku-5.5: RateLimitError" in diagnostic
+
+
+def test_writer_error_diagnostic_does_not_expose_arbitrary_runtime_message():
+    from travel_planner.quality import describe_writer_error
+
+    diagnostic = describe_writer_error(RuntimeError("sensitive prompt content"))
+    assert "sensitive prompt content" not in diagnostic
+    assert diagnostic == "RuntimeError"
