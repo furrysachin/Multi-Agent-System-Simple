@@ -27,9 +27,7 @@ Request analyzer (route, dates, travelers, budget hints)
            |
       Deterministic verification
    |
-Deterministic verification checks
-   |
-Markdown response streamed over Server-Sent Events
+Final report + interactive dashboard streamed over Server-Sent Events
 ```
 
 Independent research branches run concurrently. A fan-in barrier waits for all research workers before deterministic budget aggregation, itinerary writing and verification. PostgreSQL-backed LangGraph checkpoints support a stable `thread_id` across turns.
