@@ -301,3 +301,19 @@ A release is accepted only when:
 - Presenting cached/test provider data as live inventory.
 - Claiming production readiness based only on offline unit tests.
 - Replacing the Python backend or LangGraph with a JavaScript server.
+
+
+## 13. Current implementation status (2026-12-18)
+
+This status describes the repository branch, not a production deployment.
+
+| Area | Implemented now | Still required |
+|---|---|---|
+| LangGraph orchestration | Parallel specialist fan-out; explicit research fan-in; budget → writer → verifier dependency; topology regression tests | Live integration test with all provider/model credentials; stronger retry/backoff and cancellation semantics |
+| Budget | Deterministic group/per-person math; cheapest explicit BusPlease fare per direction; explicit total-stay hotel amount; currency normalization; missing-category safeguards | Normalize additional flight/train/hotel/food/local transport/activity quote schemas and test real provider payload fixtures |
+| Dashboard | SSE status, budget cards, cost evidence links, agent statuses, hotel/place cards, map and saved-trip UI | Dedicated transport comparison, itinerary day tabs/edit/regenerate, map list alternative, accessibility and browser interaction tests |
+| Accounts and saved trips | PostgreSQL user/trip tables; scrypt password hashes; expiring HMAC bearer sessions; user-scoped create/list/read/delete APIs | Staging DB integration test, rate limiting, password reset, email verification, account deletion/export, session revocation and retention policy |
+| API security | Request validation, security headers, CSP, separate liveness/readiness checks | Distributed rate limiter, DB connection pooling, stronger log redaction, security scanning and abuse testing |
+| Delivery | Non-root Docker image; Docker Compose PostgreSQL stack; CI compile, pytest, JS syntax, Compose validation and image build | Cloud hosting, managed DB/backups, deployment secrets, HTTPS, staging smoke/load tests and provider commercial approval |
+
+The current CI pipeline has passed 91 automated tests and a Docker image build on the implementation branch. CI does not establish live provider correctness, successful staging database integration, external booking, or production readiness.
