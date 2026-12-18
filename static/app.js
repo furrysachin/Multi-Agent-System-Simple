@@ -228,7 +228,117 @@ function renderPlaceCards(container, places, route = null) {
 }
 
 
-function addMessage(role, text, loading = false, hotels = [], places = [], route = null) {
+function renderTripDashboard(container, dashboard) {
+  if (!dashboard || typeof dashboard !== 'object') return;
+  const budget = dashboard.budget || {};
+  const section = document.createElement('section');
+  section.className = 'trip-dashboard';
+  section.setAttribute('aria-label', 'Trip planning dashboard');
+
+  const heading = document.createElement('div');
+  heading.className = 'dashboard-heading';
+  const title = document.createElement('h3');
+  title.textContent = 'Trip dashboard';
+  const status = document.createElement('span');
+  status.className = 'dashboard-status';
+  status.textContent = budget.complete ? 'Budget coverage complete' : 'Partial research';
+  heading.append(title, status);
+  section.append(heading);
+
+  const metrics = document.createElement('div');
+  metrics.className = 'dashboard-metrics';
+  const metricItems = [
+    ['Known group subtotal', budget.group_total == null ? 'Not available' : new Intl.NumberFormat(undefined, { style: 'currency', currency: budget.currency || 'INR', maximumFractionDigits: 0 }).format(budget.group_total)],
+    ['Per person', budget.per_person == null ? 'Not available' : new Intl.NumberFormat(undefined, { style: 'currency', currency: budget.currency || 'INR', maximumFractionDigits: 0 }).format(budget.per_person)],
+    ['Remaining budget', budget.remaining == null ? 'Not calculable' : new Intl.NumberFormat(undefined, { style: 'currency', currency: budget.currency || 'INR', maximumFractionDigits: 0 }).format(budget.remaining)]
+  ];
+  metricItems.forEach(([label, value]) => {
+    const card = document.createElement('article');
+    card.className = 'dashboard-metric';
+    const caption = document.createElement('span');
+    caption.textContent = label;
+    const strong = document.createElement('strong');
+    strong.textContent = value;
+    card.append(caption, strong);
+    metrics.append(card);
+  });
+  section.append(metrics);
+
+  const budgetBlock = document.createElement('div');
+  budgetBlock.className = 'dashboard-block';
+  const budgetTitle = document.createElement('h4');
+  budgetTitle.textContent = 'Evidence-backed budget';
+  budgetBlock.append(budgetTitle);
+  const lines = Array.isArray(budget.items) ? budget.items : [];
+  if (lines.length) {
+    const list = document.createElement('ul');
+    list.className = 'dashboard-cost-list';
+    lines.forEach((line) => {
+      const item = document.createElement('li');
+      const copy = document.createElement('span');
+      copy.textContent = `${line.category || 'Cost'} · ${line.description || 'Provider quote'}`;
+      const amount = document.createElement('strong');
+      amount.textContent = `${line.currency || budget.currency || ''} ${line.amount ?? '—'} · ${line.scope || 'scope unknown'}`;
+      item.append(copy, amount);
+      if (line.source_url && /^https?:\\/\\//i.test(line.source_url)) {
+        const link = document.createElement('a');
+        link.href = line.source_url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Source';
+        item.append(link);
+      }
+      list.append(item);
+    });
+    budgetBlock.append(list);
+  } else {
+    const empty = document.createElement('p');
+    empty.textContent = 'No comparable numeric provider quotes were returned. Costs are not guessed.';
+    budgetBlock.append(empty);
+  }
+  if (Array.isArray(budget.missing_categories) && budget.missing_categories.length) {
+    const missing = document.createElement('p');
+    missing.className = 'dashboard-warning';
+    missing.textContent = 'Missing cost categories: ' + budget.missing_categories.join(', ') + '. A remaining balance is therefore not shown.';
+    budgetBlock.append(missing);
+  }
+  section.append(budgetBlock);
+
+  const agents = dashboard.agents && typeof dashboard.agents === 'object' ? dashboard.agents : {};
+  const agentBlock = document.createElement('div');
+  agentBlock.className = 'dashboard-block';
+  const agentTitle = document.createElement('h4');
+  agentTitle.textContent = 'Research and verification';
+  agentBlock.append(agentTitle);
+  const agentList = document.createElement('div');
+  agentList.className = 'dashboard-agent-list';
+  Object.entries(agents).forEach(([name, detail]) => {
+    const row = document.createElement('div');
+    row.className = 'dashboard-agent';
+    const label = document.createElement('span');
+    label.textContent = name.replaceAll('_', ' ');
+    const state = document.createElement('span');
+    state.textContent = (detail && detail.status) || 'unknown';
+    row.append(label, state);
+    agentList.append(row);
+  });
+  if (!agentList.children.length) {
+    const note = document.createElement('p');
+    note.textContent = 'Agent status details were not returned.';
+    agentBlock.append(note);
+  } else {
+    agentBlock.append(agentList);
+  }
+  section.append(agentBlock);
+
+  const note = document.createElement('p');
+  note.className = 'dashboard-disclaimer';
+  note.textContent = 'Research results and displayed offers can change. No transport, hotel, restaurant or activity has been booked.';
+  section.append(note);
+  container.append(section);
+}
+
+function addMessage(role, text, loading = false, hotels = [], places = [], route = null, dashboard = null) {
   const row = document.createElement('div');
   row.className = `message ${role}${loading ? ' loading' : ''}`;
   if (role === 'assistant') row.innerHTML = iconMarkup();
@@ -245,6 +355,7 @@ function addMessage(role, text, loading = false, hotels = [], places = [], route
   row.append(content);
   if (role === 'assistant' && hotels.length) renderHotelCards(content, hotels);
   if (role === 'assistant' && (places.length || (route && route.geometry))) renderPlaceCards(content, places, route);
+  if (role === 'assistant' && dashboard) renderTripDashboard(content, dashboard);
   messageList.append(row);
   messageList.scrollTo({ top: messageList.scrollHeight, behavior: 'smooth' });
   return { row, content };
@@ -253,7 +364,7 @@ function addMessage(role, text, loading = false, hotels = [], places = [], route
 function renderMessages() {
   messageList.replaceChildren();
   welcome.hidden = activeChat.messages.length > 0;
-  activeChat.messages.forEach(({ role, text, hotels = [], places = [], route = null }) => addMessage(role, text, false, hotels, places, route));
+  activeChat.messages.forEach(({ role, text, hotels = [], places = [], route = null, dashboard = null }) => addMessage(role, text, false, hotels, places, route, dashboard));
   renderChatList();
 }
 
@@ -297,6 +408,7 @@ async function sendMessage(message) {
   let hotelCards = [];
   let placeCards = [];
   let roadRoute = null;
+  let dashboard = null;
 
   try {
     const response = await fetch('/chat/stream', {
@@ -339,8 +451,10 @@ async function sendMessage(message) {
         hotelCards = Array.isArray(event.hotel_cards) ? event.hotel_cards : [];
         placeCards = Array.isArray(event.place_cards) ? event.place_cards : [];
         roadRoute = event.road_route || null;
+        dashboard = { budget: event.budget_summary || {}, agents: event.agent_statuses || {}, metrics: event.metrics || {} };
         if (hotelCards.length) renderHotelCards(assistant.content, hotelCards);
         if (placeCards.length || (roadRoute && roadRoute.geometry)) renderPlaceCards(assistant.content, placeCards, roadRoute);
+        renderTripDashboard(assistant.content, dashboard);
         completed = true;
       }
     };
@@ -357,7 +471,7 @@ async function sendMessage(message) {
     if (buffer.trim()) handleEvent(buffer);
 
     if (!answer) throw new Error('The assistant returned an empty response. Check server logs.');
-    chat.messages.push({ role: 'assistant', text: answer, hotels: hotelCards, places: placeCards, route: roadRoute });
+    chat.messages.push({ role: 'assistant', text: answer, hotels: hotelCards, places: placeCards, route: roadRoute, dashboard });
   } catch (error) {
     const errorText = error.message || 'Could not reach the assistant. Please try again.';
     const finalText = answer ? answer + '\n\n' + errorText : errorText;
