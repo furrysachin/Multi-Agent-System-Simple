@@ -73,7 +73,7 @@ function renderHotelCards(container, hotels) {
     const name = document.createElement('h4');
     name.textContent = hotel.name || 'Hotel listing';
     body.append(name);
-    if (hotel.booking_url && /^https?:\\/\\//i.test(hotel.booking_url)) {
+    if (hotel.booking_url && /^https?:\/\//i.test(hotel.booking_url)) {
       const link = document.createElement('a');
       link.className = 'hotel-booking-link';
       link.href = hotel.booking_url;
