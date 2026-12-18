@@ -239,7 +239,7 @@ def resolve_location_to_iata(location: str):
     raw_location = location.strip()
 
     # Direct IATA code
-    if re.fullmatch(r"[A-Za-z]{3}", raw_location):
+    if re.fullmatch(r"[A-Z]{3}", raw_location):
         code = raw_location.upper()
         if code in AIRPORTS:
             return code
