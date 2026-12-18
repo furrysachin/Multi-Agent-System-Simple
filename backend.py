@@ -313,11 +313,11 @@ def resilient_final_agent(state: TravelState):
         statuses = state.get("agent_statuses", {})
         status_lines = [f"- {name}: {item.get('status', 'unknown')}" for name, item in statuses.items()]
         fallback = (
-            "## Partial travel research result\\n\\n"
+            "## Partial travel research result\n\n"
             "The specialist agents have finished, but itinerary synthesis exceeded its time limit. "
-            "No booking or unverified inventory is claimed.\\n\\n"
-            "### Research status\\n" + ("\\n".join(status_lines) if status_lines else "- Status unavailable") +
-            "\\n\\nPlease retry to generate the full itinerary."
+            "No booking or unverified inventory is claimed.\n\n"
+            "### Research status\n" + ("\n".join(status_lines) if status_lines else "- Status unavailable") +
+            "\n\nPlease retry to generate the full itinerary."
         )
         result = {"final_answer": fallback, "messages": [AIMessage(content=fallback)],
                   "llm_calls": state.get("llm_calls", 0), "llm_usage": {}}
