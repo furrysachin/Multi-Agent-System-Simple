@@ -18,16 +18,21 @@ Request analyzer (route, dates, travelers, budget hints)
    +-- Transport research agent (Tavily; provider links, not live seats)
    +-- Food & cafe research agent (Tavily)
    +-- Sightseeing research agent (Tavily)
-   +-- Budget placeholder (reports missing cost evidence; no fabricated total)
    |
-Single FreeModel synthesis call
+   +-- Research fan-in barrier
+           |
+      Deterministic budget aggregation
+           |
+      FreeModel itinerary writer
+           |
+      Deterministic verification
    |
 Deterministic verification checks
    |
 Markdown response streamed over Server-Sent Events
 ```
 
-Independent research branches run concurrently to reduce wall-clock time. The current budget node does not yet aggregate provider offers into structured cost lines; the target dependency order is research fan-in → deterministic budget aggregation → itinerary writer → verifier. PostgreSQL-backed LangGraph checkpoints support a stable `thread_id` across turns. See the product specification for the target graph.
+Independent research branches run concurrently. A fan-in barrier waits for all research workers before deterministic budget aggregation, itinerary writing and verification. PostgreSQL-backed LangGraph checkpoints support a stable `thread_id` across turns.
 
 ## Implemented capabilities
 
@@ -36,7 +41,9 @@ Independent research branches run concurrently to reduce wall-clock time. The cu
 - Free provider enrichment: BusPlease public MCP bus search (live departures, fares and seats-left), Open-Meteo destination weather, OSRM city-centre driving estimate, optional OpenTripMap POI discovery, API.SH Skyscanner flight fares, Skyscanner date-specific hotel offers, Indian Railways schedules/indicative fares, and optional Amadeus TEST offers.
 - SSE status events followed by incremental final-answer tokens.
 - Trip/source/cost/budget Pydantic contracts.
-- Deterministic budget normalization utilities for per-person vs group costs. Provider-to-cost extraction and post-research budget aggregation remain to be completed; remaining budget is not shown when required categories are missing.
+- Deterministic post-research budget aggregation for explicit BusPlease per-person fares and explicit total-stay hotel amounts. Competing offers are not summed; missing categories and currencies prevent a remaining-budget claim.
+- Responsive trip dashboard with evidence-backed cost lines, provider source links, agent execution status, hotel/place cards and map view.
+- Optional PostgreSQL-backed accounts and user-owned saved trips via `/api/auth/register`, `/api/auth/login`, `/api/auth/me`, and `/api/trips`; password hashes use scrypt and bearer sessions require `AUTH_SECRET_KEY`.
 - Source URL allow-listing/deduplication and unsupported-price warning utility.
 - Offline regression tests and a travel golden dataset.
 - Provider-neutral hotel booking contract that requires explicit confirmation, offer recheck, idempotency and read-after-write verification. It fails closed without an authorized supplier adapter.
