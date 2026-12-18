@@ -1,6 +1,6 @@
 import pytest
 
-from travel_planner.budget import extract_provider_cost_lines, summarize_budget
+from travel_planner.budget import extract_provider_cost_lines, summarize_budget, normalize_currency
 
 
 def test_extracts_cheapest_bus_options_without_summing_alternatives():
@@ -100,3 +100,12 @@ def test_ignores_non_live_or_ambiguous_provider_prices():
     }
 
     assert extract_provider_cost_lines(context) == []
+
+
+
+@pytest.mark.parametrize(
+    ("symbol", "expected"),
+    [("₹", "INR"), ("$", "USD"), ("€", "EUR"), ("¥", "JPY"), ("inr", "INR")],
+)
+def test_currency_symbols_are_normalized(symbol, expected):
+    assert normalize_currency(symbol) == expected
