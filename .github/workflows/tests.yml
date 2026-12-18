@@ -28,3 +28,5 @@ jobs:
         run: node --check static/app.js
       - name: Run regression tests
         run: pytest -q
+      - name: Build production Docker image
+        run: docker build --pull --tag travel-ai:ci .
