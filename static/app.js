@@ -363,7 +363,7 @@ function renderTripDashboard(container, dashboard) {
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken },
         body: JSON.stringify({
           request_text: dashboard.request_text, answer: dashboard.answer,
-          title: dashboard.request_text.split(/\\s+/).slice(0, 7).join(' '),
+          title: dashboard.request_text.trim().split(' ').slice(0, 7).join(' '),
           dashboard: { budget, agents, metrics: dashboard.metrics || {}, hotels: dashboard.hotels || [], places: dashboard.places || [], route: dashboard.route || null }
         })
       });
@@ -539,6 +539,7 @@ function closeAuthModal() { authModal.hidden = true; }
 function setSignedIn(user) {
   accountStatus.textContent = user.email;
   accountButton.textContent = 'Sign out';
+  document.querySelectorAll('.save-trip-button').forEach((button) => { if (!button.disabled) button.textContent = 'Save this trip'; });
   loadSavedTrips();
 }
 
@@ -547,6 +548,7 @@ function signOut() {
   authToken = null;
   accountStatus.textContent = 'Guest workspace';
   accountButton.textContent = 'Sign in';
+  document.querySelectorAll('.save-trip-button').forEach((button) => { if (!button.disabled) button.textContent = 'Sign in to save this trip'; });
   savedTripList.replaceChildren();
 }
 
