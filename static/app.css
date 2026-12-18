@@ -230,3 +230,26 @@ textarea::placeholder { color: #a1a7a1; }
 .dashboard-agent span:last-child{color:#547d69;font-weight:650}
 .dashboard-disclaimer{margin:16px 0 0;color:#7b8796;font-size:11px;line-height:1.5}
 @media(max-width:640px){.trip-dashboard{padding:14px;margin-top:18px}.dashboard-metrics{grid-template-columns:1fr}.dashboard-cost-list li{grid-template-columns:1fr auto}.dashboard-cost-list li a{grid-column:1/-1}.dashboard-agent-list{grid-template-columns:1fr}}
+
+
+/* Account and saved-trip workspace */
+.account-button{border:1px solid #dce3ea;background:#fff;color:#344256;border-radius:9px;padding:8px 11px;font-size:12px;font-weight:650;cursor:pointer}
+.saved-trip-list{max-height:30vh;overflow:auto}
+.auth-overlay{position:fixed;inset:0;z-index:1000;background:rgba(15,23,42,.42);display:grid;place-items:center;padding:20px}
+.auth-overlay[hidden]{display:none}
+.auth-dialog{position:relative;width:min(100%,420px);background:#fff;border-radius:20px;padding:30px;box-shadow:0 24px 80px rgba(15,23,42,.2)}
+.auth-dialog h2{margin:8px 0;font-size:24px;color:#172033}
+.auth-copy{margin:0 0 22px;color:#64748b;font-size:13px;line-height:1.5}
+.auth-close{position:absolute;right:16px;top:12px;border:0;background:transparent;font-size:26px;color:#64748b;cursor:pointer}
+.auth-dialog form{display:grid;gap:9px}
+.auth-dialog label{font-size:12px;font-weight:650;color:#475569}
+.auth-dialog input{width:100%;border:1px solid #dce3ea;border-radius:10px;padding:12px;font:inherit;font-size:14px;box-sizing:border-box}
+.auth-submit{border:0;border-radius:10px;background:#1f5d7a;color:#fff;padding:12px;font-weight:700;cursor:pointer;margin-top:8px}
+.auth-mode-toggle{display:block;border:0;background:transparent;color:#286b89;font-weight:650;margin:16px auto 0;cursor:pointer}
+.auth-message{min-height:18px;margin:2px 0;color:#9a4b37;font-size:12px}
+.save-trip-button{display:inline-flex;align-items:center;gap:7px;border:1px solid #d8e1e8;border-radius:10px;padding:10px 13px;margin-top:12px;background:#fff;color:#265a73;font-weight:650;font-size:12px;cursor:pointer}
+.save-trip-button:disabled{opacity:.55;cursor:not-allowed}
+.saved-trip-entry{display:flex;align-items:center;gap:6px}
+.saved-trip-entry .history-item{flex:1;min-width:0}
+.saved-trip-delete{border:0;background:transparent;color:#8b5c57;padding:7px;cursor:pointer}
+@media(max-width:640px){.auth-dialog{padding:24px 20px}}
