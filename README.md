@@ -1,10 +1,12 @@
-# Agentic Travel Planner
+# AI Travel SaaS — Agentic Travel Planner
 
-A production-oriented travel planning application built with FastAPI, LangGraph, FreeModel, Tavily and PostgreSQL. It researches a trip across specialist domains, streams progress and answer tokens, and keeps price/booking uncertainty explicit.
+A natural-language AI travel planning product built with FastAPI, LangGraph, FreeModel, Tavily and PostgreSQL. A traveller describes a trip; specialist agents research transport, stays, food and sightseeing; the system prepares and verifies a day-wise plan with transparent costs and evidence.
+
+**Product specification:** [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) — complete target user journey, agent responsibilities, LangGraph dependencies, dashboard, APIs, security, testing and release acceptance criteria.
 
 > **Honest status:** this is a portfolio-grade implementation under active development, not a live travel agency. Real-time airfare, train inventory, hotel availability, restaurant reservations, payments and supplier bookings require approved provider access and credentials. Search snippets are never presented as confirmed inventory.
 
-## Workflow
+## Current workflow (implementation snapshot)
 
 ```text
 User request
@@ -16,7 +18,7 @@ Request analyzer (route, dates, travelers, budget hints)
    +-- Transport research agent (Tavily; provider links, not live seats)
    +-- Food & cafe research agent (Tavily)
    +-- Sightseeing research agent (Tavily)
-   +-- Budget agent (deterministic Python; no LLM arithmetic)
+   +-- Budget placeholder (reports missing cost evidence; no fabricated total)
    |
 Single FreeModel synthesis call
    |
@@ -25,7 +27,7 @@ Deterministic verification checks
 Markdown response streamed over Server-Sent Events
 ```
 
-The graph uses parallel research branches to reduce wall-clock time and one final LLM call to control latency and token cost. PostgreSQL-backed LangGraph checkpoints support a stable `thread_id` across turns.
+Independent research branches run concurrently to reduce wall-clock time. The current budget node does not yet aggregate provider offers into structured cost lines; the target dependency order is research fan-in → deterministic budget aggregation → itinerary writer → verifier. PostgreSQL-backed LangGraph checkpoints support a stable `thread_id` across turns. See the product specification for the target graph.
 
 ## Implemented capabilities
 
@@ -34,7 +36,7 @@ The graph uses parallel research branches to reduce wall-clock time and one fina
 - Free provider enrichment: BusPlease public MCP bus search (live departures, fares and seats-left), Open-Meteo destination weather, OSRM city-centre driving estimate, optional OpenTripMap POI discovery, API.SH Skyscanner flight fares, Skyscanner date-specific hotel offers, Indian Railways schedules/indicative fares, and optional Amadeus TEST offers.
 - SSE status events followed by incremental final-answer tokens.
 - Trip/source/cost/budget Pydantic contracts.
-- Deterministic budget normalization for per-person vs group costs. Remaining budget is not shown when required categories are missing.
+- Deterministic budget normalization utilities for per-person vs group costs. Provider-to-cost extraction and post-research budget aggregation remain to be completed; remaining budget is not shown when required categories are missing.
 - Source URL allow-listing/deduplication and unsupported-price warning utility.
 - Offline regression tests and a travel golden dataset.
 - Provider-neutral hotel booking contract that requires explicit confirmation, offer recheck, idempotency and read-after-write verification. It fails closed without an authorized supplier adapter.
@@ -115,8 +117,8 @@ Open http://127.0.0.1:8000.
 ## Example request
 
 ```text
-Plan a 5-day trip from Delhi to Goa for 3 people.
-Total group budget ₹50,000. Include outbound and return
+Plan a 5-day trip from Pune to Goa for 2 people.
+Total group budget ₹30,000. Include outbound and return
 transport, hotel, local travel, food, cafes and sightseeing.
 ```
 
