@@ -86,7 +86,7 @@ def test_extract_writer_text_accepts_text_and_rejects_empty_content():
     from travel_planner.quality import extract_writer_text
 
     assert extract_writer_text("  Itinerary ready  ") == "Itinerary ready"
-    assert extract_writer_text([{"type": "text", "text": "Day 1"}, {"type": "text", "text": "Day 2"}]) == "Day 1\\nDay 2"
+    assert extract_writer_text([{"type": "text", "text": "Day 1"}, {"type": "text", "text": "Day 2"}]) == "Day 1\nDay 2"
     assert extract_writer_text("") == ""
     assert extract_writer_text([]) == ""
 
