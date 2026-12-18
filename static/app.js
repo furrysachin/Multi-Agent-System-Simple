@@ -53,7 +53,7 @@ function renderHotelCards(container, hotels) {
   hotels.forEach((hotel) => {
     const card = document.createElement('article');
     card.className = 'hotel-card';
-    if (hotel.image_url && /^https?:\\/\\//i.test(hotel.image_url)) {
+    if (hotel.image_url && /^https?:\/\//i.test(hotel.image_url)) {
       const image = document.createElement('img');
       image.className = 'hotel-card-image';
       image.src = hotel.image_url;
@@ -73,7 +73,7 @@ function renderHotelCards(container, hotels) {
     const name = document.createElement('h4');
     name.textContent = hotel.name || 'Hotel listing';
     body.append(name);
-    if (hotel.booking_url && /^https?:\\/\\//i.test(hotel.booking_url)) {
+    if (hotel.booking_url && /^https?:\/\//i.test(hotel.booking_url)) {
       const link = document.createElement('a');
       link.className = 'hotel-booking-link';
       link.href = hotel.booking_url;
