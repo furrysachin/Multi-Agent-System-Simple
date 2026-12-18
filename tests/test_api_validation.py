@@ -61,3 +61,22 @@ def test_ready_health_returns_503_when_database_is_unavailable(monkeypatch):
     monkeypatch.setitem(sys.modules, "backend", SimpleNamespace(_conn=BrokenConnection()))
     response = client.get("/health/ready")
     assert response.status_code == 503
+
+
+
+def test_saved_trip_api_requires_authentication():
+    assert client.get("/api/trips").status_code == 401
+    assert client.get("/api/auth/me").status_code == 401
+    assert client.post("/api/trips", json={
+        "request_text": "Plan Pune to Goa",
+        "answer": "Draft itinerary",
+    }).status_code == 401
+
+
+def test_registration_fails_closed_without_auth_secret(monkeypatch):
+    monkeypatch.delenv("AUTH_SECRET_KEY", raising=False)
+    response = client.post("/api/auth/register", json={
+        "email": "traveler@example.com",
+        "password": "a-long-enough-password",
+    })
+    assert response.status_code == 503
