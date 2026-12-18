@@ -253,7 +253,7 @@ function renderTripDashboard(container, dashboard) {
   title.textContent = 'Trip dashboard';
   const status = document.createElement('span');
   status.className = 'dashboard-status';
-  status.textContent = budget.complete ? 'Budget coverage complete' : 'Partial research';
+  status.textContent = budget.complete ? 'Budget coverage complete' : 'Cost coverage incomplete';
   heading.append(title, status);
   section.append(heading);
 
