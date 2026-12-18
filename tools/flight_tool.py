@@ -368,7 +368,7 @@ def parse_route(query: str):
         r"\b([A-Za-z][A-Za-z .'-]*?)\s+\bto\s+([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:\d|on\b|for\b|with\b|return\b|round\b|budget\b|under\b|including\b)|[,?.!]|$)",
         q_lower,
     )
-    if match and not match.group(1).strip().startswith("from "):
+    if match and not re.search(r"\\bfrom\\b", q_lower):
         origin_text, dest_text = match.groups()
         dep_iata = resolve_location_to_iata(origin_text)
         arr_iata = resolve_location_to_iata(dest_text)
