@@ -58,3 +58,16 @@ def extract_city_route(query: str) -> tuple[str, str] | None:
     if not origin or not destination or origin.casefold() == destination.casefold():
         return None
     return origin, destination
+
+
+def extract_trip_days(query: str) -> int | None:
+    """Extract an explicit trip duration, accepting forms such as '3 days' and '3-day'."""
+    match = re.search(
+        r"(?<!\d)(\d{1,2})\s*[- ]?\s*(?:days?|din|दिन|दिवस)\b",
+        query or "",
+        re.IGNORECASE,
+    )
+    if not match:
+        return None
+    days = int(match.group(1))
+    return days if 1 <= days <= 60 else None
