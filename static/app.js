@@ -53,7 +53,7 @@ function renderHotelCards(container, hotels) {
   hotels.forEach((hotel) => {
     const card = document.createElement('article');
     card.className = 'hotel-card';
-    if (hotel.image_url && /^https?:\\/\\//i.test(hotel.image_url)) {
+    if (hotel.image_url && /^https?:\/\//i.test(hotel.image_url)) {
       const image = document.createElement('img');
       image.className = 'hotel-card-image';
       image.src = hotel.image_url;
