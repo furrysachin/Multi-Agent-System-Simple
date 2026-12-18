@@ -5,8 +5,17 @@ the cheapest displayed option per category so alternatives are never summed toge
 """
 from collections import defaultdict
 from typing import Any
+import math
 
 from travel_planner.schemas import BudgetSummary, CostLine
+
+CURRENCY_SYMBOLS = {"₹": "INR", "$": "USD", "€": "EUR", "¥": "JPY"}
+
+
+def normalize_currency(value: Any) -> str:
+    raw = str(value or "INR").strip().upper()
+    return CURRENCY_SYMBOLS.get(raw, raw)
+
 
 REQUIRED_CATEGORIES = (
     "outbound_transport", "return_transport", "stay", "food",
@@ -21,7 +30,7 @@ def _positive_number(value: Any) -> float | None:
         amount = float(value)
     except (TypeError, ValueError):
         return None
-    return amount if amount >= 0 else None
+    return amount if amount >= 0 and math.isfinite(amount) else None
 
 
 def _best_bus_line(payload: dict, category: str) -> CostLine | None:
@@ -129,7 +138,7 @@ def summarize_budget(
     complete = not missing
     remaining = round(total_budget - known_total, 2) if total_budget is not None and complete else None
     return BudgetSummary(
-        currency=currency.upper(),
+        currency=normalize_currency(currency),
         group_total=round(known_total, 2) if totals else None,
         per_person=round(known_total / travelers, 2) if totals else None,
         remaining=remaining,
