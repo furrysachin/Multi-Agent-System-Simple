@@ -23,7 +23,7 @@ from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
 from travel_planner.budget import summarize_budget, extract_provider_cost_lines, normalize_currency
 from travel_planner.schemas import CostLine
-from travel_planner.quality import validate_sources, find_unsupported_prices
+from travel_planner.quality import validate_sources, find_unsupported_prices, evidence_to_text
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
 from travel_planner.date_parser import extract_trip_dates, extract_city_route
@@ -285,11 +285,14 @@ Rules:
     }
 
 def verification_agent(state: TravelState):
-    evidence = "\n".join([
-        state.get("flight_results", ""), state.get("accommodation_results", ""),
-        state.get("transport_results", ""), state.get("food_results", ""),
-        state.get("sightseeing_results", ""), str(state.get("live_provider_context", {})),
-    ])
+    evidence = "\n".join(
+        evidence_to_text(state.get(key))
+        for key in (
+            "flight_results", "accommodation_results", "transport_results",
+            "food_results", "sightseeing_results", "live_provider_context",
+        )
+        if state.get(key) is not None
+    )
     warnings = find_unsupported_prices(state.get("final_answer", ""), evidence)
     final_answer = state.get("final_answer", "")
     if warnings:
