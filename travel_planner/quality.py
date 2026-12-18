@@ -65,3 +65,30 @@ def describe_writer_error(exc: Exception) -> str:
                 if isinstance(value, (str, int)) and str(value).strip():
                     details.append(f"{key}={str(value)[:80]}")
     return " (" + "; ".join(details) + ")" if len(details) > 1 else details[0]
+
+
+def extract_writer_text(content: object) -> str:
+    """Normalize common chat response content shapes and reject empty model answers."""
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict) and isinstance(block.get("text"), str):
+                parts.append(block["text"])
+        return "\n".join(part.strip() for part in parts if part.strip()).strip()
+    return ""
+
+
+def writer_model_candidates(primary_model: str, configured: str | None = None) -> list[str]:
+    """Return unique fallback model IDs, excluding the already-tried primary model."""
+    raw = configured if configured is not None else "claude-haiku-5.5,glm-5.3-flash"
+    primary = primary_model.strip()
+    candidates = []
+    for item in raw.split(","):
+        model = item.strip()
+        if model and model != primary and model not in candidates:
+            candidates.append(model)
+    return candidates
