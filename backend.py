@@ -26,7 +26,7 @@ from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices, evidence_to_text, compact_writer_input, describe_writer_error, extract_writer_text, writer_model_candidates
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
-from travel_planner.date_parser import extract_trip_dates, extract_city_route
+from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_days
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
 from travel_planner.agent_runtime import run_agent_safely, safe_agent_node
 
@@ -122,7 +122,6 @@ def request_analyzer(state: TravelState):
     trip_dates = extract_trip_dates(query)
     departure_date = trip_dates[0] if trip_dates else None
     return_date = trip_dates[1] if len(trip_dates) > 1 else None
-    trip_days = int(days_match.group(1)) if days_match else None
     checkout_date = return_date
     if not checkout_date and departure_date and trip_days:
         try:
