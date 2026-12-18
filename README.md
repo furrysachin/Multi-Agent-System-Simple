@@ -18,16 +18,19 @@ Request analyzer (route, dates, travelers, budget hints)
    +-- Transport research agent (Tavily; provider links, not live seats)
    +-- Food & cafe research agent (Tavily)
    +-- Sightseeing research agent (Tavily)
-   +-- Budget placeholder (reports missing cost evidence; no fabricated total)
    |
-Single FreeModel synthesis call
+   +-- Research fan-in barrier
+           |
+      Deterministic budget aggregation
+           |
+      FreeModel itinerary writer
+           |
+      Deterministic verification
    |
-Deterministic verification checks
-   |
-Markdown response streamed over Server-Sent Events
+Final report + interactive dashboard streamed over Server-Sent Events
 ```
 
-Independent research branches run concurrently to reduce wall-clock time. The current budget node does not yet aggregate provider offers into structured cost lines; the target dependency order is research fan-in → deterministic budget aggregation → itinerary writer → verifier. PostgreSQL-backed LangGraph checkpoints support a stable `thread_id` across turns. See the product specification for the target graph.
+Independent research branches run concurrently. A fan-in barrier waits for all research workers before deterministic budget aggregation, itinerary writing and verification. PostgreSQL-backed LangGraph checkpoints support a stable `thread_id` across turns.
 
 ## Implemented capabilities
 
@@ -36,7 +39,9 @@ Independent research branches run concurrently to reduce wall-clock time. The cu
 - Free provider enrichment: BusPlease public MCP bus search (live departures, fares and seats-left), Open-Meteo destination weather, OSRM city-centre driving estimate, optional OpenTripMap POI discovery, API.SH Skyscanner flight fares, Skyscanner date-specific hotel offers, Indian Railways schedules/indicative fares, and optional Amadeus TEST offers.
 - SSE status events followed by incremental final-answer tokens.
 - Trip/source/cost/budget Pydantic contracts.
-- Deterministic budget normalization utilities for per-person vs group costs. Provider-to-cost extraction and post-research budget aggregation remain to be completed; remaining budget is not shown when required categories are missing.
+- Deterministic post-research budget aggregation for explicit BusPlease per-person fares and explicit total-stay hotel amounts. Competing offers are not summed; missing categories and currencies prevent a remaining-budget claim.
+- Responsive trip dashboard with evidence-backed cost lines, provider source links, agent execution status, hotel/place cards and map view.
+- Optional PostgreSQL-backed accounts and user-owned saved trips via `/api/auth/register`, `/api/auth/login`, `/api/auth/me`, and `/api/trips`; password hashes use scrypt and bearer sessions require `AUTH_SECRET_KEY`.
 - Source URL allow-listing/deduplication and unsupported-price warning utility.
 - Offline regression tests and a travel golden dataset.
 - Provider-neutral hotel booking contract that requires explicit confirmation, offer recheck, idempotency and read-after-write verification. It fails closed without an authorized supplier adapter.
@@ -77,7 +82,7 @@ Do not use AviationStack as an airfare provider. Do not claim a hotel room, seat
 ```powershell
 git clone https://github.com/furrysachin/Multi-Agent-System-Simple.git
 cd Multi-Agent-System-Simple
-git switch feat/production-travel-platform
+git switch feat/core-workflow-budget
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
@@ -95,7 +100,7 @@ Edit `.env` and provide your own keys. Never commit this file or paste credentia
 Required for the current application:
 - `FREEMODEL_API_KEY`
 - `TAVILY_API_KEY`
-- `DATABASE_URL` pointing to a running PostgreSQL database
+- `DATABASE_URL` pointing to a running PostgreSQL database (or let Docker Compose set it for the app)
 
 Optional:
 - `AVIATIONSTACK_API_KEY` (flight status only)
@@ -104,9 +109,21 @@ Optional:
 - `APISH_API_KEY` (Indian train schedules and indicative fare data; 1,000 free credits/month)
 - `TRAVEL_ASSISTANT_USER_AGENT` (identify the app in provider requests)
 - `DEFAULT_ORIGIN_IATA` (leave empty to ask for origin)
+- `AUTH_SECRET_KEY` (required for account registration, login and saved trips; random 32+ characters)
+- `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` (Docker Compose only)
 - LangSmith tracing variables
 
-Start PostgreSQL and create the configured database before starting the app. Then:
+### Docker Compose (recommended)
+
+Set `FREEMODEL_API_KEY`, `TAVILY_API_KEY`, `AUTH_SECRET_KEY` (random 32+ characters), and `POSTGRES_PASSWORD` in `.env`. Start the app and PostgreSQL together:
+
+```powershell
+docker compose up --build
+```
+
+Open http://localhost:8000. The Compose stack stores PostgreSQL data in the `travel_postgres_data` volume and checks application/database readiness.
+
+For a manual local run, start PostgreSQL yourself, set `DATABASE_URL` and the required provider keys, then:
 
 ```powershell
 python -m uvicorn app:app --reload
@@ -180,8 +197,9 @@ docs/                 # production readiness status
 ## Security notes
 
 - Keep all secrets in environment variables or deployment secret stores.
-- Add authentication, per-user authorization, rate limiting, CSRF/origin policy, request limits and log redaction before exposing a public deployment.
+- Authentication, expiring sessions and per-user saved-trip ownership are implemented; anonymous chat remains available. Add distributed rate limiting, origin policy, request quotas and stronger log redaction before public traffic.
 - Never store payment-card data in this application.
+- Account deletion/export, password reset, email verification and session revocation still need implementation before broad public release.
 - Require explicit user confirmation before any irreversible booking or cancellation.
 - Configure HTTPS, database backups, retention/deletion policy and observability before production traffic.
 

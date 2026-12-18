@@ -6,6 +6,18 @@ const welcome = document.querySelector('#welcome');
 const chatList = document.querySelector('#chatList');
 const sidebar = document.querySelector('#sidebar');
 const backdrop = document.querySelector('#mobileBackdrop');
+const savedTripList = document.querySelector('#savedTripList');
+const accountButton = document.querySelector('#accountButton');
+const accountStatus = document.querySelector('#accountStatus');
+const authModal = document.querySelector('#authModal');
+const authForm = document.querySelector('#authForm');
+const authEmail = document.querySelector('#authEmail');
+const authPassword = document.querySelector('#authPassword');
+const authMessage = document.querySelector('#authMessage');
+const authSubmit = document.querySelector('#authSubmit');
+const authModeToggle = document.querySelector('#authModeToggle');
+let authToken = sessionStorage.getItem('travel_access_token');
+let authMode = 'login';
 
 let chats = [createChat()];
 let activeChat = chats[0];
@@ -228,7 +240,147 @@ function renderPlaceCards(container, places, route = null) {
 }
 
 
-function addMessage(role, text, loading = false, hotels = [], places = [], route = null) {
+function renderTripDashboard(container, dashboard) {
+  if (!dashboard || typeof dashboard !== 'object') return;
+  const budget = dashboard.budget || {};
+  const section = document.createElement('section');
+  section.className = 'trip-dashboard';
+  section.setAttribute('aria-label', 'Trip planning dashboard');
+
+  const heading = document.createElement('div');
+  heading.className = 'dashboard-heading';
+  const title = document.createElement('h3');
+  title.textContent = 'Trip dashboard';
+  const status = document.createElement('span');
+  status.className = 'dashboard-status';
+  status.textContent = budget.complete ? 'Budget coverage complete' : 'Cost coverage incomplete';
+  heading.append(title, status);
+  section.append(heading);
+
+  const metrics = document.createElement('div');
+  metrics.className = 'dashboard-metrics';
+  const metricItems = [
+    ['Known group subtotal', budget.group_total == null ? 'Not available' : new Intl.NumberFormat(undefined, { style: 'currency', currency: budget.currency || 'INR', maximumFractionDigits: 0 }).format(budget.group_total)],
+    ['Per person', budget.per_person == null ? 'Not available' : new Intl.NumberFormat(undefined, { style: 'currency', currency: budget.currency || 'INR', maximumFractionDigits: 0 }).format(budget.per_person)],
+    ['Remaining budget', budget.remaining == null ? 'Not calculable' : new Intl.NumberFormat(undefined, { style: 'currency', currency: budget.currency || 'INR', maximumFractionDigits: 0 }).format(budget.remaining)]
+  ];
+  metricItems.forEach(([label, value]) => {
+    const card = document.createElement('article');
+    card.className = 'dashboard-metric';
+    const caption = document.createElement('span');
+    caption.textContent = label;
+    const strong = document.createElement('strong');
+    strong.textContent = value;
+    card.append(caption, strong);
+    metrics.append(card);
+  });
+  section.append(metrics);
+
+  const budgetBlock = document.createElement('div');
+  budgetBlock.className = 'dashboard-block';
+  const budgetTitle = document.createElement('h4');
+  budgetTitle.textContent = 'Evidence-backed budget';
+  budgetBlock.append(budgetTitle);
+  const lines = Array.isArray(budget.items) ? budget.items : [];
+  if (lines.length) {
+    const list = document.createElement('ul');
+    list.className = 'dashboard-cost-list';
+    lines.forEach((line) => {
+      const item = document.createElement('li');
+      const copy = document.createElement('span');
+      copy.textContent = `${line.category || 'Cost'} · ${line.description || 'Provider quote'}`;
+      const amount = document.createElement('strong');
+      amount.textContent = `${line.currency || budget.currency || ''} ${line.amount ?? '—'} · ${line.scope || 'scope unknown'}`;
+      item.append(copy, amount);
+      if (line.source_url && (line.source_url.startsWith('https://') || line.source_url.startsWith('http://'))) {
+        const link = document.createElement('a');
+        link.href = line.source_url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Source';
+        item.append(link);
+      }
+      list.append(item);
+    });
+    budgetBlock.append(list);
+  } else {
+    const empty = document.createElement('p');
+    empty.textContent = 'No comparable numeric provider quotes were returned. Costs are not guessed.';
+    budgetBlock.append(empty);
+  }
+  if (Array.isArray(budget.missing_categories) && budget.missing_categories.length) {
+    const missing = document.createElement('p');
+    missing.className = 'dashboard-warning';
+    missing.textContent = 'Missing cost categories: ' + budget.missing_categories.join(', ') + '. A remaining balance is therefore not shown.';
+    budgetBlock.append(missing);
+  }
+  section.append(budgetBlock);
+
+  const agents = dashboard.agents && typeof dashboard.agents === 'object' ? dashboard.agents : {};
+  const agentBlock = document.createElement('div');
+  agentBlock.className = 'dashboard-block';
+  const agentTitle = document.createElement('h4');
+  agentTitle.textContent = 'Research and verification';
+  agentBlock.append(agentTitle);
+  const agentList = document.createElement('div');
+  agentList.className = 'dashboard-agent-list';
+  Object.entries(agents).forEach(([name, detail]) => {
+    const row = document.createElement('div');
+    row.className = 'dashboard-agent';
+    const label = document.createElement('span');
+    label.textContent = name.replaceAll('_', ' ');
+    const state = document.createElement('span');
+    state.textContent = (detail && detail.status) || 'unknown';
+    row.append(label, state);
+    agentList.append(row);
+  });
+  if (!agentList.children.length) {
+    const note = document.createElement('p');
+    note.textContent = 'Agent status details were not returned.';
+    agentBlock.append(note);
+  } else {
+    agentBlock.append(agentList);
+  }
+  section.append(agentBlock);
+
+  const note = document.createElement('p');
+  note.className = 'dashboard-disclaimer';
+  note.textContent = 'Research results and displayed offers can change. No transport, hotel, restaurant or activity has been booked.';
+  section.append(note);
+
+  const saveButton = document.createElement('button');
+  saveButton.type = 'button';
+  saveButton.className = 'save-trip-button';
+  saveButton.textContent = authToken ? 'Save this trip' : 'Sign in to save this trip';
+  saveButton.addEventListener('click', async () => {
+    if (!authToken) { showAuthModal(); return; }
+    if (!dashboard.request_text || !dashboard.answer) return;
+    saveButton.disabled = true;
+    saveButton.textContent = 'Saving trip…';
+    try {
+      const response = await fetch('/api/trips', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken },
+        body: JSON.stringify({
+          request_text: dashboard.request_text, answer: dashboard.answer,
+          title: dashboard.request_text.trim().split(' ').slice(0, 7).join(' '),
+          dashboard: { budget, agents, metrics: dashboard.metrics || {}, hotels: dashboard.hotels || [], places: dashboard.places || [], route: dashboard.route || null }
+        })
+      });
+      if (response.status === 401) { signOut(); showAuthModal(); throw new Error('Your session expired. Please sign in again.'); }
+      if (!response.ok) { const data = await response.json().catch(() => ({})); throw new Error(data.detail || 'Could not save this trip.'); }
+      saveButton.textContent = 'Trip saved';
+      await loadSavedTrips();
+    } catch (error) {
+      saveButton.disabled = false;
+      saveButton.textContent = error.message || 'Save trip';
+    }
+  });
+  section.append(saveButton);
+  container.append(section);
+}
+
+function addMessage(role, text, loading = false, hotels = [], places = [], route = null, dashboard = null) {
   const row = document.createElement('div');
   row.className = `message ${role}${loading ? ' loading' : ''}`;
   if (role === 'assistant') row.innerHTML = iconMarkup();
@@ -245,6 +397,7 @@ function addMessage(role, text, loading = false, hotels = [], places = [], route
   row.append(content);
   if (role === 'assistant' && hotels.length) renderHotelCards(content, hotels);
   if (role === 'assistant' && (places.length || (route && route.geometry))) renderPlaceCards(content, places, route);
+  if (role === 'assistant' && dashboard) renderTripDashboard(content, dashboard);
   messageList.append(row);
   messageList.scrollTo({ top: messageList.scrollHeight, behavior: 'smooth' });
   return { row, content };
@@ -253,7 +406,7 @@ function addMessage(role, text, loading = false, hotels = [], places = [], route
 function renderMessages() {
   messageList.replaceChildren();
   welcome.hidden = activeChat.messages.length > 0;
-  activeChat.messages.forEach(({ role, text, hotels = [], places = [], route = null }) => addMessage(role, text, false, hotels, places, route));
+  activeChat.messages.forEach(({ role, text, hotels = [], places = [], route = null, dashboard = null }) => addMessage(role, text, false, hotels, places, route, dashboard));
   renderChatList();
 }
 
@@ -297,6 +450,7 @@ async function sendMessage(message) {
   let hotelCards = [];
   let placeCards = [];
   let roadRoute = null;
+  let dashboard = null;
 
   try {
     const response = await fetch('/chat/stream', {
@@ -339,8 +493,10 @@ async function sendMessage(message) {
         hotelCards = Array.isArray(event.hotel_cards) ? event.hotel_cards : [];
         placeCards = Array.isArray(event.place_cards) ? event.place_cards : [];
         roadRoute = event.road_route || null;
+        dashboard = { budget: event.budget_summary || {}, agents: event.agent_statuses || {}, metrics: event.metrics || {}, request_text: text, answer, hotels: hotelCards, places: placeCards, route: roadRoute };
         if (hotelCards.length) renderHotelCards(assistant.content, hotelCards);
         if (placeCards.length || (roadRoute && roadRoute.geometry)) renderPlaceCards(assistant.content, placeCards, roadRoute);
+        renderTripDashboard(assistant.content, dashboard);
         completed = true;
       }
     };
@@ -357,7 +513,7 @@ async function sendMessage(message) {
     if (buffer.trim()) handleEvent(buffer);
 
     if (!answer) throw new Error('The assistant returned an empty response. Check server logs.');
-    chat.messages.push({ role: 'assistant', text: answer, hotels: hotelCards, places: placeCards, route: roadRoute });
+    chat.messages.push({ role: 'assistant', text: answer, hotels: hotelCards, places: placeCards, route: roadRoute, dashboard });
   } catch (error) {
     const errorText = error.message || 'Could not reach the assistant. Please try again.';
     const finalText = answer ? answer + '\n\n' + errorText : errorText;
@@ -369,6 +525,114 @@ async function sendMessage(message) {
     sendButton.disabled = false;
     input.focus();
   }
+}
+
+
+function showAuthModal() {
+  authMessage.textContent = '';
+  authModal.hidden = false;
+  authEmail.focus();
+}
+
+function closeAuthModal() { authModal.hidden = true; }
+
+function setSignedIn(user) {
+  accountStatus.textContent = user.email;
+  accountButton.textContent = 'Sign out';
+  document.querySelectorAll('.save-trip-button').forEach((button) => { if (!button.disabled) button.textContent = 'Save this trip'; });
+  loadSavedTrips();
+}
+
+function signOut() {
+  sessionStorage.removeItem('travel_access_token');
+  authToken = null;
+  accountStatus.textContent = 'Guest workspace';
+  accountButton.textContent = 'Sign in';
+  document.querySelectorAll('.save-trip-button').forEach((button) => { if (!button.disabled) button.textContent = 'Sign in to save this trip'; });
+  savedTripList.replaceChildren();
+}
+
+function setAuthMode(mode) {
+  authMode = mode;
+  const registering = mode === 'register';
+  document.querySelector('#authTitle').textContent = registering ? 'Create your travel account' : 'Sign in to save trips';
+  authSubmit.textContent = registering ? 'Create account' : 'Sign in';
+  authModeToggle.textContent = registering ? 'I already have an account' : 'Create a new account';
+  authPassword.autocomplete = registering ? 'new-password' : 'current-password';
+  authMessage.textContent = registering ? 'Use at least 12 characters for your password.' : '';
+}
+
+async function loadSavedTrips() {
+  if (!authToken) return;
+  try {
+    const response = await fetch('/api/trips', { headers: { 'Authorization': 'Bearer ' + authToken } });
+    if (response.status === 401) { signOut(); return; }
+    if (!response.ok) throw new Error('Saved trips unavailable');
+    const data = await response.json();
+    savedTripList.replaceChildren();
+    (data.trips || []).forEach((trip) => {
+      const row = document.createElement('div');
+      row.className = 'saved-trip-entry';
+      const open = document.createElement('button');
+      open.type = 'button'; open.className = 'history-item'; open.textContent = trip.title || 'Saved trip';
+      open.addEventListener('click', () => openSavedTrip(trip.id));
+      const remove = document.createElement('button');
+      remove.type = 'button'; remove.className = 'saved-trip-delete'; remove.textContent = '×';
+      remove.setAttribute('aria-label', 'Delete ' + (trip.title || 'saved trip'));
+      remove.addEventListener('click', () => deleteSavedTrip(trip.id));
+      row.append(open, remove); savedTripList.append(row);
+    });
+  } catch (error) {
+    savedTripList.textContent = 'Could not load saved trips.';
+  }
+}
+
+async function openSavedTrip(tripId) {
+  const response = await fetch('/api/trips/' + encodeURIComponent(tripId), { headers: { 'Authorization': 'Bearer ' + authToken } });
+  if (!response.ok) return;
+  const trip = await response.json();
+  const dashboard = { ...(trip.dashboard || {}), request_text: trip.request_text, answer: trip.answer };
+  const chat = { id: trip.id, title: trip.title || 'Saved trip', messages: [
+    { role: 'user', text: trip.request_text },
+    { role: 'assistant', text: trip.answer, dashboard, hotels: dashboard.hotels || [], places: dashboard.places || [], route: dashboard.route || null }
+  ] };
+  chats.unshift(chat);
+  selectChat(chat);
+}
+
+async function deleteSavedTrip(tripId) {
+  const response = await fetch('/api/trips/' + encodeURIComponent(tripId), {
+    method: 'DELETE', headers: { 'Authorization': 'Bearer ' + authToken }
+  });
+  if (response.ok) loadSavedTrips();
+}
+
+authForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  authMessage.textContent = ''; authSubmit.disabled = true;
+  try {
+    const response = await fetch('/api/auth/' + authMode, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: authEmail.value.trim(), password: authPassword.value })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || 'Account request failed.');
+    authToken = data.access_token;
+    sessionStorage.setItem('travel_access_token', authToken);
+    setSignedIn(data.user); closeAuthModal(); authPassword.value = '';
+  } catch (error) { authMessage.textContent = error.message || 'Could not sign in.'; }
+  finally { authSubmit.disabled = false; }
+});
+
+authModeToggle.addEventListener('click', () => setAuthMode(authMode === 'login' ? 'register' : 'login'));
+document.querySelector('#closeAuth').addEventListener('click', closeAuthModal);
+authModal.addEventListener('click', (event) => { if (event.target === authModal) closeAuthModal(); });
+accountButton.addEventListener('click', () => { if (authToken) signOut(); else showAuthModal(); });
+if (authToken) {
+  fetch('/api/auth/me', { headers: { 'Authorization': 'Bearer ' + authToken } })
+    .then((response) => response.ok ? response.json() : Promise.reject(new Error('Session expired')))
+    .then((data) => setSignedIn(data.user))
+    .catch(() => signOut());
 }
 
 form.addEventListener('submit', (event) => {

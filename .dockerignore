@@ -7,3 +7,11 @@ __pycache__
 .git
 .gitignore
 Dockerfile
+.env.*
+node_modules
+.pytest_cache
+.mypy_cache
+.ruff_cache
+tests
+docs
+.github

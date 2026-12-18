@@ -28,3 +28,11 @@ jobs:
         run: node --check static/app.js
       - name: Run regression tests
         run: pytest -q
+      - name: Validate Docker Compose configuration
+        run: |
+          cp .env.example .env
+          sed -i 's/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=ci-only-password/' .env
+          docker compose config --quiet
+          rm .env
+      - name: Build production Docker image
+        run: docker build --pull --tag travel-ai:ci .

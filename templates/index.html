@@ -27,10 +27,12 @@
       </button>
       <div class="history-heading">Your trips</div>
       <nav class="chat-list" id="chatList" aria-label="Recent chats"></nav>
+      <div class="history-heading">Saved trips</div>
+      <nav class="chat-list saved-trip-list" id="savedTripList" aria-label="Saved trips"></nav>
       <div class="sidebar-bottom">
         <div class="profile-avatar" aria-hidden="true">W</div>
-        <div class="profile-copy"><strong>Travel planner</strong><span>AI assistant</span></div>
-        <span class="online-dot" title="Ready"></span>
+        <div class="profile-copy"><strong>Travel planner</strong><span id="accountStatus">Guest workspace</span></div>
+        <button class="account-button" id="accountButton" type="button">Sign in</button>
       </div>
     </aside>
 
@@ -50,17 +52,17 @@
           <h1>Where would you<br class="desktop-break"> like to go?</h1>
           <p class="welcome-copy">Tell me what you have in mind. I can help with flights, stays, and a trip plan that fits your style.</p>
           <div class="suggestions" aria-label="Suggested prompts">
-            <button class="suggestion" type="button" data-prompt="Plan a 5-day trip to Tokyo from Dhaka on a moderate budget">
+            <button class="suggestion" type="button" data-prompt="Plan a 5-day trip from Pune to Goa for 2 people. Find transport, hotels, restaurants, sightseeing places and create a budget-friendly itinerary.">
               <span class="suggestion-icon city-icon" aria-hidden="true">↗</span>
-              <span><strong>Explore a new city</strong><small>Plan 5 days in Tokyo</small></span>
+              <span><strong>Explore a new city</strong><small>Plan 5 days in Goa</small></span>
             </button>
-            <button class="suggestion" type="button" data-prompt="Plan a relaxing 4-day beach trip to Bali from Dhaka">
+            <button class="suggestion" type="button" data-prompt="Plan a 3-day trip from Pune to Jaipur for 2 people with hotels, local transport and sightseeing.">
               <span class="suggestion-icon beach-icon" aria-hidden="true">~</span>
-              <span><strong>Find a little sunshine</strong><small>Build a Bali getaway</small></span>
+              <span><strong>Find a little sunshine</strong><small>Explore Jaipur</small></span>
             </button>
-            <button class="suggestion" type="button" data-prompt="Create a budget-friendly 7-day trip to India from Dhaka">
+            <button class="suggestion" type="button" data-prompt="Plan a 2-day weekend trip from Pune to Mumbai for 2 people with a clear budget.">
               <span class="suggestion-icon compass-icon" aria-hidden="true">◎</span>
-              <span><strong>Make every taka count</strong><small>Budget trip to India</small></span>
+              <span><strong>Make every taka count</strong><small>Weekend in Mumbai</small></span>
             </button>
           </div>
         </div>
@@ -82,6 +84,24 @@
     </main>
   </div>
   <div class="mobile-backdrop" id="mobileBackdrop"></div>
+
+  <div class="auth-overlay" id="authModal" hidden>
+    <section class="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+      <button class="auth-close" id="closeAuth" type="button" aria-label="Close sign in">×</button>
+      <p class="eyebrow">YOUR TRAVEL WORKSPACE</p>
+      <h2 id="authTitle">Sign in to save trips</h2>
+      <p class="auth-copy">Your saved trips are private to your account.</p>
+      <form id="authForm">
+        <label for="authEmail">Email</label>
+        <input id="authEmail" name="email" type="email" autocomplete="email" required maxlength="254">
+        <label for="authPassword">Password</label>
+        <input id="authPassword" name="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128">
+        <p class="auth-message" id="authMessage" role="status"></p>
+        <button class="auth-submit" id="authSubmit" type="submit">Sign in</button>
+      </form>
+      <button class="auth-mode-toggle" id="authModeToggle" type="button">Create a new account</button>
+    </section>
+  </div>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js" defer></script>
