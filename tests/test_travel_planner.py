@@ -94,7 +94,29 @@ def test_extract_writer_text_accepts_text_and_rejects_empty_content():
 def test_writer_model_candidates_are_unique_and_skip_primary():
     from travel_planner.quality import writer_model_candidates
 
-    assert writer_model_candidates("deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1017,claude-haiku-5.5,claude-haiku-5.5, glm-5.3-flash") == [
+    assert writer_model_candidates("deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1017,claude-haiku-5.5,claude-haiku-5.5, glm-5.3-flash,grok-4.7") == [
         "claude-haiku-5.5",
         "glm-5.3-flash",
+        "grok-4.7",
+    ]
+
+
+def test_writer_model_candidates_have_three_default_fallbacks():
+    from travel_planner.quality import writer_model_candidates
+
+    assert writer_model_candidates("deepseek-v4.1-flash-1017") == [
+        "claude-haiku-5.5",
+        "glm-5.3-flash",
+        "grok-4.7",
+    ]
+
+
+
+def test_writer_model_candidates_use_defaults_for_blank_setting():
+    from travel_planner.quality import writer_model_candidates
+
+    assert writer_model_candidates("deepseek-v4.1-flash-1017", "") == [
+        "claude-haiku-5.5",
+        "glm-5.3-flash",
+        "grok-4.7",
     ]

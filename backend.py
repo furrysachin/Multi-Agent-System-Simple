@@ -59,48 +59,40 @@ llm = ChatOpenAI(
 
 
 def _invoke_writer(messages):
-    """Try the primary writer, then non-streaming fallback models on errors or empty answers."""
-    primary_model = os.getenv("FREEMODEL_MODEL", "deepseek-v4.1-flash-1017")
-    attempts = 0
-    errors = []
-
-    try:
-        attempts += 1
-        response = llm.invoke(messages)
-        text = extract_writer_text(getattr(response, "content", None))
-        if text:
-            response.content = text
-            return response, False, attempts
-        errors.append(RuntimeError(f"Primary writer model {primary_model} returned an empty answer."))
-    except Exception as exc:
-        errors.append(exc)
-
+    """Use bounded, non-streaming writer calls and fail over across configured models."""
+    primary_model = os.getenv("FREEMODEL_MODEL", "deepseek-v4.1-flash-1017").strip()
     fallback_setting = os.getenv("FREEMODEL_FALLBACK_MODELS")
-    for model_name in writer_model_candidates(primary_model, fallback_setting):
+    models = [primary_model] + writer_model_candidates(primary_model, fallback_setting)
+    try:
+        timeout = int(os.getenv("FREEMODEL_WRITER_TIMEOUT", "90"))
+    except (TypeError, ValueError):
+        timeout = 90
+    timeout = max(30, min(timeout, 180))
+
+    errors = []
+    for attempt, model_name in enumerate(models, start=1):
         try:
-            attempts += 1
-            fallback_llm = ChatOpenAI(
+            writer_llm = ChatOpenAI(
                 model=model_name,
                 base_url=os.getenv("FREEMODEL_BASE_URL", "https://freemodel.in/v1"),
                 api_key=FREEMODEL_API_KEY,
                 temperature=0,
                 streaming=False,
-                max_retries=1,
+                max_retries=0,
                 max_tokens=2048,
-                timeout=75,
+                timeout=timeout,
             )
-            response = fallback_llm.invoke(messages)
+            response = writer_llm.invoke(messages)
             text = extract_writer_text(getattr(response, "content", None))
             if text:
                 response.content = text
-                return response, True, attempts
-            errors.append(RuntimeError(f"Fallback writer model {model_name} returned an empty answer."))
+                return response, attempt > 1, attempt
+            errors.append((model_name, "empty_answer"))
         except Exception as exc:
-            errors.append(exc)
+            errors.append((model_name, type(exc).__name__))
 
-    if errors:
-        raise errors[-1]
-    raise RuntimeError("No itinerary writer model is configured.")
+    failures = ", ".join(f"{model}: {reason}" for model, reason in errors)
+    raise RuntimeError(f"All itinerary writer models failed ({failures}).")
 
 
 class TravelState(TypedDict, total=False):

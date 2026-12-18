@@ -84,7 +84,7 @@ def extract_writer_text(content: object) -> str:
 
 def writer_model_candidates(primary_model: str, configured: str | None = None) -> list[str]:
     """Return unique fallback model IDs, excluding the already-tried primary model."""
-    raw = configured if configured is not None else "claude-haiku-5.5,glm-5.3-flash"
+    raw = configured.strip() if configured and configured.strip() else "claude-haiku-5.5,glm-5.3-flash,grok-4.7"
     primary = primary_model.strip()
     candidates = []
     for item in raw.split(","):
