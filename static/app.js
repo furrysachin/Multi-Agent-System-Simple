@@ -280,7 +280,7 @@ function renderTripDashboard(container, dashboard) {
       const amount = document.createElement('strong');
       amount.textContent = `${line.currency || budget.currency || ''} ${line.amount ?? '—'} · ${line.scope || 'scope unknown'}`;
       item.append(copy, amount);
-      if (line.source_url && /^https?:\\/\\//i.test(line.source_url)) {
+      if (line.source_url && (line.source_url.startsWith('https://') || line.source_url.startsWith('http://'))) {
         const link = document.createElement('a');
         link.href = line.source_url;
         link.target = '_blank';
