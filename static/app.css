@@ -206,3 +206,27 @@ textarea::placeholder { color: #a1a7a1; }
   .trip-map { height: 260px; }
   .place-card-image, .place-card-no-image { height: 175px; }
 }
+
+
+/* Evidence-first trip dashboard */
+.trip-dashboard{margin:24px 0 8px;padding:20px;border:1px solid #e6e9ee;border-radius:18px;background:#fbfcfe;color:#18212f}
+.dashboard-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.dashboard-heading h3{margin:0;font-size:17px;font-weight:700}
+.dashboard-status{font-size:11px;font-weight:650;color:#52647a;background:#edf2f7;border-radius:999px;padding:6px 10px}
+.dashboard-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.dashboard-metric{min-width:0;padding:13px;border:1px solid #e8edf2;border-radius:12px;background:#fff}
+.dashboard-metric span{display:block;color:#64748b;font-size:11px;margin-bottom:7px}
+.dashboard-metric strong{display:block;color:#172033;font-size:16px;overflow-wrap:anywhere}
+.dashboard-block{margin-top:18px}
+.dashboard-block h4{font-size:13px;margin:0 0 10px;color:#334155}
+.dashboard-cost-list{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.dashboard-cost-list li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #edf0f3;font-size:12px}
+.dashboard-cost-list li span{color:#475569}
+.dashboard-cost-list li strong{font-size:12px;white-space:nowrap}
+.dashboard-cost-list a{font-size:11px;color:#326f9b;text-decoration:none}
+.dashboard-warning{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#fff7e8;color:#805b1b;font-size:12px;line-height:1.5}
+.dashboard-agent-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dashboard-agent{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;border:1px solid #e8edf2;border-radius:10px;background:#fff;font-size:11px;text-transform:capitalize}
+.dashboard-agent span:last-child{color:#547d69;font-weight:650}
+.dashboard-disclaimer{margin:16px 0 0;color:#7b8796;font-size:11px;line-height:1.5}
+@media(max-width:640px){.trip-dashboard{padding:14px;margin-top:18px}.dashboard-metrics{grid-template-columns:1fr}.dashboard-cost-list li{grid-template-columns:1fr auto}.dashboard-cost-list li a{grid-column:1/-1}.dashboard-agent-list{grid-template-columns:1fr}}
