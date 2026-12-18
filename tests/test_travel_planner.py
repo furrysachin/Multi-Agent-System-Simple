@@ -43,3 +43,24 @@ def test_sources_deduplicate_and_require_http_url():
 
 def test_price_guard_detects_unbacked_price():
     assert find_unsupported_prices("Hotel costs ₹5,000", "Some hotel info") == ["₹5,000"]
+
+
+def test_evidence_to_text_accepts_mixed_provider_payloads():
+    from travel_planner.quality import evidence_to_text
+
+    evidence = evidence_to_text("flight research", {"status": "ok", "fare": 1200}, None)
+    assert "flight research" in evidence
+    assert "'fare': 1200" in evidence
+
+
+def test_writer_error_diagnostic_includes_status_without_dumping_body():
+    from travel_planner.quality import describe_writer_error
+
+    class FakeAPIError(Exception):
+        status_code = 429
+        body = {"error": {"code": "rate_limit_exceeded", "message": "private request details"}}
+
+    diagnostic = describe_writer_error(FakeAPIError())
+    assert "HTTP 429" in diagnostic
+    assert "code=rate_limit_exceeded" in diagnostic
+    assert "private request details" not in diagnostic

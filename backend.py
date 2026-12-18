@@ -23,7 +23,7 @@ from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
 from travel_planner.budget import summarize_budget
 from travel_planner.schemas import CostLine
-from travel_planner.quality import validate_sources, find_unsupported_prices
+from travel_planner.quality import validate_sources, find_unsupported_prices, evidence_to_text, describe_writer_error
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
 from travel_planner.date_parser import extract_trip_dates, extract_city_route
@@ -247,7 +247,7 @@ Rules:
             "Research agents have returned what they could, but the itinerary writer is temporarily unavailable. "
             "No unverified fares, hotel availability, or bookings are being claimed.\n\n"
             "### Agent status\n" + ("\n".join(status_lines) if status_lines else "- Status unavailable") +
-            f"\n\nPlease retry itinerary generation. Writer error type: {type(exc).__name__}."
+            f"\n\nPlease retry itinerary generation. Writer error: {describe_writer_error(exc)}."
         )
         response = AIMessage(content=fallback)
         return {"final_answer": fallback, "messages": [response],
@@ -265,11 +265,11 @@ Rules:
     }
 
 def verification_agent(state: TravelState):
-    evidence = "\n".join([
+    evidence = evidence_to_text(
         state.get("flight_results", ""), state.get("accommodation_results", ""),
         state.get("transport_results", ""), state.get("food_results", ""),
-        state.get("sightseeing_results", ""), str(state.get("live_provider_context", {})),
-    ])
+        state.get("sightseeing_results", ""), state.get("live_provider_context", {}),
+    )
     warnings = find_unsupported_prices(state.get("final_answer", ""), evidence)
     final_answer = state.get("final_answer", "")
     if warnings:

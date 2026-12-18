@@ -21,3 +21,28 @@ def validate_sources(sources: list[dict]) -> list[dict]:
         item.setdefault("evidence_type", "web_research")
         clean.append(item)
     return clean
+
+
+def evidence_to_text(*items: object) -> str:
+    """Convert mixed provider evidence values into safe text for deterministic checks."""
+    return "\n".join(str(item) for item in items if item is not None)
+
+
+def describe_writer_error(exc: Exception) -> str:
+    """Expose actionable, non-secret LLM failure metadata without dumping request data."""
+    details = [type(exc).__name__]
+    status_code = getattr(exc, "status_code", None)
+    if status_code is None:
+        response = getattr(exc, "response", None)
+        status_code = getattr(response, "status_code", None)
+    if status_code is not None:
+        details.append(f"HTTP {status_code}")
+    body = getattr(exc, "body", None)
+    if isinstance(body, dict):
+        error = body.get("error", body)
+        if isinstance(error, dict):
+            for key in ("code", "type"):
+                value = error.get(key)
+                if isinstance(value, (str, int)) and str(value).strip():
+                    details.append(f"{key}={str(value)[:80]}")
+    return " (" + "; ".join(details) + ")" if len(details) > 1 else details[0]
