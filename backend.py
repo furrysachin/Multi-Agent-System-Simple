@@ -28,7 +28,7 @@ from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
 from travel_planner.date_parser import extract_trip_dates, extract_city_route
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
-from travel_planner.agent_runtime import safe_agent_node
+from travel_planner.agent_runtime import run_agent_safely, safe_agent_node
 
 AIRPORTS_BY_IATA = airportsdata.load("IATA")
 
@@ -305,7 +305,26 @@ workflow.add_node("budget_agent", safe_agent_node(
     "budget_agent", budget_agent, "budget_results", timeout_seconds=5, max_attempts=1,
     fallback="Budget validation unavailable; do not calculate a total or remaining balance.",
 ))
-workflow.add_node("final_agent", final_agent)
+def resilient_final_agent(state: TravelState):
+    result, status = run_agent_safely(
+        "final_agent", final_agent, state, timeout_seconds=75, max_attempts=1,
+    )
+    if result is None:
+        statuses = state.get("agent_statuses", {})
+        status_lines = [f"- {name}: {item.get('status', 'unknown')}" for name, item in statuses.items()]
+        fallback = (
+            "## Partial travel research result\\n\\n"
+            "The specialist agents have finished, but itinerary synthesis exceeded its time limit. "
+            "No booking or unverified inventory is claimed.\\n\\n"
+            "### Research status\\n" + ("\\n".join(status_lines) if status_lines else "- Status unavailable") +
+            "\\n\\nPlease retry to generate the full itinerary."
+        )
+        result = {"final_answer": fallback, "messages": [AIMessage(content=fallback)],
+                  "llm_calls": state.get("llm_calls", 0), "llm_usage": {}}
+    return {**result, "agent_statuses": {"final_agent": status}}
+
+
+workflow.add_node("final_agent", resilient_final_agent)
 workflow.add_node("verification_agent", verification_agent)
 workflow.add_edge(START, "request_analyzer")
 # Fan out from the analyzer to all specialist agents in parallel.
