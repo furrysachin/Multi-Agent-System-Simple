@@ -42,3 +42,19 @@ def test_city_route_is_optional_when_no_from_to_phrase():
     from travel_planner.date_parser import extract_city_route
 
     assert extract_city_route("Plan a trip to Goa") is None
+
+
+def test_extracts_hyphenated_trip_duration():
+    from travel_planner.date_parser import extract_trip_days
+
+    assert extract_trip_days("Plan a 3-day trip from Pune to Goa") == 3
+    assert extract_trip_days("Plan a 4 days trip") == 4
+    assert extract_trip_days("3 दिन की यात्रा") == 3
+
+
+def test_rejects_invalid_or_missing_trip_duration():
+    from travel_planner.date_parser import extract_trip_days
+
+    assert extract_trip_days("Plan a 0-day trip") is None
+    assert extract_trip_days("Plan a 90-day trip") is None
+    assert extract_trip_days("Plan a trip to Goa") is None
