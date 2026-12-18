@@ -293,7 +293,12 @@ def verification_agent(state: TravelState):
     final_answer = state.get("final_answer", "")
     if warnings:
         final_answer += "\n\n**Verification note:** The following displayed price(s) could not be matched to retrieved research and should be treated as unverified: " + ", ".join(warnings) + "."
-    return {"verification_warnings": warnings, "final_answer": final_answer}
+    verification_status = "warning" if warnings else "success"
+    return {
+        "verification_warnings": warnings,
+        "final_answer": final_answer,
+        "agent_statuses": {"verification_agent": {"status": verification_status, "warning_count": len(warnings)}},
+    }
 
 workflow = StateGraph(TravelState)
 workflow.add_node("request_analyzer", request_analyzer)
@@ -537,6 +542,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     config = {"configurable": {"thread_id": thread_id}}
     yield {"type": "status", "stage": "analysis", "content": "Understanding your route, dates, group size and budget…"}
     completed = set()
+    writing_status_sent = False
     agent_statuses: dict = {}
     stage_names = {
         "flight_agent": "Flight status research",
@@ -574,12 +580,22 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     outcome = (node_update.get("agent_statuses") or {}).get("budget_agent", {}).get("status", "success")
                     yield {"type": "status", "stage": "budget", "agent": node, "status": outcome,
                            "content": "Provider research complete. Aggregating comparable costs and checking budget coverage…"}
+                if node == "final_agent":
+                    outcome = (node_update.get("agent_statuses") or {}).get("final_agent", {}).get("status", "success")
+                    yield {"type": "status", "stage": "writing", "agent": node, "status": outcome,
+                           "content": "Itinerary writer " + outcome + "."}
+                if node == "verification_agent":
+                    verification = (node_update.get("agent_statuses") or {}).get("verification_agent", {})
+                    outcome = verification.get("status", "success")
+                    yield {"type": "status", "stage": "verification", "agent": node, "status": outcome,
+                           "content": "Final verification " + outcome + "."}
                 if node == "verification_agent" and node_update.get("verification_warnings"):
                     warnings = ", ".join(node_update["verification_warnings"])
                     yield {"type": "token", "content": "\n\n**Verification note:** Some displayed prices could not be matched to retrieved research and remain unverified: " + warnings + "."}
             required = set(stage_names)
-            if required.issubset(completed):
-                yield {"type": "status", "stage": "writing", "content": "Research complete. Writing and verifying your trip plan…"}
+            if required.issubset(completed) and not writing_status_sent:
+                writing_status_sent = True
+                yield {"type": "status", "stage": "writing", "content": "Research complete. Aggregating the budget and writing your trip plan…"}
         elif mode == "messages":
             message, metadata = chunk
             if metadata.get("langgraph_node") == "final_agent":
