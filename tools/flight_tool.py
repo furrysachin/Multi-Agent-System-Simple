@@ -13,9 +13,8 @@ os.environ["REQUESTS_CA_BUNDLE"] = certifi.where()
 
 API_KEY = os.getenv("AVIATIONSTACK_API_KEY")
 
-# Default origin when user says only destination, e.g. "Japan trip"
-# Change this if your default location is not Bangladesh/Dhaka.
-DEFAULT_ORIGIN_IATA = os.getenv("DEFAULT_ORIGIN_IATA", "DAC")
+# Optional fallback origin for destination-only requests. Example: PNQ for Pune.
+DEFAULT_ORIGIN_IATA = os.getenv("DEFAULT_ORIGIN_IATA")
 
 
 BASE_URL = "https://api.aviationstack.com/v1/flights"
@@ -94,6 +93,12 @@ COUNTRY_MAIN_AIRPORT = {
 CITY_MAIN_AIRPORT = {
     "dhaka": "DAC",
     "delhi": "DEL",
+    "pune": "PNQ",
+    "hyderabad": "HYD",
+    "ahmedabad": "AMD",
+    "bhopal": "BHO",
+    "jaipur": "JAI",
+    "goa": "GOI",
     "new delhi": "DEL",
     "mumbai": "BOM",
     "kolkata": "CCU",
@@ -358,6 +363,18 @@ def parse_route(query: str):
         arr = codes[1].upper()
         return dep, arr
 
+    # Pattern: X to Y (common natural-language trip request, e.g. "Mumbai to Delhi 7 din")
+    match = re.search(
+        r"\b([A-Za-z][A-Za-z .'-]*?)\s+\bto\s+([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:\d|on\b|for\b|with\b|return\b|round\b|budget\b|under\b|including\b)|[,?.!]|$)",
+        q_lower,
+    )
+    if match and not re.search(r"\bfrom\b", q_lower):
+        origin_text, dest_text = match.groups()
+        dep_iata = resolve_location_to_iata(origin_text)
+        arr_iata = resolve_location_to_iata(dest_text)
+        if dep_iata or arr_iata:
+            return dep_iata, arr_iata
+
     # Pattern: from X to Y
     match = re.search(
         r"\bfrom\s+(.+?)\s+\bto\s+(.+?)(?:\s+(?:on|for|under|including|with|in|at)\b|[.!?]|$)",
@@ -475,6 +492,14 @@ def search_flights(query: str, limit: int = 10):
         )
 
     dep_iata, arr_iata = parse_route(query)
+
+    mentions = find_location_mentions(query)
+    has_origin = bool(re.search(r"\bfrom\b", query, re.IGNORECASE)) or bool(DEFAULT_ORIGIN_IATA)
+    if len(mentions) == 1 and not has_origin:
+        return (
+            "Please specify your departure city or airport so I can search the correct route. "
+            "Example: flights from Pune to Tokyo. No default origin is configured."
+        )
 
     params = {
         "access_key": API_KEY,
