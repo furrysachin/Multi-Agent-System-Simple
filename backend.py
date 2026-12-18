@@ -21,7 +21,7 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from tools.tavily_tool import tavily_search
 from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
-from travel_planner.budget import summarize_budget
+from travel_planner.budget import summarize_budget, extract_provider_cost_lines
 from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices
 from travel_planner.providers import collect_free_travel_context
@@ -66,6 +66,7 @@ class TravelState(TypedDict, total=False):
     food_results: str
     sightseeing_results: str
     budget_results: str
+    budget_summary: dict
     live_provider_context: dict
     final_answer: str
     verification_warnings: list[str]
@@ -160,20 +161,38 @@ def _research_agent(name: str):
     return run
 
 def budget_agent(state: TravelState):
+    """Aggregate only structured, explicitly priced provider offers after research fan-in."""
     context = state.get("request_context", {})
-    currency = context.get("budget_currency") or "INR"
+    currency = str(context.get("budget_currency") or "INR").replace("₹", "INR").upper()
     budget = context.get("budget_amount")
+    travelers = max(1, int(context.get("travelers", 1) or 1))
+    cost_lines = extract_provider_cost_lines(state.get("live_provider_context", {}))
     summary = summarize_budget(
-        items=[],
-        travelers=context.get("travelers", 1),
+        items=cost_lines,
+        travelers=travelers,
         currency=currency,
         total_budget=budget,
     )
-    return {"budget_results": (
-        f"User-stated budget: {budget} {currency}." if budget is not None else "No total budget supplied."
-    ) + f" Travelers assumed: {context.get('travelers', 1)}. "
-      + "No provider-verified cost lines are available yet; do not calculate a remaining balance. "
-      + "Missing cost categories: " + ", ".join(summary.missing_categories) + "."}
+    rows = [
+        f"- {item.category}: {item.description} — {item.currency} {item.amount:g} "
+        f"({item.scope}; {item.provider or 'provider not supplied'}; source: {item.source_url or 'provider source not linked'})"
+        for item in summary.items
+    ]
+    budget_text = (
+        f"Currency: {summary.currency}. Travellers: {travelers}. "
+        f"Known comparable group subtotal: {summary.group_total if summary.group_total is not None else 'not available'}. "
+        f"Known per-person equivalent: {summary.per_person if summary.per_person is not None else 'not available'}. "
+        f"Budget cap: {budget if budget is not None else 'not supplied'}. "
+        f"Remaining budget: {summary.remaining if summary.remaining is not None else 'not calculable because the budget is missing or cost categories are incomplete'}. "
+        f"Coverage complete: {summary.complete}. "
+        f"Missing categories: {', '.join(summary.missing_categories) if summary.missing_categories else 'none'}."
+    )
+    if rows:
+        budget_text += "\nEvidence-backed cost lines (cheapest returned option per supported category):\n" + "\n".join(rows)
+    else:
+        budget_text += "\nNo supported numeric provider quote was returned. Do not invent costs or calculate remaining budget."
+    return {"budget_results": budget_text, "budget_summary": summary.model_dump()}
+
 
 def final_agent(state: TravelState):
     history = state.get("messages", [])
@@ -312,16 +331,16 @@ workflow.add_node("budget_agent", safe_agent_node(
 workflow.add_node("final_agent", final_agent)
 workflow.add_node("verification_agent", verification_agent)
 workflow.add_edge(START, "request_analyzer")
-# Fan out from the analyzer to all specialist agents in parallel.
-for specialist in [
-    "flight_agent", "free_provider_agent", "accommodation_agent", "transport_agent",
-    "food_agent", "sightseeing_agent", "budget_agent"
-]:
+# Independent research agents fan out concurrently. Budget is a dependent
+# aggregation step and must wait until every research branch has returned.
+research_agents = [
+    "flight_agent", "free_provider_agent", "accommodation_agent",
+    "transport_agent", "food_agent", "sightseeing_agent",
+]
+for specialist in research_agents:
     workflow.add_edge("request_analyzer", specialist)
-workflow.add_edge([
-    "flight_agent", "free_provider_agent", "accommodation_agent", "transport_agent",
-    "food_agent", "sightseeing_agent", "budget_agent"
-], "final_agent")
+workflow.add_edge(research_agents, "budget_agent")
+workflow.add_edge("budget_agent", "final_agent")
 workflow.add_edge("final_agent", "verification_agent")
 workflow.add_edge("verification_agent", END)
 
@@ -344,6 +363,7 @@ def _initial_state(user_input: str):
         "food_results": "",
         "sightseeing_results": "",
         "budget_results": "",
+        "budget_summary": {},
         "live_provider_context": {},
         "final_answer": "",
         "verification_warnings": [],
@@ -524,7 +544,6 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "transport_agent": "Outbound and return transport research",
         "food_agent": "Food and cafe research",
         "sightseeing_agent": "Sightseeing research",
-        "budget_agent": "Budget validation",
     }
     for agent, label in stage_names.items():
         yield {
@@ -548,6 +567,10 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                         stage_names[node] + f" ended with {outcome}; continuing with available results."
                     )
                     yield {"type": "status", "stage": "research", "agent": node, "status": outcome, "content": message}
+                if node == "budget_agent":
+                    outcome = (node_update.get("agent_statuses") or {}).get("budget_agent", {}).get("status", "success")
+                    yield {"type": "status", "stage": "budget", "agent": node, "status": outcome,
+                           "content": "Provider research complete. Aggregating comparable costs and checking budget coverage…"}
                 if node == "verification_agent" and node_update.get("verification_warnings"):
                     warnings = ", ".join(node_update["verification_warnings"])
                     yield {"type": "token", "content": "\n\n**Verification note:** Some displayed prices could not be matched to retrieved research and remain unverified: " + warnings + "."}
