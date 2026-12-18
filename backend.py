@@ -403,6 +403,7 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
         "food_results": result.get("food_results", ""),
         "sightseeing_results": result.get("sightseeing_results", ""),
         "budget_results": result.get("budget_results", ""),
+        "budget_summary": result.get("budget_summary", {}),
         "live_provider_context": result.get("live_provider_context", {}),
         "verification_warnings": result.get("verification_warnings", []),
         "llm_calls": result.get("llm_calls", 0),
