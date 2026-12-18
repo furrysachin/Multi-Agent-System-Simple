@@ -72,7 +72,7 @@ def get_road_route(origin: str, destination: str) -> dict[str, Any]:
         return {"status": "unavailable", "provider": "OSRM", "reason": "Could not geocode both cities."}
     coords = f"{a[1]},{a[0]};{b[1]},{b[0]}"
     data = _get(f"https://router.project-osrm.org/route/v1/driving/{coords}",
-                {"overview": "false", "alternatives": "false", "steps": "false"})
+                {"overview": "full", "geometries": "geojson", "alternatives": "false", "steps": "false"})
     routes = data.get("routes") or []
     if not routes:
         return {"status": "unavailable", "provider": "OSRM", "reason": "No road route returned."}
@@ -80,6 +80,7 @@ def get_road_route(origin: str, destination: str) -> dict[str, Any]:
     return {"status": "estimate", "provider": "OSRM", "origin": a[2], "destination": b[2],
             "distance_km": round(route["distance"] / 1000, 1),
             "duration_hours": round(route["duration"] / 3600, 2),
+            "geometry": route.get("geometry"),
             "note": "Driving estimate between city-centre geocodes; not a flight/train/bus timetable. Public demo service has no production SLA."}
 
 
