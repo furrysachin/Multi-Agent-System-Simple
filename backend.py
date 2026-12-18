@@ -116,7 +116,7 @@ def request_analyzer(state: TravelState):
     query = state["user_query"]
     travelers_match = re.search(r"\b(\d{1,2})\s*(?:people|persons|travelers|travellers|लोग)\b", query, re.I)
     budget_match = re.search(r"(₹|INR|USD|\$|EUR|€|¥)\s?([\d,]+)", query, re.I)
-    days_match = re.search(r"(?<!\d)(\d{1,2})\s*(?:days?|din|दिन|दिवस)", query, re.I)
+    trip_days = extract_trip_days(query)
     origin_iata, destination_iata = parse_route(query)
     city_route = extract_city_route(query)
     trip_dates = extract_trip_dates(query)
