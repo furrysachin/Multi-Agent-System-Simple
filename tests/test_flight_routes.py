@@ -40,3 +40,8 @@ def test_destination_only_does_not_silently_assume_origin(monkeypatch):
     result = flight_tool.search_flights("Plan a 5-day trip to Japan")
     assert "specify your departure city" in result.lower()
     assert "No default origin is configured" in result
+
+
+def test_pune_to_goa_route_in_full_trip_request():
+    query = "Plan a 3-day trip from Pune to Goa for 2 people. Include hotels, transport, attractions and estimated costs."
+    assert parse_route(query) == ("PNQ", "GOI")
