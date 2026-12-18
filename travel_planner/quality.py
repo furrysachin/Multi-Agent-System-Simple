@@ -63,7 +63,8 @@ def describe_writer_error(exc: Exception) -> str:
     if isinstance(exc, RuntimeError) and message.startswith("All itinerary writer models failed ("):
         details.append(message[:320])
 
-    body = getattr(exc, "body", None):
+    body = getattr(exc, "body", None)
+    if isinstance(body, dict):
         error = body.get("error", body)
         if isinstance(error, dict):
             for key in ("code", "type"):
