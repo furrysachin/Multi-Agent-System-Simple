@@ -56,6 +56,13 @@ def describe_writer_error(exc: Exception) -> str:
         status_code = getattr(response, "status_code", None)
     if status_code is not None:
         details.append(f"HTTP {status_code}")
+    # _invoke_writer raises this controlled RuntimeError after every model fails.
+    # Its message contains only model IDs and exception class names, not provider
+    # response bodies, prompts, credentials, or user travel data.
+    message = str(exc).strip()
+    if isinstance(exc, RuntimeError) and message.startswith("All itinerary writer models failed ("):
+        details.append(message[:320])
+
     body = getattr(exc, "body", None)
     if isinstance(body, dict):
         error = body.get("error", body)
