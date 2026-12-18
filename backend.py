@@ -541,6 +541,11 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "sightseeing_agent": "Sightseeing research",
         "budget_agent": "Budget validation",
     }
+    for agent, label in stage_names.items():
+        yield {
+            "type": "status", "stage": "research", "agent": agent,
+            "status": "running", "content": label + " started in parallel.",
+        }
     for mode, chunk in travel_graph.stream(_initial_state(user_input), config=config, stream_mode=["messages", "updates"]):
         if mode == "updates" and isinstance(chunk, dict):
             completed.update(chunk.keys())
