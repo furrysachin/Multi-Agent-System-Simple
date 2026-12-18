@@ -1,6 +1,6 @@
 """Typed domain contracts shared by planner agents and API layers."""
 from typing import Literal
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, Field
 
 class TripRequest(BaseModel):
     origin: str | None = None
@@ -30,6 +30,8 @@ class CostLine(BaseModel):
     scope: Literal["group", "per_person", "unknown"] = "unknown"
     evidence: Literal["provider_quote", "user_input", "estimate", "unknown"] = "unknown"
     source_url: str | None = None
+    provider: str | None = None
+    retrieved_at: str | None = None
 
 class BudgetSummary(BaseModel):
     currency: str
@@ -37,8 +39,8 @@ class BudgetSummary(BaseModel):
     per_person: float | None
     remaining: float | None
     complete: bool
-    missing_categories: list[str] = []
-    items: list[CostLine] = []
+    missing_categories: list[str] = Field(default_factory=list)
+    items: list[CostLine] = Field(default_factory=list)
 
 class AgentStatus(BaseModel):
     agent: str
