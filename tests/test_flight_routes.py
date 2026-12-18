@@ -21,6 +21,8 @@ def test_parse_route(query, expected):
     ("location", "expected"),
     [
         ("Pune", "PNQ"),
+        ("Goa", "GOI"),
+        ("GOA", "GOA"),
         ("Bhopal", "BHO"),
         ("Hyderabad", "HYD"),
         ("Tokyo", "NRT"),
