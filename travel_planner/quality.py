@@ -78,7 +78,7 @@ def extract_writer_text(content: object) -> str:
                 parts.append(block)
             elif isinstance(block, dict) and isinstance(block.get("text"), str):
                 parts.append(block["text"])
-        return "\\n".join(part.strip() for part in parts if part.strip()).strip()
+        return "\n".join(part.strip() for part in parts if part.strip()).strip()
     return ""
 
 
