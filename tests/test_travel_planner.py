@@ -64,3 +64,19 @@ def test_writer_error_diagnostic_includes_status_without_dumping_body():
     assert "HTTP 429" in diagnostic
     assert "code=rate_limit_exceeded" in diagnostic
     assert "private request details" not in diagnostic
+
+
+def test_compact_writer_input_caps_large_evidence_and_marks_truncation():
+    from travel_planner.quality import compact_writer_input
+
+    compact = compact_writer_input({"payload": "x" * 5000}, max_chars=200)
+    assert len(compact) == 200
+    assert compact.endswith("…[truncated]")
+
+
+def test_compact_writer_input_preserves_small_structured_evidence():
+    from travel_planner.quality import compact_writer_input
+
+    compact = compact_writer_input({"status": "ok", "fare": 1200}, max_chars=200)
+    assert '"status":"ok"' in compact
+    assert '"fare":1200' in compact
