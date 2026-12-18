@@ -36,8 +36,30 @@ async def home():
 
 @app.get("/health")
 async def health():
-    # Liveness only: this does not assert that external APIs or PostgreSQL are reachable.
+    # Backward-compatible liveness endpoint.
     return {"status": "ok", "service": "travel-assistant"}
+
+
+@app.get("/health/live")
+async def health_live():
+    """Liveness: confirms only that the API process can respond."""
+    return {"status": "ok", "service": "travel-assistant", "check": "live"}
+
+
+@app.get("/health/ready")
+async def health_ready():
+    """Readiness: checks that the configured LangGraph PostgreSQL connection responds."""
+    try:
+        from backend import _conn
+        cursor = _conn.execute("SELECT 1")
+        cursor.fetchone()
+    except Exception as exc:
+        logging.warning("Travel assistant readiness check failed: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail="Travel assistant is not ready. Check server configuration and database connectivity.",
+        ) from exc
+    return {"status": "ok", "service": "travel-assistant", "check": "ready", "database": "reachable"}
 
 
 @app.post("/api/bus/search")
