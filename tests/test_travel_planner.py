@@ -80,3 +80,21 @@ def test_compact_writer_input_preserves_small_structured_evidence():
     compact = compact_writer_input({"status": "ok", "fare": 1200}, max_chars=200)
     assert '"status":"ok"' in compact
     assert '"fare":1200' in compact
+
+
+def test_extract_writer_text_accepts_text_and_rejects_empty_content():
+    from travel_planner.quality import extract_writer_text
+
+    assert extract_writer_text("  Itinerary ready  ") == "Itinerary ready"
+    assert extract_writer_text([{"type": "text", "text": "Day 1"}, {"type": "text", "text": "Day 2"}]) == "Day 1\\nDay 2"
+    assert extract_writer_text("") == ""
+    assert extract_writer_text([]) == ""
+
+
+def test_writer_model_candidates_are_unique_and_skip_primary():
+    from travel_planner.quality import writer_model_candidates
+
+    assert writer_model_candidates("deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1017,claude-haiku-5.5,claude-haiku-5.5, glm-5.3-flash") == [
+        "claude-haiku-5.5",
+        "glm-5.3-flash",
+    ]
