@@ -113,7 +113,17 @@ Optional:
 - `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` (Docker Compose only)
 - LangSmith tracing variables
 
-Start PostgreSQL and create the configured database before starting the app. Then:
+### Docker Compose (recommended)
+
+Set `FREEMODEL_API_KEY`, `TAVILY_API_KEY`, `AUTH_SECRET_KEY` (random 32+ characters), and `POSTGRES_PASSWORD` in `.env`. Start the app and PostgreSQL together:
+
+```powershell
+docker compose up --build
+```
+
+Open http://localhost:8000. The Compose stack stores PostgreSQL data in the `travel_postgres_data` volume and checks application/database readiness.
+
+For a manual local run, start PostgreSQL yourself, set `DATABASE_URL` and the required provider keys, then:
 
 ```powershell
 python -m uvicorn app:app --reload
@@ -187,8 +197,9 @@ docs/                 # production readiness status
 ## Security notes
 
 - Keep all secrets in environment variables or deployment secret stores.
-- Add authentication, per-user authorization, rate limiting, CSRF/origin policy, request limits and log redaction before exposing a public deployment.
+- Authentication, expiring sessions and per-user saved-trip ownership are implemented; anonymous chat remains available. Add distributed rate limiting, origin policy, request quotas and stronger log redaction before public traffic.
 - Never store payment-card data in this application.
+- Account deletion/export, password reset, email verification and session revocation still need implementation before broad public release.
 - Require explicit user confirmation before any irreversible booking or cancellation.
 - Configure HTTPS, database backups, retention/deletion policy and observability before production traffic.
 
