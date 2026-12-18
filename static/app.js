@@ -6,6 +6,18 @@ const welcome = document.querySelector('#welcome');
 const chatList = document.querySelector('#chatList');
 const sidebar = document.querySelector('#sidebar');
 const backdrop = document.querySelector('#mobileBackdrop');
+const savedTripList = document.querySelector('#savedTripList');
+const accountButton = document.querySelector('#accountButton');
+const accountStatus = document.querySelector('#accountStatus');
+const authModal = document.querySelector('#authModal');
+const authForm = document.querySelector('#authForm');
+const authEmail = document.querySelector('#authEmail');
+const authPassword = document.querySelector('#authPassword');
+const authMessage = document.querySelector('#authMessage');
+const authSubmit = document.querySelector('#authSubmit');
+const authModeToggle = document.querySelector('#authModeToggle');
+let authToken = sessionStorage.getItem('travel_access_token');
+let authMode = 'login';
 
 let chats = [createChat()];
 let activeChat = chats[0];
@@ -335,6 +347,36 @@ function renderTripDashboard(container, dashboard) {
   note.className = 'dashboard-disclaimer';
   note.textContent = 'Research results and displayed offers can change. No transport, hotel, restaurant or activity has been booked.';
   section.append(note);
+
+  const saveButton = document.createElement('button');
+  saveButton.type = 'button';
+  saveButton.className = 'save-trip-button';
+  saveButton.textContent = authToken ? 'Save this trip' : 'Sign in to save this trip';
+  saveButton.addEventListener('click', async () => {
+    if (!authToken) { showAuthModal(); return; }
+    if (!dashboard.request_text || !dashboard.answer) return;
+    saveButton.disabled = true;
+    saveButton.textContent = 'Saving trip…';
+    try {
+      const response = await fetch('/api/trips', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken },
+        body: JSON.stringify({
+          request_text: dashboard.request_text, answer: dashboard.answer,
+          title: dashboard.request_text.split(/\\s+/).slice(0, 7).join(' '),
+          dashboard: { budget, agents, metrics: dashboard.metrics || {}, hotels: dashboard.hotels || [], places: dashboard.places || [], route: dashboard.route || null }
+        })
+      });
+      if (response.status === 401) { signOut(); showAuthModal(); throw new Error('Your session expired. Please sign in again.'); }
+      if (!response.ok) { const data = await response.json().catch(() => ({})); throw new Error(data.detail || 'Could not save this trip.'); }
+      saveButton.textContent = 'Trip saved';
+      await loadSavedTrips();
+    } catch (error) {
+      saveButton.disabled = false;
+      saveButton.textContent = error.message || 'Save trip';
+    }
+  });
+  section.append(saveButton);
   container.append(section);
 }
 
@@ -451,7 +493,7 @@ async function sendMessage(message) {
         hotelCards = Array.isArray(event.hotel_cards) ? event.hotel_cards : [];
         placeCards = Array.isArray(event.place_cards) ? event.place_cards : [];
         roadRoute = event.road_route || null;
-        dashboard = { budget: event.budget_summary || {}, agents: event.agent_statuses || {}, metrics: event.metrics || {} };
+        dashboard = { budget: event.budget_summary || {}, agents: event.agent_statuses || {}, metrics: event.metrics || {}, request_text: text, answer, hotels: hotelCards, places: placeCards, route: roadRoute };
         if (hotelCards.length) renderHotelCards(assistant.content, hotelCards);
         if (placeCards.length || (roadRoute && roadRoute.geometry)) renderPlaceCards(assistant.content, placeCards, roadRoute);
         renderTripDashboard(assistant.content, dashboard);
@@ -483,6 +525,112 @@ async function sendMessage(message) {
     sendButton.disabled = false;
     input.focus();
   }
+}
+
+
+function showAuthModal() {
+  authMessage.textContent = '';
+  authModal.hidden = false;
+  authEmail.focus();
+}
+
+function closeAuthModal() { authModal.hidden = true; }
+
+function setSignedIn(user) {
+  accountStatus.textContent = user.email;
+  accountButton.textContent = 'Sign out';
+  loadSavedTrips();
+}
+
+function signOut() {
+  sessionStorage.removeItem('travel_access_token');
+  authToken = null;
+  accountStatus.textContent = 'Guest workspace';
+  accountButton.textContent = 'Sign in';
+  savedTripList.replaceChildren();
+}
+
+function setAuthMode(mode) {
+  authMode = mode;
+  const registering = mode === 'register';
+  document.querySelector('#authTitle').textContent = registering ? 'Create your travel account' : 'Sign in to save trips';
+  authSubmit.textContent = registering ? 'Create account' : 'Sign in';
+  authModeToggle.textContent = registering ? 'I already have an account' : 'Create a new account';
+  authPassword.autocomplete = registering ? 'new-password' : 'current-password';
+  authMessage.textContent = registering ? 'Use at least 12 characters for your password.' : '';
+}
+
+async function loadSavedTrips() {
+  if (!authToken) return;
+  try {
+    const response = await fetch('/api/trips', { headers: { 'Authorization': 'Bearer ' + authToken } });
+    if (response.status === 401) { signOut(); return; }
+    if (!response.ok) throw new Error('Saved trips unavailable');
+    const data = await response.json();
+    savedTripList.replaceChildren();
+    (data.trips || []).forEach((trip) => {
+      const row = document.createElement('div');
+      row.className = 'saved-trip-entry';
+      const open = document.createElement('button');
+      open.type = 'button'; open.className = 'history-item'; open.textContent = trip.title || 'Saved trip';
+      open.addEventListener('click', () => openSavedTrip(trip.id));
+      const remove = document.createElement('button');
+      remove.type = 'button'; remove.className = 'saved-trip-delete'; remove.textContent = '×';
+      remove.setAttribute('aria-label', 'Delete ' + (trip.title || 'saved trip'));
+      remove.addEventListener('click', () => deleteSavedTrip(trip.id));
+      row.append(open, remove); savedTripList.append(row);
+    });
+  } catch (error) {
+    savedTripList.textContent = 'Could not load saved trips.';
+  }
+}
+
+async function openSavedTrip(tripId) {
+  const response = await fetch('/api/trips/' + encodeURIComponent(tripId), { headers: { 'Authorization': 'Bearer ' + authToken } });
+  if (!response.ok) return;
+  const trip = await response.json();
+  const dashboard = { ...(trip.dashboard || {}), request_text: trip.request_text, answer: trip.answer };
+  const chat = { id: trip.id, title: trip.title || 'Saved trip', messages: [
+    { role: 'user', text: trip.request_text },
+    { role: 'assistant', text: trip.answer, dashboard, hotels: dashboard.hotels || [], places: dashboard.places || [], route: dashboard.route || null }
+  ] };
+  chats.unshift(chat);
+  selectChat(chat);
+}
+
+async function deleteSavedTrip(tripId) {
+  const response = await fetch('/api/trips/' + encodeURIComponent(tripId), {
+    method: 'DELETE', headers: { 'Authorization': 'Bearer ' + authToken }
+  });
+  if (response.ok) loadSavedTrips();
+}
+
+authForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  authMessage.textContent = ''; authSubmit.disabled = true;
+  try {
+    const response = await fetch('/api/auth/' + authMode, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: authEmail.value.trim(), password: authPassword.value })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || 'Account request failed.');
+    authToken = data.access_token;
+    sessionStorage.setItem('travel_access_token', authToken);
+    setSignedIn(data.user); closeAuthModal(); authPassword.value = '';
+  } catch (error) { authMessage.textContent = error.message || 'Could not sign in.'; }
+  finally { authSubmit.disabled = false; }
+});
+
+authModeToggle.addEventListener('click', () => setAuthMode(authMode === 'login' ? 'register' : 'login'));
+document.querySelector('#closeAuth').addEventListener('click', closeAuthModal);
+authModal.addEventListener('click', (event) => { if (event.target === authModal) closeAuthModal(); });
+accountButton.addEventListener('click', () => { if (authToken) signOut(); else showAuthModal(); });
+if (authToken) {
+  fetch('/api/auth/me', { headers: { 'Authorization': 'Bearer ' + authToken } })
+    .then((response) => response.ok ? response.json() : Promise.reject(new Error('Session expired')))
+    .then((data) => setSignedIn(data.user))
+    .catch(() => signOut());
 }
 
 form.addEventListener('submit', (event) => {
