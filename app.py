@@ -100,7 +100,8 @@ async def login(request: AuthRequest):
         return {'access_token': accounts.create_access_token(user['id']), 'token_type': 'bearer', 'user': user}
     except HTTPException:
         raise
-    except RuntimeError as exc:
+    except Exception as exc:
+        logging.warning('Account operation failed: %s', type(exc).__name__)
         raise HTTPException(status_code=503, detail='Account service is not configured or database is unavailable.') from exc
 
 @app.get('/api/auth/me')
@@ -123,7 +124,8 @@ async def get_saved_trips(user: dict = Depends(_authenticated_user)):
     from travel_planner import accounts
     try:
         return {'trips': await run_in_threadpool(accounts.list_trips, user['id'])}
-    except RuntimeError as exc:
+    except Exception as exc:
+        logging.warning('Trip storage operation failed: %s', type(exc).__name__)
         raise HTTPException(status_code=503, detail='Trip storage is unavailable.') from exc
 
 @app.get('/api/trips/{trip_id}')
@@ -136,7 +138,8 @@ async def get_saved_trip(trip_id: str, user: dict = Depends(_authenticated_user)
         return trip
     except HTTPException:
         raise
-    except RuntimeError as exc:
+    except Exception as exc:
+        logging.warning('Trip storage operation failed: %s', type(exc).__name__)
         raise HTTPException(status_code=503, detail='Trip storage is unavailable.') from exc
 
 @app.delete('/api/trips/{trip_id}', status_code=204)
@@ -149,7 +152,8 @@ async def remove_saved_trip(trip_id: str, user: dict = Depends(_authenticated_us
         return Response(status_code=204)
     except HTTPException:
         raise
-    except RuntimeError as exc:
+    except Exception as exc:
+        logging.warning('Trip storage operation failed: %s', type(exc).__name__)
         raise HTTPException(status_code=503, detail='Trip storage is unavailable.') from exc
 
 
