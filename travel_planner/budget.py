@@ -122,6 +122,7 @@ def summarize_budget(
 ) -> BudgetSummary:
     if travelers < 1:
         raise ValueError("travelers must be at least one")
+    currency = normalize_currency(currency)
     totals: dict[str, float] = defaultdict(float)
     unknown: set[str] = set()
     for item in items:
