@@ -21,7 +21,7 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from tools.tavily_tool import tavily_search
 from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
-from travel_planner.budget import summarize_budget, extract_provider_cost_lines
+from travel_planner.budget import summarize_budget, extract_provider_cost_lines, normalize_currency
 from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices
 from travel_planner.providers import collect_free_travel_context
@@ -163,7 +163,7 @@ def _research_agent(name: str):
 def budget_agent(state: TravelState):
     """Aggregate only structured, explicitly priced provider offers after research fan-in."""
     context = state.get("request_context", {})
-    currency = str(context.get("budget_currency") or "INR").replace("₹", "INR").upper()
+    currency = normalize_currency(context.get("budget_currency") or "INR")
     budget = context.get("budget_amount")
     travelers = max(1, int(context.get("travelers", 1) or 1))
     cost_lines = extract_provider_cost_lines(state.get("live_provider_context", {}))
