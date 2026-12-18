@@ -82,7 +82,7 @@ Do not use AviationStack as an airfare provider. Do not claim a hotel room, seat
 ```powershell
 git clone https://github.com/furrysachin/Multi-Agent-System-Simple.git
 cd Multi-Agent-System-Simple
-git switch feat/production-travel-platform
+git switch feat/core-workflow-budget
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
@@ -100,7 +100,7 @@ Edit `.env` and provide your own keys. Never commit this file or paste credentia
 Required for the current application:
 - `FREEMODEL_API_KEY`
 - `TAVILY_API_KEY`
-- `DATABASE_URL` pointing to a running PostgreSQL database
+- `DATABASE_URL` pointing to a running PostgreSQL database (or let Docker Compose set it for the app)
 
 Optional:
 - `AVIATIONSTACK_API_KEY` (flight status only)
@@ -109,6 +109,8 @@ Optional:
 - `APISH_API_KEY` (Indian train schedules and indicative fare data; 1,000 free credits/month)
 - `TRAVEL_ASSISTANT_USER_AGENT` (identify the app in provider requests)
 - `DEFAULT_ORIGIN_IATA` (leave empty to ask for origin)
+- `AUTH_SECRET_KEY` (required for account registration, login and saved trips; random 32+ characters)
+- `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` (Docker Compose only)
 - LangSmith tracing variables
 
 Start PostgreSQL and create the configured database before starting the app. Then:
