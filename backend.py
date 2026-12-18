@@ -5,6 +5,7 @@ import uuid
 import time
 from datetime import date, timedelta
 from typing import Annotated, TypedDict
+from urllib.parse import quote
 import operator
 import airportsdata
 
