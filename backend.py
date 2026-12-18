@@ -508,6 +508,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "hotel_cards": _hotel_cards_from_provider_context(provider_context),
         "place_cards": _place_cards_from_provider_context(provider_context),
         "map_points": [{"name": p["name"], "latitude": p["latitude"], "longitude": p["longitude"], "category": p["category"], "directions_url": p["directions_url"]} for p in _place_cards_from_provider_context(provider_context) if p.get("latitude") is not None and p.get("longitude") is not None],
+        "road_route": provider_context.get("road_route", {}),
         "metrics": {
             **provider_usage,
             "latency_ms": round((time.perf_counter() - started_at) * 1000, 1),
