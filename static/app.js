@@ -101,7 +101,134 @@ function renderHotelCards(container, hotels) {
   container.append(section);
 }
 
-function addMessage(role, text, loading = false, hotels = []) {
+
+function renderPlaceCards(container, places, route = null) {
+  places = Array.isArray(places) ? places : [];
+  const routeCoordinates = route && route.geometry && Array.isArray(route.geometry.coordinates) ? route.geometry.coordinates : [];
+  if (!places.length && routeCoordinates.length < 2) return;
+  const section = document.createElement('section');
+  section.className = 'place-results';
+  const heading = document.createElement('h3');
+  heading.textContent = 'Places to explore';
+  section.append(heading);
+
+  const mapped = places.filter((p) => Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude)));
+  if ((mapped.length || routeCoordinates.length >= 2) && window.L) {
+    const mapWrap = document.createElement('div');
+    mapWrap.className = 'trip-map-wrap';
+    const mapNode = document.createElement('div');
+    mapNode.className = 'trip-map';
+    mapNode.id = 'trip-map-' + crypto.randomUUID();
+    mapNode.setAttribute('aria-label', 'Map of recommended places');
+    mapWrap.append(mapNode);
+    section.append(mapWrap);
+    const map = window.L.map(mapNode, { scrollWheelZoom: false });
+    window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
+      maxZoom: 19
+    }).addTo(map);
+    const bounds = [];
+    if (routeCoordinates.length >= 2) {
+      const latLngs = routeCoordinates.map((point) => [Number(point[1]), Number(point[0])]).filter((point) => Number.isFinite(point[0]) && Number.isFinite(point[1]));
+      if (latLngs.length >= 2) {
+        const line = window.L.polyline(latLngs, { color: '#326f9b', weight: 4, opacity: 0.78 }).addTo(map);
+        line.bindPopup('OSRM driving route estimate — not public transport');
+        bounds.push(...latLngs);
+      }
+    }
+    mapped.forEach((place, index) => {
+      const lat = Number(place.latitude);
+      const lon = Number(place.longitude);
+      const marker = window.L.circleMarker([lat, lon], {
+        radius: 8, color: '#ffffff', weight: 2,
+        fillColor: place.category === 'attraction' ? '#2d7657' : (place.category === 'cafe' ? '#bd8740' : '#547d9b'),
+        fillOpacity: 0.95
+      }).addTo(map);
+      const popup = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = place.name || 'Place';
+      const type = document.createElement('div');
+      type.textContent = place.category || 'Place';
+      popup.append(title, type);
+      marker.bindPopup(popup);
+      marker.bindTooltip(String(index + 1));
+      bounds.push([lat, lon]);
+    });
+    if (bounds.length === 1) map.setView(bounds[0], 14);
+    else if (bounds.length > 1) map.fitBounds(bounds, { padding: [24, 24], maxZoom: 13 });
+    else map.setView([20.5937, 78.9629], 5);
+    requestAnimationFrame(() => map.invalidateSize());
+  } else {
+    const note = document.createElement('p');
+    note.className = 'map-unavailable-note';
+    note.textContent = 'Map pins are unavailable because the place provider did not return usable coordinates. Place links are still shown below.';
+    section.append(note);
+  }
+
+  const grid = document.createElement('div');
+  grid.className = 'place-card-grid';
+  places.forEach((place) => {
+    const card = document.createElement('article');
+    card.className = 'place-card';
+    if (place.image_url && /^https?:\/\//i.test(place.image_url)) {
+      const image = document.createElement('img');
+      image.className = 'place-card-image';
+      image.src = place.image_url;
+      image.alt = place.name ? 'Photo of ' + place.name : 'Place photo';
+      image.loading = 'lazy';
+      image.referrerPolicy = 'no-referrer';
+      image.onerror = () => image.remove();
+      card.append(image);
+    } else {
+      const placeholder = document.createElement('div');
+      placeholder.className = 'place-card-no-image';
+      placeholder.textContent = 'Photo not provided by source';
+      card.append(placeholder);
+    }
+    const body = document.createElement('div');
+    body.className = 'place-card-body';
+    const name = document.createElement('h4');
+    name.textContent = place.name || 'Place';
+    body.append(name);
+    const meta = [place.category, place.address];
+    if (place.rating !== null && place.rating !== undefined) meta.push('Rating ' + place.rating);
+    if (place.reviews !== null && place.reviews !== undefined) meta.push(String(place.reviews) + ' reviews');
+    const details = document.createElement('p');
+    details.className = 'place-card-meta';
+    details.textContent = meta.filter(Boolean).join(' · ');
+    body.append(details);
+    const links = document.createElement('div');
+    links.className = 'place-card-links';
+    if (place.directions_url && /^https?:\/\//i.test(place.directions_url)) {
+      const directions = document.createElement('a');
+      directions.href = place.directions_url;
+      directions.target = '_blank';
+      directions.rel = 'noopener noreferrer';
+      directions.textContent = 'Directions ↗';
+      links.append(directions);
+    }
+    if (place.website && /^https?:\/\//i.test(place.website)) {
+      const website = document.createElement('a');
+      website.href = place.website;
+      website.target = '_blank';
+      website.rel = 'noopener noreferrer';
+      website.textContent = 'Website ↗';
+      links.append(website);
+    }
+    body.append(links);
+    const source = document.createElement('small');
+    source.className = 'place-card-source';
+    source.textContent = 'Source: ' + (place.source || 'Provider listing') + (place.cached === true ? ' · cached listing' : '');
+    body.append(source);
+    card.append(body);
+    grid.append(card);
+  });
+  section.append(grid);
+  container.append(section);
+}
+
+
+function addMessage(role, text, loading = false, hotels = [], places = [], route = null) {
   const row = document.createElement('div');
   row.className = `message ${role}${loading ? ' loading' : ''}`;
   if (role === 'assistant') row.innerHTML = iconMarkup();
@@ -117,6 +244,7 @@ function addMessage(role, text, loading = false, hotels = []) {
   }
   row.append(content);
   if (role === 'assistant' && hotels.length) renderHotelCards(content, hotels);
+  if (role === 'assistant' && (places.length || (route && route.geometry))) renderPlaceCards(content, places, route);
   messageList.append(row);
   messageList.scrollTo({ top: messageList.scrollHeight, behavior: 'smooth' });
   return { row, content };
@@ -125,7 +253,7 @@ function addMessage(role, text, loading = false, hotels = []) {
 function renderMessages() {
   messageList.replaceChildren();
   welcome.hidden = activeChat.messages.length > 0;
-  activeChat.messages.forEach(({ role, text, hotels = [] }) => addMessage(role, text, false, hotels));
+  activeChat.messages.forEach(({ role, text, hotels = [], places = [], route = null }) => addMessage(role, text, false, hotels, places, route));
   renderChatList();
 }
 
@@ -167,6 +295,8 @@ async function sendMessage(message) {
   assistant.content.textContent = 'Connecting to travel research…';
   let answer = '';
   let hotelCards = [];
+  let placeCards = [];
+  let roadRoute = null;
 
   try {
     const response = await fetch('/chat/stream', {
@@ -207,7 +337,10 @@ async function sendMessage(message) {
         throw new Error(event.content);
       } else if (event.type === 'done') {
         hotelCards = Array.isArray(event.hotel_cards) ? event.hotel_cards : [];
+        placeCards = Array.isArray(event.place_cards) ? event.place_cards : [];
+        roadRoute = event.road_route || null;
         if (hotelCards.length) renderHotelCards(assistant.content, hotelCards);
+        if (placeCards.length || (roadRoute && roadRoute.geometry)) renderPlaceCards(assistant.content, placeCards, roadRoute);
         completed = true;
       }
     };
@@ -224,13 +357,13 @@ async function sendMessage(message) {
     if (buffer.trim()) handleEvent(buffer);
 
     if (!answer) throw new Error('The assistant returned an empty response. Check server logs.');
-    chat.messages.push({ role: 'assistant', text: answer, hotels: hotelCards });
+    chat.messages.push({ role: 'assistant', text: answer, hotels: hotelCards, places: placeCards, route: roadRoute });
   } catch (error) {
     const errorText = error.message || 'Could not reach the assistant. Please try again.';
     const finalText = answer ? answer + '\n\n' + errorText : errorText;
     assistant.content.classList.remove('stream-status');
     renderAssistantMarkdown(assistant.content, finalText);
-    chat.messages.push({ role: 'assistant', text: finalText, hotels: hotelCards });
+    chat.messages.push({ role: 'assistant', text: finalText, hotels: hotelCards, places: placeCards, route: roadRoute });
   } finally {
     assistant.row.classList.remove('streaming');
     sendButton.disabled = false;

@@ -72,7 +72,7 @@ def get_road_route(origin: str, destination: str) -> dict[str, Any]:
         return {"status": "unavailable", "provider": "OSRM", "reason": "Could not geocode both cities."}
     coords = f"{a[1]},{a[0]};{b[1]},{b[0]}"
     data = _get(f"https://router.project-osrm.org/route/v1/driving/{coords}",
-                {"overview": "false", "alternatives": "false", "steps": "false"})
+                {"overview": "full", "geometries": "geojson", "alternatives": "false", "steps": "false"})
     routes = data.get("routes") or []
     if not routes:
         return {"status": "unavailable", "provider": "OSRM", "reason": "No road route returned."}
@@ -80,6 +80,7 @@ def get_road_route(origin: str, destination: str) -> dict[str, Any]:
     return {"status": "estimate", "provider": "OSRM", "origin": a[2], "destination": b[2],
             "distance_km": round(route["distance"] / 1000, 1),
             "duration_hours": round(route["duration"] / 3600, 2),
+            "geometry": route.get("geometry"),
             "note": "Driving estimate between city-centre geocodes; not a flight/train/bus timetable. Public demo service has no production SLA."}
 
 
@@ -376,7 +377,8 @@ def collect_free_travel_context(origin: str | None, destination: str,
         "indian_trains": lambda: search_indian_trains(origin, destination, departure_date),
         "indian_return_trains": lambda: search_indian_trains(destination, origin, effective_return_date) if effective_return_date else {"status": "not_requested", "provider": "API.SH Indian Railways"},
         "weather": lambda: get_weather(destination),
-        "road_route": lambda: get_google_maps_route(origin, destination) if os.getenv("APISH_API_KEY") else (get_road_route(origin, destination) if origin else {"status": "not_requested", "provider": "OSRM"}),
+        "road_route": lambda: get_road_route(origin, destination) if origin else {"status": "not_requested", "provider": "OSRM"},
+        "google_maps_route": lambda: get_google_maps_route(origin, destination) if origin and os.getenv("APISH_API_KEY") else {"status": "not_configured" if origin else "not_requested", "provider": "API.SH Google Maps"},
         "cafes": lambda: search_google_maps_places(destination, "cafes"),
         "restaurants": lambda: search_google_maps_places(destination, "restaurants"),
         "attractions": lambda: search_google_maps_places(destination, "tourist attractions"),

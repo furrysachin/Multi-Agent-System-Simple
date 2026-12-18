@@ -5,6 +5,7 @@ import uuid
 import time
 from datetime import date, timedelta
 from typing import Annotated, TypedDict
+from urllib.parse import quote
 import operator
 import airportsdata
 
@@ -398,6 +399,66 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
     return cards
 
 
+
+def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
+    """Normalize only provider-returned Google Maps places; never invent coordinates or photos."""
+    cards: list[dict] = []
+    for category in ("attractions", "cafes", "restaurants"):
+        payload = provider_context.get(category) or {}
+        if payload.get("status") != "place_results":
+            continue
+        for place in payload.get("places") or []:
+            if not isinstance(place, dict):
+                continue
+            name = place.get("name") or place.get("title") or place.get("business_name")
+            if not name:
+                continue
+            gps = place.get("gps_coordinates") or place.get("coordinates") or place.get("location") or {}
+            if isinstance(gps, dict):
+                lat = gps.get("latitude", gps.get("lat")) or place.get("latitude", place.get("lat"))
+                lon = gps.get("longitude", gps.get("lng", gps.get("lon"))) or place.get("longitude", place.get("lng", place.get("lon")))
+            elif isinstance(gps, (list, tuple)) and len(gps) >= 2:
+                lat, lon = gps[0], gps[1]
+            else:
+                lat = place.get("latitude", place.get("lat"))
+                lon = place.get("longitude", place.get("lng", place.get("lon")))
+            try:
+                lat, lon = float(lat), float(lon)
+                if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                    lat = lon = None
+            except (TypeError, ValueError):
+                lat = lon = None
+            photos = place.get("photos") or place.get("images") or []
+            photo = place.get("thumbnail") or place.get("thumbnail_url") or place.get("image") or place.get("image_url")
+            if not photo and isinstance(photos, list) and photos:
+                first = photos[0]
+                photo = first if isinstance(first, str) else (first.get("url") or first.get("image_url") if isinstance(first, dict) else None)
+            if not isinstance(photo, str) or not photo.startswith(("https://", "http://")):
+                photo = None
+            address = place.get("address") or place.get("full_address") or place.get("formatted_address") or place.get("vicinity")
+            rating = place.get("rating") or place.get("stars")
+            reviews = place.get("reviews") or place.get("review_count") or place.get("user_ratings_total")
+            website = place.get("website") or place.get("url") or place.get("place_url")
+            if not isinstance(website, str) or not website.startswith(("https://", "http://")):
+                website = None
+            directions = ("https://www.google.com/maps/dir/?api=1&destination=" +
+                          quote(str(lat) + "," + str(lon)) if lat is not None else
+                          "https://www.google.com/maps/search/?api=1&query=" + quote(str(name) + " " + str(payload.get("destination") or "")))
+            cards.append({
+                "name": str(name), "category": category[:-1] if category.endswith("s") else category,
+                "address": address, "latitude": lat, "longitude": lon, "image_url": photo,
+                "rating": rating, "reviews": reviews, "website": website,
+                "open_status": place.get("open_status") or place.get("opening_status"),
+                "hours": place.get("hours") or place.get("working_hours"),
+                "price_level": place.get("price_level"),
+                "directions_url": directions, "source": payload.get("provider") or "API.SH Google Maps",
+                "cached": payload.get("cached"), "source_fetched_at": payload.get("source_fetched_at"),
+            })
+            if len(cards) >= 24:
+                return cards
+    return cards
+
+
 def stream_travel_agent(user_input: str, thread_id: str | None = None):
     """Yield stage updates, LLM token chunks and final usage metrics over SSE."""
     started_at = time.perf_counter()
@@ -448,6 +509,9 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "type": "done",
         "thread_id": thread_id,
         "hotel_cards": _hotel_cards_from_provider_context(provider_context),
+        "place_cards": _place_cards_from_provider_context(provider_context),
+        "map_points": [{"name": p["name"], "latitude": p["latitude"], "longitude": p["longitude"], "category": p["category"], "directions_url": p["directions_url"]} for p in _place_cards_from_provider_context(provider_context) if p.get("latitude") is not None and p.get("longitude") is not None],
+        "road_route": provider_context.get("road_route", {}),
         "metrics": {
             **provider_usage,
             "latency_ms": round((time.perf_counter() - started_at) * 1000, 1),
