@@ -29,6 +29,7 @@ from travel_planner.busplease import search_buses
 from travel_planner.date_parser import extract_trip_dates, extract_city_route
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
 from travel_planner.agent_runtime import run_agent_safely, safe_agent_node
+from travel_planner.graph_topology import add_travel_workflow_edges
 
 AIRPORTS_BY_IATA = airportsdata.load("IATA")
 
@@ -336,18 +337,8 @@ workflow.add_node("budget_agent", safe_agent_node(
 workflow.add_node("final_agent", final_agent)
 workflow.add_node("verification_agent", verification_agent)
 workflow.add_edge(START, "request_analyzer")
-# Independent research agents fan out concurrently. Budget is a dependent
-# aggregation step and must wait until every research branch has returned.
-research_agents = [
-    "flight_agent", "free_provider_agent", "accommodation_agent",
-    "transport_agent", "food_agent", "sightseeing_agent",
-]
-for specialist in research_agents:
-    workflow.add_edge("request_analyzer", specialist)
-workflow.add_edge(research_agents, "budget_agent")
-workflow.add_edge("budget_agent", "final_agent")
-workflow.add_edge("final_agent", "verification_agent")
-workflow.add_edge("verification_agent", END)
+# Explicit fan-out/fan-in dependency order is shared with topology regression tests.
+add_travel_workflow_edges(workflow, END)
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
