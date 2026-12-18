@@ -527,6 +527,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     """Yield stage updates, LLM token chunks and final usage metrics over SSE."""
     started_at = time.perf_counter()
     provider_context: dict = {}
+    budget_summary: dict = {}
     llm_usage: dict = {}
     llm_calls = 0
     user_input = user_input.strip()
@@ -556,6 +557,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
             for node, node_update in chunk.items():
                 if node == "free_provider_agent":
                     provider_context = node_update.get("live_provider_context", {})
+                if node == "budget_agent":
+                    budget_summary = node_update.get("budget_summary", {})
                 agent_statuses.update(node_update.get("agent_statuses") or {})
                 if node == "final_agent":
                     llm_usage = node_update.get("llm_usage", {})
@@ -592,6 +595,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "map_points": [{"name": p["name"], "latitude": p["latitude"], "longitude": p["longitude"], "category": p["category"], "directions_url": p["directions_url"]} for p in _place_cards_from_provider_context(provider_context) if p.get("latitude") is not None and p.get("longitude") is not None],
         "road_route": provider_context.get("road_route", {}),
         "agent_statuses": agent_statuses,
+        "budget_summary": budget_summary,
         "metrics": {
             **provider_usage,
             "latency_ms": round((time.perf_counter() - started_at) * 1000, 1),
