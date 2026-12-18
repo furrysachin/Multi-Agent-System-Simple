@@ -251,7 +251,8 @@ Rules:
         )
         response = AIMessage(content=fallback)
         return {"final_answer": fallback, "messages": [response],
-                "llm_calls": state.get("llm_calls", 0), "llm_usage": {}}
+                "llm_calls": state.get("llm_calls", 0), "llm_usage": {},
+                "agent_statuses": {"final_agent": {"status": "error", "error": type(exc).__name__}}}
     raw_usage = getattr(response, "usage_metadata", None)
     if not raw_usage:
         raw_usage = (getattr(response, "response_metadata", {}) or {}).get("token_usage")
@@ -260,6 +261,7 @@ Rules:
         "messages": [response],
         "llm_calls": state.get("llm_calls", 0) + 1,
         "llm_usage": normalize_llm_usage(raw_usage) or {},
+        "agent_statuses": {"final_agent": {"status": "success"}},
     }
 
 def verification_agent(state: TravelState):
@@ -302,25 +304,8 @@ workflow.add_node("sightseeing_agent", safe_agent_node(
     fallback="[Sightseeing research unavailable; hours and ticket prices are not verified.]",
 ))
 workflow.add_node("budget_agent", safe_agent_node(
-    "budget_agent", budget_agent, "budget_results", timeout_seconds=5, max_attempts=1,
-    fallback="Budget validation unavailable; do not calculate a total or remaining balance.",
-))
-def resilient_final_agent(state: TravelState):
-    result, status = run_agent_safely(
-        "final_agent", final_agent, state, timeout_seconds=75, max_attempts=1,
-    )
-    if result is None:
-        statuses = state.get("agent_statuses", {})
-        status_lines = [f"- {name}: {item.get('status', 'unknown')}" for name, item in statuses.items()]
-        fallback = (
-            "## Partial travel research result\n\n"
-            "The specialist agents have finished, but itinerary synthesis exceeded its time limit. "
-            "No booking or unverified inventory is claimed.\n\n"
-            "### Research status\n" + ("\n".join(status_lines) if status_lines else "- Status unavailable") +
-            "\n\nPlease retry to generate the full itinerary."
-        )
-        result = {"final_answer": fallback, "messages": [AIMessage(content=fallback)],
-                  "llm_calls": state.get("llm_calls", 0), "llm_usage": {}}
+    "budget_agentworkflow.add_node("final_agent", final_agent)
+state.get("llm_calls", 0), "llm_usage": {}}
     return {**result, "agent_statuses": {"final_agent": status}}
 
 
