@@ -17,6 +17,24 @@ app = FastAPI(
 )
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
+@app.middleware('http')
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['X-Frame-Options'] = 'DENY'
+    response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+    response.headers['Permissions-Policy'] = 'camera=(), microphone=(), geolocation=()'
+    response.headers['Content-Security-Policy'] = (
+        "default-src 'self'; script-src 'self' https://unpkg.com https://cdn.jsdelivr.net; "
+        "style-src 'self' https://unpkg.com 'unsafe-inline'; img-src 'self' data: https:; "
+        "font-src 'self' data: https:; connect-src 'self' https:; "
+        "base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    )
+    if request.url.scheme == 'https':
+        response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
+    return response
+
+
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
@@ -49,6 +67,9 @@ def _authenticated_user(authorization: str | None = Header(default=None)):
         raise HTTPException(status_code=503, detail='Account authentication is not configured.') from exc
     except accounts.AccountError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
+    except Exception as exc:
+        logging.warning('Account lookup failed: %s', type(exc).__name__)
+        raise HTTPException(status_code=503, detail='Account service is temporarily unavailable.') from exc
     if not user:
         raise HTTPException(status_code=401, detail='Account session is no longer valid.')
     return user
@@ -64,7 +85,8 @@ async def register(request: AuthRequest):
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except accounts.AccountError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except RuntimeError as exc:
+    except Exception as exc:
+        logging.warning('Account operation failed: %s', type(exc).__name__)
         raise HTTPException(status_code=503, detail='Account service is not configured or database is unavailable.') from exc
 
 @app.post('/api/auth/login')
@@ -92,7 +114,8 @@ async def create_saved_trip(request: SaveTripRequest, user: dict = Depends(_auth
         return await run_in_threadpool(accounts.save_trip, user['id'], request.request_text, request.answer, request.dashboard, request.title)
     except accounts.AccountError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except RuntimeError as exc:
+    except Exception as exc:
+        logging.warning('Trip storage operation failed: %s', type(exc).__name__)
         raise HTTPException(status_code=503, detail='Trip storage is unavailable.') from exc
 
 @app.get('/api/trips')
