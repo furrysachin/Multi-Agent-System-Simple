@@ -32,3 +32,5 @@ jobs:
         run: pytest -q
       - name: Build Docker image
         run: docker build -t travel-ai-assistant:test .
+
+# Production-hardening baseline includes lint and container build checks.
