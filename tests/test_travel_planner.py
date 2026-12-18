@@ -109,3 +109,14 @@ def test_writer_model_candidates_have_three_default_fallbacks():
         "glm-5.3-flash",
         "grok-4.7",
     ]
+
+
+
+def test_writer_model_candidates_use_defaults_for_blank_setting():
+    from travel_planner.quality import writer_model_candidates
+
+    assert writer_model_candidates("deepseek-v4.1-flash-1017", "") == [
+        "claude-haiku-5.5",
+        "glm-5.3-flash",
+        "grok-4.7",
+    ]
