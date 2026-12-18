@@ -415,8 +415,8 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 continue
             gps = place.get("gps_coordinates") or place.get("coordinates") or place.get("location") or {}
             if isinstance(gps, dict):
-                lat = gps.get("latitude", gps.get("lat"))
-                lon = gps.get("longitude", gps.get("lng", gps.get("lon")))
+                lat = gps.get("latitude", gps.get("lat")) or place.get("latitude", place.get("lat"))
+                lon = gps.get("longitude", gps.get("lng", gps.get("lon"))) or place.get("longitude", place.get("lng", place.get("lon")))
             elif isinstance(gps, (list, tuple)) and len(gps) >= 2:
                 lat, lon = gps[0], gps[1]
             else:
@@ -435,7 +435,7 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 photo = first if isinstance(first, str) else (first.get("url") or first.get("image_url") if isinstance(first, dict) else None)
             if not isinstance(photo, str) or not photo.startswith(("https://", "http://")):
                 photo = None
-            address = place.get("address") or place.get("formatted_address") or place.get("vicinity")
+            address = place.get("address") or place.get("full_address") or place.get("formatted_address") or place.get("vicinity")
             rating = place.get("rating") or place.get("stars")
             reviews = place.get("reviews") or place.get("review_count") or place.get("user_ratings_total")
             website = place.get("website") or place.get("url") or place.get("place_url")
@@ -448,6 +448,9 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 "name": str(name), "category": category[:-1] if category.endswith("s") else category,
                 "address": address, "latitude": lat, "longitude": lon, "image_url": photo,
                 "rating": rating, "reviews": reviews, "website": website,
+                "open_status": place.get("open_status") or place.get("opening_status"),
+                "hours": place.get("hours") or place.get("working_hours"),
+                "price_level": place.get("price_level"),
                 "directions_url": directions, "source": payload.get("provider") or "API.SH Google Maps",
                 "cached": payload.get("cached"), "source_fetched_at": payload.get("source_fetched_at"),
             })
