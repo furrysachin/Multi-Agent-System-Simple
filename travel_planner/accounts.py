@@ -16,6 +16,9 @@ import time
 import uuid
 from typing import Any
 
+from dotenv import load_dotenv
+load_dotenv()
+
 TOKEN_TTL_SECONDS = 8 * 60 * 60
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
@@ -169,7 +172,10 @@ def get_user(user_id: str) -> dict[str, Any] | None:
 
 def save_trip(user_id: str, request_text: str, answer: str, dashboard: dict[str, Any] | None = None,
               title: str | None = None) -> dict[str, Any]:
-    if len(request_text) > 4000 or len(answer) > 100000:
+    if not request_text.strip() or not answer.strip():
+        raise AccountError("Trip request and answer cannot be empty.")
+    dashboard_payload = dashboard or {}
+    if len(request_text) > 4000 or len(answer) > 100000 or len(json.dumps(dashboard_payload, ensure_ascii=False, default=str)) > 100000:
         raise AccountError("Trip content exceeds the allowed size.")
     initialize_schema()
     from psycopg.types.json import Jsonb
