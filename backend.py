@@ -317,7 +317,7 @@ Rules:
     try:
         response = llm.invoke([system_message, HumanMessage(content=prompt)])
     except Exception as exc:
-        # Context-size failures get one retry with a compact evidence bundle.
+        # Context-size failures get one retry with a deliberately smaller evidence bundle.
         if _is_context_limit_error(exc):
             try:
                 logging.warning("Itinerary writer context limit detected; retrying with compact evidence.")
@@ -328,18 +328,19 @@ Rules:
             status_code = getattr(exc, "status_code", None)
             logging.error("Itinerary writer failed: type=%s status_code=%s", type(exc).__name__, status_code)
             statuses = state.get("agent_statuses", {})
-        status_lines = [f"- {name}: {item.get('status', 'unknown')}" for name, item in statuses.items()]
-        fallback = (
-            "## Partial travel research result\n\n"
-            "Research agents have returned what they could, but the itinerary writer is temporarily unavailable. "
-            "No unverified fares, hotel availability, or bookings are being claimed.\n\n"
-            "### Agent status\n" + ("\n".join(status_lines) if status_lines else "- Status unavailable") +
-            f"\n\nPlease retry itinerary generation. Writer error type: {type(exc).__name__}."
-        )
-        response = AIMessage(content=fallback)
-        return {"final_answer": fallback, "messages": [response],
-                "llm_calls": state.get("llm_calls", 0), "llm_usage": {},
-                "agent_statuses": {"final_agent": {"status": "error", "error": type(exc).__name__}}}
+            status_lines = [f"- {name}: {item.get('status', 'unknown')}" for name, item in statuses.items()]
+            error_label = type(exc).__name__ + (f" (HTTP {status_code})" if status_code else "")
+            fallback = (
+                "## Partial travel research result\\n\\n"
+                "Research agents have returned what they could, but the itinerary writer is temporarily unavailable. "
+                "No unverified fares, hotel availability, or bookings are being claimed.\\n\\n"
+                "### Agent status\\n" + ("\\n".join(status_lines) if status_lines else "- Status unavailable") +
+                f"\\n\\nWriter unavailable: {error_label}. Check model provider configuration, model access, or quota."
+            )
+            response = AIMessage(content=fallback)
+            return {"final_answer": fallback, "messages": [response],
+                    "llm_calls": state.get("llm_calls", 0), "llm_usage": {},
+                    "agent_statuses": {"final_agent": {"status": "error", "error": type(exc).__name__, "status_code": status_code}}}
     raw_usage = getattr(response, "usage_metadata", None)
     if not raw_usage:
         raw_usage = (getattr(response, "response_metadata", {}) or {}).get("token_usage")
