@@ -206,7 +206,7 @@ def _prompt_value(value, limit: int = 5000) -> str:
         value, ensure_ascii=False, default=str, sort_keys=True
     )
     if len(rendered) > limit:
-        return rendered[:limit] + f"\\n[TRUNCATED: {len(rendered) - limit} characters omitted]"
+        return rendered[:limit] + f"\n[TRUNCATED: {len(rendered) - limit} characters omitted]"
     return rendered
 
 
@@ -221,8 +221,8 @@ def _compact_writer_prompt(state: TravelState) -> str:
         ("Budget calculations", state.get("budget_results")),
         ("Live provider data", state.get("live_provider_context")),
     )
-    evidence = "\\n\\n".join(
-        f"{label}:\\n{_prompt_value(value, 1400)}"
+    evidence = "\n\n".join(
+        f"{label}:\n{_prompt_value(value, 1400)}"
         for label, value in fields if value is not None
     )
     return f"""Create a concise, evidence-grounded travel report.
@@ -256,7 +256,7 @@ def _is_context_limit_error(exc: Exception) -> bool:
 def final_agent(state: TravelState):
     history = state.get("messages", [])
     recent_history = "\n".join(
-        f"{'User' if isinstance(m, HumanMessage) else 'Assistant'}: {str(m.content)[:1200]}"
+        f"{'User' if isinstance(m, HumanMessage) else 'Assistant'}: {str(m.content)[:500]}"
         for m in history[-8:]
     )
     prompt = f"""
@@ -331,11 +331,11 @@ Rules:
             status_lines = [f"- {name}: {item.get('status', 'unknown')}" for name, item in statuses.items()]
             error_label = type(exc).__name__ + (f" (HTTP {status_code})" if status_code else "")
             fallback = (
-                "## Partial travel research result\\n\\n"
+                "## Partial travel research result\n\n"
                 "Research agents have returned what they could, but the itinerary writer is temporarily unavailable. "
-                "No unverified fares, hotel availability, or bookings are being claimed.\\n\\n"
-                "### Agent status\\n" + ("\\n".join(status_lines) if status_lines else "- Status unavailable") +
-                f"\\n\\nWriter unavailable: {error_label}. Check model provider configuration, model access, or quota."
+                "No unverified fares, hotel availability, or bookings are being claimed.\n\n"
+                "### Agent status\n" + ("\n".join(status_lines) if status_lines else "- Status unavailable") +
+                f"\n\nWriter unavailable: {error_label}. Check model provider configuration, model access, or quota."
             )
             response = AIMessage(content=fallback)
             return {"final_answer": fallback, "messages": [response],
