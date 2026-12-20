@@ -370,6 +370,7 @@ async function sendMessage(message) {
   let hotelCards = [];
   let placeCards = [];
   let roadRoute = null;
+  let budgetSummary = null;
 
   try {
     const response = await fetch('/chat/stream', {
