@@ -31,13 +31,12 @@ def _month_number(value: str) -> int | None:
 def extract_trip_dates(query: str, reference_date: date | None = None) -> list[str]:
     """Return up to two valid dates in written order as YYYY-MM-DD.
 
-    Explicit years are preserved. For a yearless month/day range, infer the
-    nearest upcoming first date from reference_date (today by default), then
-    roll the second date into the next year when the range crosses New Year.
+    Explicit years are preserved. For yearless month/day ranges, infer the
+    nearest upcoming first date and roll later dates forward across New Year.
     """
     query = query or ""
     today = reference_date or date.today()
-    matches: list[tuple[int, date | None]] = []
+    matches: list[tuple[int, date, bool]] = []
 
     for pattern, formats in _DATE_PATTERNS:
         for match in pattern.finditer(query):
@@ -50,7 +49,7 @@ def extract_trip_dates(query: str, reference_date: date | None = None) -> list[s
                 except ValueError:
                     continue
             if parsed:
-                matches.append((match.start(), parsed))
+                matches.append((match.start(), parsed, False))
 
     for match in _YEARLESS_MONTH_DATE.finditer(query):
         day_text, month_text = (match.group(1), match.group(2)) if match.group(1) else (match.group(4), match.group(3))
@@ -61,30 +60,26 @@ def extract_trip_dates(query: str, reference_date: date | None = None) -> list[s
             parsed = date(today.year, month, int(day_text))
         except ValueError:
             continue
-        matches.append((match.start(), None if parsed else None))
-        matches[-1] = (match.start(), parsed)
+        matches.append((match.start(), parsed, True))
 
     matches.sort(key=lambda item: item[0])
     resolved: list[date] = []
-    for _, parsed in matches:
-        if parsed is None:
-            continue
-        if parsed.year == today.year and parsed < today:
-            parsed = parsed.replace(year=today.year + 1)
-        if resolved and parsed.year == today.year:
-            # Yearless dates after a previously resolved year-crossing date
-            # inherit the previous year unless they would move backwards.
-            previous = resolved[-1]
-            if parsed.month < previous.month or (parsed.month == previous.month and parsed.day < previous.day):
-                parsed = parsed.replace(year=previous.year + 1)
+    for _, parsed, yearless in matches:
+        if yearless:
+            if resolved:
+                previous = resolved[-1]
+                year = previous.year + (1 if (parsed.month, parsed.day) < (previous.month, previous.day) else 0)
             else:
-                parsed = parsed.replace(year=previous.year)
+                year = today.year + (1 if parsed.replace(year=today.year) < today else 0)
+            try:
+                parsed = parsed.replace(year=year)
+            except ValueError:
+                continue
         if not resolved or parsed != resolved[-1]:
             resolved.append(parsed)
         if len(resolved) == 2:
             break
     return [item.isoformat() for item in resolved]
-
 
 _ROUTE_PATTERN = re.compile(
     r"\bfrom\s+([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
