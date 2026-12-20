@@ -123,7 +123,8 @@ def _tavily_items(value: object) -> list[dict]:
     """Extract specific, titled places from attributed Tavily result blocks."""
     if not isinstance(value, str):
         return []
-    lines = value.splitlines()
+    # Some adapters escape newlines before returning search text.
+    lines = value.replace("\\n", "\n").splitlines()
     results = []
     current = None
     in_summary = False
@@ -261,6 +262,21 @@ def build_research_fallback(state: dict) -> str:
     food_places = (_provider_places(provider_context, "restaurants") + _provider_places(provider_context, "cafes")) or _tavily_items(state.get("food_results"))
     hotels = _provider_places(provider_context, "hotels") or _hotel_research_items(state.get("accommodation_results"))
 
+    sightseeing_text = state.get("sightseeing_results")
+    food_text = state.get("food_results")
+    attractions_note = (
+        compact_writer_input(sightseeing_text, 700)
+        if not attractions and isinstance(sightseeing_text, str) and sightseeing_text.strip()
+        and not sightseeing_text.lstrip().startswith(("WEB SEARCH RESULTS", "{", "["))
+        else ""
+    )
+    food_note = (
+        compact_writer_input(food_text, 500)
+        if not food_places and isinstance(food_text, str) and food_text.strip()
+        and not food_text.lstrip().startswith(("WEB SEARCH RESULTS", "{", "["))
+        else ""
+    )
+
     lines = [
         f"# {origin} → {destination} | {duration} | {travelers} traveler(s) | {budget_text}",
         "",
@@ -326,6 +342,11 @@ def build_research_fallback(state: dict) -> str:
             lines.append("Accommodation search results were returned, but no property could be verified for the exact stay. Hotel prices and room availability are not confirmed.")
     else:
         lines.append("No named accommodation evidence was returned. Room inventory and live rates are not verified.")
+
+    if attractions_note:
+        lines.extend(["", "**Sightseeing research note**", attractions_note])
+    if food_note:
+        lines.extend(["", "**Food research note**", food_note])
 
     lines.extend(["", "## 5. Day-by-Day Itinerary", ""])
     if days:
