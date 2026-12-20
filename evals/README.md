@@ -9,7 +9,7 @@ python -m evals.run_evaluation
 pytest -q
 \`\`\`
 
-The default evaluation validates the general travel golden set and the 30-case specialist golden set, then smoke-tests the retrieval metric functions. It does not call providers or the LLM.
+The default evaluation validates the general travel golden set and the 34-case specialist golden set, then smoke-tests the retrieval metric functions. It does not call providers or the LLM.
 
 ## Live end-to-end evaluation
 
