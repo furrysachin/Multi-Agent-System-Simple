@@ -26,5 +26,7 @@ jobs:
           node-version: "20"
       - name: Check frontend JavaScript syntax
         run: node --check static/app.js
+      - name: Build Docker image
+        run: docker build --tag travel-assistant:ci .
       - name: Run regression tests
         run: pytest -q
