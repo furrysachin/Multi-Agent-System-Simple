@@ -1,8 +1,8 @@
-"""Deterministic extraction of explicit trip dates from user requests."""
+"""Deterministic extraction of explicit trip dates and city routes."""
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 
 _DATE_PATTERNS = (
     (re.compile(r"\b20\d{2}-\d{1,2}-\d{1,2}\b"), ("%Y-%m-%d",)),
@@ -12,16 +12,35 @@ _DATE_PATTERNS = (
     (re.compile(r"\b\d{1,2}\s+[A-Za-z]{3,9},?\s+20\d{2}\b"), ("%d %B %Y", "%d %b %Y")),
     (re.compile(r"\b[A-Za-z]{3,9}\s+\d{1,2},?\s+20\d{2}\b"), ("%B %d %Y", "%b %d %Y")),
 )
+_YEARLESS_MONTH_DATE = re.compile(
+    r"\b(?:(\d{1,2})\s+([A-Za-z]{3,9})|([A-Za-z]{3,9})\s+(\d{1,2}))"
+    r"(?!\s*,?\s*20\d{2})\b",
+    re.IGNORECASE,
+)
 
 
-def extract_trip_dates(query: str) -> list[str]:
-    """Return up to two explicit, valid dates in the order written, as YYYY-MM-DD.
+def _month_number(value: str) -> int | None:
+    for fmt in ("%B", "%b"):
+        try:
+            return datetime.strptime(value, fmt).month
+        except ValueError:
+            continue
+    return None
 
-    Dates without a year are deliberately ignored rather than guessed.
+
+def extract_trip_dates(query: str, reference_date: date | None = None) -> list[str]:
+    """Return up to two valid dates in written order as YYYY-MM-DD.
+
+    Explicit years are preserved. For a yearless month/day range, infer the
+    nearest upcoming first date from reference_date (today by default), then
+    roll the second date into the next year when the range crosses New Year.
     """
-    matches: list[tuple[int, str]] = []
+    query = query or ""
+    today = reference_date or date.today()
+    matches: list[tuple[int, date | None]] = []
+
     for pattern, formats in _DATE_PATTERNS:
-        for match in pattern.finditer(query or ""):
+        for match in pattern.finditer(query):
             raw = re.sub(r",", "", match.group(0))
             parsed = None
             for fmt in formats:
@@ -31,20 +50,45 @@ def extract_trip_dates(query: str) -> list[str]:
                 except ValueError:
                     continue
             if parsed:
-                matches.append((match.start(), parsed.isoformat()))
+                matches.append((match.start(), parsed))
+
+    for match in _YEARLESS_MONTH_DATE.finditer(query):
+        day_text, month_text = (match.group(1), match.group(2)) if match.group(1) else (match.group(4), match.group(3))
+        month = _month_number(month_text)
+        if not month:
+            continue
+        try:
+            parsed = date(today.year, month, int(day_text))
+        except ValueError:
+            continue
+        matches.append((match.start(), None if parsed else None))
+        matches[-1] = (match.start(), parsed)
+
     matches.sort(key=lambda item: item[0])
-    unique: list[str] = []
-    for _, value in matches:
-        if value not in unique:
-            unique.append(value)
-        if len(unique) == 2:
+    resolved: list[date] = []
+    for _, parsed in matches:
+        if parsed is None:
+            continue
+        if parsed.year == today.year and parsed < today:
+            parsed = parsed.replace(year=today.year + 1)
+        if resolved and parsed.year == today.year:
+            # Yearless dates after a previously resolved year-crossing date
+            # inherit the previous year unless they would move backwards.
+            previous = resolved[-1]
+            if parsed.month < previous.month or (parsed.month == previous.month and parsed.day < previous.day):
+                parsed = parsed.replace(year=previous.year + 1)
+            else:
+                parsed = parsed.replace(year=previous.year)
+        if not resolved or parsed != resolved[-1]:
+            resolved.append(parsed)
+        if len(resolved) == 2:
             break
-    return unique
+    return [item.isoformat() for item in resolved]
 
 
 _ROUTE_PATTERN = re.compile(
     r"\bfrom\s+([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
-    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including)\b|[,?.!]|$)",
+    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including|from|trip|travel|banao|plan)\b|[,?.!]|$)",
     re.IGNORECASE,
 )
 _NATURAL_ROUTE_PATTERN = re.compile(
@@ -53,22 +97,33 @@ _NATURAL_ROUTE_PATTERN = re.compile(
     r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:\d|on\b|for\b|with\b|return\b|round\b|budget\b|under\b|including\b|trip\b|travel\b)|[,?.!]|$)",
     re.IGNORECASE,
 )
+_ANYWHERE_ROUTE_PATTERN = re.compile(
+    r"\b([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
+    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including|from|trip|travel|banao|plan|se|tak)\b|[,?.!]|$)",
+    re.IGNORECASE,
+)
 
 
 def extract_city_route(query: str) -> tuple[str, str] | None:
-    """Extract explicit city routes from 'from X to Y' and 'N din ka X to Y' requests."""
+    """Extract routes from 'from X to Y', natural 'X to Y', and Hinglish prompts."""
     query = query or ""
     match = _ROUTE_PATTERN.search(query)
     if not match:
         match = _NATURAL_ROUTE_PATTERN.search(query)
     if not match:
+        match = _ANYWHERE_ROUTE_PATTERN.search(query)
+    if not match:
         return None
+
     origin, destination = (part.strip(" ,.") for part in match.groups())
-    if match.re is _NATURAL_ROUTE_PATTERN and origin.split()[0].casefold() in {
-        "plan", "find", "search", "show", "get", "book", "flights", "flight", "trip", "travel"
-    }:
+    # Remove prompt verbs and generic trip wording before the actual origin.
+    origin = re.split(r"\b(?:banao|plan|make)\s+", origin, flags=re.IGNORECASE)[-1]
+    origin = re.sub(r"^\s*(?:(?:\d+\s*[- ]?\s*(?:days?|din)\s+(?:ka\s+)?)|(?:a\s+)?(?:trip|travel|journey)\s+)+", "", origin, flags=re.IGNORECASE)
+    if not origin or not destination:
         return None
-    if not origin or not destination or origin.casefold() == destination.casefold():
+    if re.search(r"\b(?:plan|make|trip|travel|journey|from|to)\b", origin, re.I):
+        return None
+    if origin.casefold() == destination.casefold():
         return None
     return origin, destination
 
