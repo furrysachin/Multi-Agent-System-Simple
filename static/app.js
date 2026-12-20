@@ -170,7 +170,7 @@ function renderBudgetCard(container, summary) {
     row.append(meta, track);
     section.append(row);
   });
-  insertReportSection(container, section, /^9\\./);
+  insertReportSection(container, section, /^9\./);
 }
 
 function renderHotelCards(container, hotels) {
@@ -229,7 +229,7 @@ function renderHotelCards(container, hotels) {
     grid.append(card);
   });
   section.append(grid);
-  insertReportSection(container, section, /^4\\./);
+  insertReportSection(container, section, /^4\./);
 }
 
 
@@ -357,7 +357,7 @@ function renderPlaceCards(container, places, route = null) {
     grid.append(card);
   });
   section.append(grid);
-  insertReportSection(container, section, /^7\\./);
+  insertReportSection(container, section, /^7\./);
 }
 
 
