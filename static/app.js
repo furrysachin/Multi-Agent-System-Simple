@@ -36,6 +36,19 @@ function renderAssistantMarkdown(element, markdown) {
     element.innerHTML = window.DOMPurify.sanitize(
       window.marked.parse(markdown, { breaks: true, gfm: true })
     );
+    element.querySelectorAll('img').forEach((image) => {
+      image.loading = 'lazy';
+      image.decoding = 'async';
+      image.referrerPolicy = 'no-referrer';
+      image.classList.add('report-photo');
+      image.onerror = () => {
+        const note = document.createElement('span');
+        note.className = 'photo-unavailable';
+        note.textContent = 'Photo not available from source';
+        image.replaceWith(note);
+      };
+    });
+    bindReportImages(element);
 
     // Make report links safe, visually obvious, and open separately from the trip report.
     element.querySelectorAll('a[href]').forEach((link) => {
@@ -60,6 +73,52 @@ function renderAssistantMarkdown(element, markdown) {
   }
 }
 
+
+let imagePreviewDialog = null;
+
+function bindReportImages(element) {
+  if (element.dataset.imagePreviewBound === 'true') return;
+  element.dataset.imagePreviewBound = 'true';
+  element.addEventListener('click', (event) => {
+    const image = event.target.closest('img');
+    if (!image || !element.contains(image) || !image.src) return;
+    if (!imagePreviewDialog) {
+      imagePreviewDialog = document.createElement('dialog');
+      imagePreviewDialog.className = 'image-preview-dialog';
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'image-preview-close';
+      close.textContent = 'Close';
+      close.setAttribute('aria-label', 'Close image preview');
+      const preview = document.createElement('img');
+      preview.alt = '';
+      imagePreviewDialog.append(close, preview);
+      close.addEventListener('click', () => imagePreviewDialog.close());
+      imagePreviewDialog.addEventListener('click', (clickEvent) => {
+        if (clickEvent.target === imagePreviewDialog) imagePreviewDialog.close();
+      });
+      document.body.append(imagePreviewDialog);
+    }
+    const previewImage = imagePreviewDialog.querySelector('img');
+    previewImage.src = image.currentSrc || image.src;
+    previewImage.alt = image.alt || 'Travel photo preview';
+    if (!imagePreviewDialog.open) imagePreviewDialog.showModal();
+  });
+}
+
+function insertReportSection(container, section, headingPattern) {
+  const headings = Array.from(container.querySelectorAll('h2, h3'));
+  const heading = headings.find((item) => headingPattern.test(item.textContent.trim()));
+  if (!heading) {
+    container.append(section);
+    return;
+  }
+  let cursor = heading;
+  while (cursor.nextElementSibling && !/^H[23]$/.test(cursor.nextElementSibling.tagName)) {
+    cursor = cursor.nextElementSibling;
+  }
+  cursor.after(section);
+}
 
 function renderBudgetCard(container, summary) {
   if (!summary || !summary.total_budget || !summary.envelopes || typeof summary.envelopes !== 'object') return;
@@ -111,7 +170,7 @@ function renderBudgetCard(container, summary) {
     row.append(meta, track);
     section.append(row);
   });
-  container.append(section);
+  insertReportSection(container, section, /^9\\./);
 }
 
 function renderHotelCards(container, hotels) {
@@ -170,7 +229,7 @@ function renderHotelCards(container, hotels) {
     grid.append(card);
   });
   section.append(grid);
-  container.append(section);
+  insertReportSection(container, section, /^4\\./);
 }
 
 
@@ -200,12 +259,13 @@ function renderPlaceCards(container, places, route = null) {
       maxZoom: 19
     }).addTo(map);
     const bounds = [];
+    const routeBounds = [];
     if (routeCoordinates.length >= 2) {
       const latLngs = routeCoordinates.map((point) => [Number(point[1]), Number(point[0])]).filter((point) => Number.isFinite(point[0]) && Number.isFinite(point[1]));
       if (latLngs.length >= 2) {
         const line = window.L.polyline(latLngs, { color: '#326f9b', weight: 4, opacity: 0.78 }).addTo(map);
         line.bindPopup('OSRM driving route estimate — not public transport');
-        bounds.push(...latLngs);
+        routeBounds.push(...latLngs);
       }
     }
     mapped.forEach((place, index) => {
@@ -228,6 +288,7 @@ function renderPlaceCards(container, places, route = null) {
     });
     if (bounds.length === 1) map.setView(bounds[0], 14);
     else if (bounds.length > 1) map.fitBounds(bounds, { padding: [24, 24], maxZoom: 13 });
+    else if (routeBounds.length > 1) map.fitBounds(routeBounds, { padding: [24, 24], maxZoom: 8 });
     else map.setView([20.5937, 78.9629], 5);
     requestAnimationFrame(() => map.invalidateSize());
   } else {
@@ -296,7 +357,7 @@ function renderPlaceCards(container, places, route = null) {
     grid.append(card);
   });
   section.append(grid);
-  container.append(section);
+  insertReportSection(container, section, /^7\\./);
 }
 
 

@@ -256,3 +256,64 @@ textarea::placeholder { color: #a1a7a1; }
 .budget-envelope-meta strong { white-space: nowrap; }
 .budget-envelope-track { height: 7px; overflow: hidden; border-radius: 99px; background: var(--border, #e5e9e5); }
 .budget-envelope-fill { height: 100%; border-radius: inherit; background: #438565; }
+
+
+/* Premium report media and section placement */
+.message.assistant .message-content .report-photo {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  margin: 12px 0;
+  border: 1px solid #e7ece7;
+  border-radius: 13px;
+  object-fit: cover;
+  cursor: zoom-in;
+  box-shadow: 0 5px 18px #1d30200d;
+}
+.message.assistant .message-content h1:first-child + p { color: #78847b; }
+.message.assistant .message-content h2 {
+  scroll-margin-top: 16px;
+  padding-top: 8px;
+}
+.photo-unavailable {
+  display: inline-flex;
+  margin: 8px 0;
+  padding: 8px 11px;
+  border: 1px dashed #d7dfd8;
+  border-radius: 8px;
+  color: #778179;
+  background: #f7f9f7;
+  font-size: 11px;
+}
+.image-preview-dialog {
+  width: min(94vw, 1100px);
+  max-width: none;
+  max-height: 94vh;
+  padding: 42px 12px 12px;
+  border: 0;
+  border-radius: 14px;
+  background: #111713;
+  overflow: visible;
+}
+.image-preview-dialog::backdrop { background: #0c130fdd; }
+.image-preview-dialog img {
+  display: block;
+  max-width: calc(94vw - 24px);
+  max-height: calc(90vh - 55px);
+  margin: auto;
+  object-fit: contain;
+}
+.image-preview-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 7px 12px;
+  border: 1px solid #ffffff44;
+  border-radius: 8px;
+  color: #fff;
+  background: #ffffff18;
+  cursor: pointer;
+}
+@media (max-width: 560px) {
+  .message.assistant .message-content .report-photo { max-height: 240px; }
+}
