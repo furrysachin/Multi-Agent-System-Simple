@@ -19,8 +19,20 @@ def test_extracts_month_name_dates():
     ]
 
 
-def test_ignores_dates_without_year_instead_of_guessing():
-    assert extract_trip_dates("Travel December 17 to December 21") == []
+def test_infers_year_for_upcoming_month_name_dates():
+    from datetime import date
+
+    assert extract_trip_dates("Travel December 27 to December 30", reference_date=date(2026, 12, 20)) == [
+        "2026-12-27", "2026-12-30"
+    ]
+
+
+def test_infers_year_across_new_year_in_hinglish_range():
+    from datetime import date
+
+    assert extract_trip_dates("27 december se 5 jan tak", reference_date=date(2026, 12, 20)) == [
+        "2026-12-27", "2027-01-05"
+    ]
 
 
 def test_ignores_invalid_calendar_date():
@@ -112,3 +124,13 @@ def test_natural_route_does_not_capture_generic_trip_prompt_as_origin():
     assert extract_city_route("Plan a trip to Goa") is None
     assert extract_city_route("Goa to Delhi") == ("Goa", "Delhi")
     assert extract_city_route("5 din ka Goa to Delhi trip") == ("Goa", "Delhi")
+
+
+
+def test_extracts_route_after_date_phrase_and_hinglish_prompt_verbs():
+    from travel_planner.date_parser import extract_city_route
+    from tools.flight_tool import parse_route
+
+    query = "27 december se 5 jan tak ka trip banao delhi to pune"
+    assert extract_city_route(query) == ("delhi", "pune")
+    assert parse_route(query) == ("DEL", "PNQ")

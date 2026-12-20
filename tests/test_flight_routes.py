@@ -47,3 +47,11 @@ def test_destination_only_does_not_silently_assume_origin(monkeypatch):
 def test_pune_to_goa_route_in_full_trip_request():
     query = "Plan a 3-day trip from Pune to Goa for 2 people. Include hotels, transport, attractions and estimated costs."
     assert parse_route(query) == ("PNQ", "GOI")
+
+
+def test_all_india_city_resolution_uses_airport_database_beyond_curated_examples():
+    from tools.flight_tool import parse_route, resolve_location_to_iata
+
+    assert resolve_location_to_iata("Amritsar") == "ATQ"
+    assert resolve_location_to_iata("Varanasi") == "VNS"
+    assert parse_route("Find flights from Amritsar to Varanasi") == ("ATQ", "VNS")

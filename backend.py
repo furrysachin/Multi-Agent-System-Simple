@@ -16,6 +16,7 @@ from dotenv import load_dotenv
 from langchain_core.messages import AnyMessage, HumanMessage, AIMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 from langgraph.graph import StateGraph, START, END
+from langgraph.config import get_stream_writer
 from langgraph.checkpoint.postgres import PostgresSaver
 
 from tools.tavily_tool import tavily_search
@@ -29,6 +30,7 @@ from travel_planner.busplease import search_buses
 from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_days
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
 from travel_planner.agent_runtime import run_agent_safely, safe_agent_node
+from travel_planner.writer import invoke_freemodel_writer
 
 AIRPORTS_BY_IATA = airportsdata.load("IATA")
 
@@ -58,41 +60,24 @@ llm = ChatOpenAI(
 )
 
 
-def _invoke_writer(messages):
-    """Use bounded, non-streaming writer calls and fail over across configured models."""
+def _invoke_writer(messages, on_token=None):
+    """Use the documented FreeModel chat endpoint with bounded model failover."""
     primary_model = os.getenv("FREEMODEL_MODEL", "deepseek-v4.1-flash-1017").strip()
     fallback_setting = os.getenv("FREEMODEL_FALLBACK_MODELS")
     models = [primary_model] + writer_model_candidates(primary_model, fallback_setting)
     try:
-        timeout = int(os.getenv("FREEMODEL_WRITER_TIMEOUT", "90"))
+        timeout = int(os.getenv("FREEMODEL_WRITER_TIMEOUT", "60"))
     except (TypeError, ValueError):
-        timeout = 90
-    timeout = max(30, min(timeout, 180))
-
-    errors = []
-    for attempt, model_name in enumerate(models, start=1):
-        try:
-            writer_llm = ChatOpenAI(
-                model=model_name,
-                base_url=os.getenv("FREEMODEL_BASE_URL", "https://freemodel.in/v1"),
-                api_key=FREEMODEL_API_KEY,
-                temperature=0,
-                streaming=False,
-                max_retries=0,
-                max_tokens=2048,
-                timeout=timeout,
-            )
-            response = writer_llm.invoke(messages)
-            text = extract_writer_text(getattr(response, "content", None))
-            if text:
-                response.content = text
-                return response, attempt > 1, attempt
-            errors.append((model_name, "empty_answer"))
-        except Exception as exc:
-            errors.append((model_name, describe_writer_error(exc).strip(" ()")))
-
-    failures = ", ".join(f"{model}: {reason}" for model, reason in errors)
-    raise RuntimeError(f"All itinerary writer models failed ({failures}).")
+        timeout = 60
+    timeout = max(10, min(timeout, 180))
+    return invoke_freemodel_writer(
+        messages,
+        api_key=FREEMODEL_API_KEY,
+        base_url=os.getenv("FREEMODEL_BASE_URL", "https://freemodel.in/v1"),
+        models=models,
+        timeout=timeout,
+        on_token=on_token,
+    )
 
 
 class TravelState(TypedDict, total=False):
@@ -123,9 +108,18 @@ def request_analyzer(state: TravelState):
     departure_date = trip_dates[0] if trip_dates else None
     return_date = trip_dates[1] if len(trip_dates) > 1 else None
     checkout_date = return_date
+    nights = None
+    if departure_date and return_date:
+        try:
+            nights = max(0, (date.fromisoformat(return_date) - date.fromisoformat(departure_date)).days)
+            if trip_days is None:
+                trip_days = nights + 1
+        except ValueError:
+            nights = None
     if not checkout_date and departure_date and trip_days:
         try:
             checkout_date = (date.fromisoformat(departure_date) + timedelta(days=max(1, trip_days))).isoformat()
+            nights = max(0, (date.fromisoformat(checkout_date) - date.fromisoformat(departure_date)).days)
         except ValueError:
             checkout_date = None
     origin_city = _airport_city(origin_iata) or (city_route[0] if city_route else None)
@@ -143,6 +137,7 @@ def request_analyzer(state: TravelState):
         "budget_amount": float(budget_match.group(2).replace(",", "")) if budget_match else None,
         "budget_currency": budget_match.group(1) if budget_match else None,
         "days": trip_days,
+        "nights": nights,
         "dates": (f"{departure_date} to {return_date}" if return_date else departure_date) or "not supplied",
     }
     return {"request_context": context}
@@ -278,7 +273,14 @@ Rules:
             SystemMessage(content="You are a careful travel operations planner. Ground every factual claim in supplied evidence; never fabricate live inventory or prices."),
             HumanMessage(content=prompt),
         ]
-        response, writer_fallback, writer_attempts = _invoke_writer(writer_messages)
+        try:
+            stream_writer = get_stream_writer()
+        except RuntimeError:
+            stream_writer = lambda event: None
+        response, writer_fallback, writer_attempts = _invoke_writer(
+            writer_messages,
+            on_token=lambda token: stream_writer({"type": "token", "content": token}),
+        )
     except Exception as exc:
         fallback = build_research_fallback(state)
         fallback += f"\n\n**Writer diagnostic (safe summary):** {describe_writer_error(exc)}."
@@ -565,8 +567,11 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
             "type": "status", "stage": "research", "agent": agent,
             "status": "running", "content": label + " started in parallel.",
         }
-    for mode, chunk in travel_graph.stream(_initial_state(user_input), config=config, stream_mode=["messages", "updates"]):
-        if mode == "updates" and isinstance(chunk, dict):
+    for mode, chunk in travel_graph.stream(_initial_state(user_input), config=config, stream_mode=["messages", "updates", "custom"]):
+        if mode == "custom" and isinstance(chunk, dict):
+            if chunk.get("type") == "token" and chunk.get("content"):
+                yield chunk
+        elif mode == "updates" and isinstance(chunk, dict):
             completed.update(chunk.keys())
             for node, node_update in chunk.items():
                 if node == "free_provider_agent":
