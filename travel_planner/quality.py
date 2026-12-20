@@ -189,7 +189,8 @@ def _hotel_research_items(value: object) -> list[dict]:
     items = _tavily_items(value)
     return [
         item for item in items
-        if re.search(r"\\b(hotel|residency|guest house|guesthouse|hostel|inn|suites|resort|apartment)\\b", item.get("title", ""), re.I)
+        if re.search(r"\\b(hotel|residency|guest house|guesthouse|hostel|inn|suites|resort|lodhi)\\b", item.get("title", ""), re.I)
+        and not re.match(r"\\s*(best|top|cheap|budget|luxury)\\b", item.get("title", ""), re.I)
     ]
 
 def _provider_places(provider_context: dict, category: str) -> list[dict]:
