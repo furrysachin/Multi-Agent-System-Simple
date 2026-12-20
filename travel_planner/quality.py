@@ -99,3 +99,106 @@ def writer_model_candidates(primary_model: str, configured: str | None = None) -
         if model and model != primary and model not in candidates:
             candidates.append(model)
     return candidates
+
+
+def _safe_exception_message(exc: Exception, limit: int = 180) -> str:
+    """Return a short diagnostic while redacting common credential formats."""
+    message = re.sub(r"[\\r\\n\\t]+", " ", str(exc)).strip()
+    message = re.sub(
+        r"(?i)(api[_ -]?key|authorization|access[_ -]?token|password)(\\s*[:=]\\s*)[^\\s,;]+",
+        r"\\1\\2[REDACTED]",
+        message,
+    )
+    message = re.sub(r"(?i)\\b(sk-[A-Za-z0-9_-]{8,})\\b", "[REDACTED_TOKEN]", message)
+    message = re.sub(r"(?i)\\bBearer\\s+[^\\s,;]+", "Bearer [REDACTED]", message)
+    return message[:limit]
+
+
+def build_research_fallback(state: dict) -> str:
+    """Build a conservative, useful report when every synthesis model is unavailable.
+
+    It preserves collected research and creates a day-by-day planning framework,
+    but never invents attractions, prices, timetables, availability, or bookings.
+    """
+    context = state.get("request_context") or {}
+    origin = context.get("origin_city") or context.get("origin_iata") or "Origin not identified"
+    destination = context.get("destination_city") or context.get("destination_iata") or "Destination not identified"
+    days = context.get("days")
+    try:
+        days = int(days) if days is not None else None
+    except (TypeError, ValueError):
+        days = None
+    if days is not None and not 1 <= days <= 30:
+        days = None
+    travelers = context.get("travelers") or 1
+    budget = context.get("budget_amount")
+    currency = context.get("budget_currency") or "INR"
+    duration = f"{days} days" if days else "Duration not confirmed"
+    budget_text = f"{currency} {budget:,.0f}" if isinstance(budget, (int, float)) else "Not provided"
+    dates = context.get("dates") or "Not provided"
+    lines = [
+        f"# {origin} → {destination} | {duration} | {travelers} traveler(s) | {budget_text}",
+        "",
+        "> **Research-backed fallback draft:** the itinerary language model was unavailable. This report only uses collected research and clearly marked planning guidance; it does not invent prices or availability.",
+        "",
+        "## 1. Trip Snapshot & Assumptions",
+        "",
+        f"- Route: {origin} → {destination}",
+        f"- Dates: {dates}",
+        f"- Duration: {duration}; nights: not provided",
+        f"- Travelers: {travelers}",
+        f"- Budget: {budget_text}",
+        "",
+        "## 2. Transport Options",
+        "",
+        "Outbound and return options must be checked against the collected provider results below. A flight-status result is not a ticket fare, and a search listing is not a confirmed seat.",
+    ]
+    transport = state.get("transport_results")
+    flights = state.get("flight_results")
+    providers = state.get("live_provider_context")
+    if transport:
+        lines.extend(["", "**Transport research**", compact_writer_input(transport, 1800)])
+    if flights:
+        lines.extend(["", "**Flight research**", compact_writer_input(flights, 1200)])
+    if providers:
+        lines.extend(["", "**Provider transport data**", compact_writer_input(providers, 1800)])
+    lines.extend([
+        "",
+        "## 3. Budget Breakdown",
+        "",
+        "No total is calculated unless the collected evidence contains comparable, sourced costs. Do not treat search snippets or test offers as confirmed quotes.",
+    ])
+    budget_data = state.get("budget_results")
+    if budget_data:
+        lines.extend(["", compact_writer_input(budget_data, 900)])
+    lines.extend(["", "## 4. Hotel Shortlist", ""])
+    accommodation = state.get("accommodation_results")
+    if accommodation:
+        lines.append(compact_writer_input(accommodation, 1600))
+    else:
+        lines.append("No named accommodation evidence was returned. Hotel inventory and live room rates are not verified.")
+    lines.extend(["", "## 5. Day-by-Day Itinerary", ""])
+    if days:
+        for day in range(1, days + 1):
+            if day == 1:
+                guidance = "Keep the schedule light around arrival, transfer, and check-in. Choose only a nearby activity supported by the sightseeing research."
+            elif day == days:
+                guidance = "Keep time for checkout and the return journey. Avoid scheduling a distant attraction close to departure."
+            else:
+                guidance = "Group the closest verified sightseeing options together; confirm opening days, entry rules, and local transfer time before fixing the schedule."
+            lines.extend([f"### Day {day}", guidance])
+    else:
+        lines.append("A day-wise schedule cannot be laid out until the trip duration is confirmed.")
+    sightseeing = state.get("sightseeing_results")
+    if sightseeing:
+        lines.extend(["", "**Collected sightseeing research (verify details before visiting)**", compact_writer_input(sightseeing, 1800)])
+    lines.extend(["", "## 6. Where to Stay / Area Guide", ""])
+    lines.append("Use the accommodation research above to compare areas and commute times. No specific hotel or area is recommended without supporting results.")
+    lines.extend(["", "## 7. Food & Local Recommendations", ""])
+    food = state.get("food_results")
+    lines.append(compact_writer_input(food, 1200) if food else "No food research was returned.")
+    lines.extend(["", "## 8. Booking Checklist", "", "- [ ] Verify outbound and return transport fares and availability with the provider.", "- [ ] Confirm hotel dates, taxes, cancellation terms, and room availability.", "- [ ] Check attraction opening days and ticket requirements.", "- [ ] Recheck local transport time and weather before departure.", "- [ ] Keep booking confirmations and travel documents accessible."])
+    lines.extend(["", "## 9. Sources & Data Confidence", "", "- Specialist agent outputs: collected research; details may be incomplete.", "- Provider results: use the provider's status and retrieval metadata; availability and prices can change.", "- No ticket or hotel has been booked.", "", "## 10. One Important Follow-up", "", "What are your intended travel dates?"])
+    return "\\n".join(lines)
+
+
