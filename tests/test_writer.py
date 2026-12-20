@@ -151,3 +151,37 @@ def test_writer_fails_over_to_next_model_after_repeated_read_timeout():
     assert response.content == "Fallback model response"
     assert fallback is True and attempts == 3
     assert pauses == [1.0]
+
+
+def test_writer_streams_sse_deltas_incrementally():
+    class StreamingResponse:
+        status_code = 200
+        headers = {}
+
+        def iter_lines(self, decode_unicode=True):
+            yield 'data: {"choices":[{"delta":{"content":"Day 1 "}}]}'
+            yield 'data: {"choices":[{"delta":{"content":"Delhi"}}]}'
+            yield 'data: [DONE]'
+
+    emitted = []
+    calls = []
+
+    def fake_post(url, **kwargs):
+        calls.append(kwargs)
+        return StreamingResponse()
+
+    response, fallback, attempts = invoke_freemodel_writer(
+        [HumanMessage(content="Plan two days")],
+        api_key="fm-test-key",
+        base_url="https://freemodel.in/v1",
+        models=["deepseek-v4.1-flash-1017"],
+        http_post=fake_post,
+        sleep=lambda _: None,
+        on_token=emitted.append,
+    )
+
+    assert emitted == ["Day 1 ", "Delhi"]
+    assert response.content == "Day 1 Delhi"
+    assert fallback is False and attempts == 1
+    assert calls[0]["json"]["stream"] is True
+    assert calls[0]["stream"] is True
