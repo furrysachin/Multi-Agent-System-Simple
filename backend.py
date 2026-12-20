@@ -524,6 +524,19 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
             price = f"{payload.get('currency', 'INR')} {price_value}" if price_value is not None else None
         rating_value = hotel.get("rating") or hotel.get("stars")
         area = pick("area", "address", "location", "neighborhood")
+        gps = hotel.get("gps_coordinates") or hotel.get("coordinates") or hotel.get("location") or {}
+        if isinstance(gps, dict):
+            latitude = gps.get("latitude", gps.get("lat"))
+            longitude = gps.get("longitude", gps.get("lng", gps.get("lon")))
+        else:
+            latitude = hotel.get("latitude", hotel.get("lat"))
+            longitude = hotel.get("longitude", hotel.get("lng", hotel.get("lon")))
+        try:
+            latitude, longitude = float(latitude), float(longitude)
+            if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+                latitude = longitude = None
+        except (TypeError, ValueError):
+            latitude = longitude = None
         rating = f"Rating {rating_value}" if rating_value is not None else None
         reviews = hotel.get("reviews") or hotel.get("review_count")
         if rating and reviews:
@@ -531,6 +544,7 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
         cards.append({
             "name": name, "image_url": image_url, "booking_url": booking_url,
             "price": price, "rating": rating, "area": area,
+            "latitude": latitude, "longitude": longitude,
         })
         if len(cards) >= 8:
             break
@@ -541,7 +555,7 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
 def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
     """Normalize only provider-returned Google Maps places; never invent coordinates or photos."""
     cards: list[dict] = []
-    for category in ("attractions", "cafes", "restaurants"):
+    for category in ("attractions", "cafes", "restaurants", "airports", "railway_stations"):
         payload = provider_context.get(category) or {}
         if payload.get("status") != "place_results":
             continue
@@ -669,7 +683,15 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "thread_id": thread_id,
         "hotel_cards": _hotel_cards_from_provider_context(provider_context),
         "place_cards": _place_cards_from_provider_context(provider_context),
-        "map_points": [{"name": p["name"], "latitude": p["latitude"], "longitude": p["longitude"], "category": p["category"], "directions_url": p["directions_url"]} for p in _place_cards_from_provider_context(provider_context) if p.get("latitude") is not None and p.get("longitude") is not None],
+        "map_points": [
+            {"name": p["name"], "latitude": p["latitude"], "longitude": p["longitude"],
+             "category": p.get("category", "place"), "directions_url": p.get("directions_url")}
+            for p in (
+                _place_cards_from_provider_context(provider_context)
+                + _hotel_cards_from_provider_context(provider_context)
+            )
+            if p.get("latitude") is not None and p.get("longitude") is not None
+        ],
         "road_route": provider_context.get("road_route", {}),
         "budget_summary": budget_summary,
         "agent_statuses": agent_statuses,
