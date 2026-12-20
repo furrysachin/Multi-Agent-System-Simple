@@ -97,3 +97,18 @@ def test_flight_status_results_exclude_mismatched_route(monkeypatch):
     assert "GOI to DEL" in result
     assert "none matched the requested route" in result
     assert "ZZE" not in result
+
+
+
+def test_reverse_route_is_parsed_before_natural_city_route():
+    from tools.flight_tool import parse_route
+
+    assert parse_route("Find flights to Tokyo from Pune") == ("PNQ", "NRT")
+
+
+def test_natural_route_does_not_capture_generic_trip_prompt_as_origin():
+    from travel_planner.date_parser import extract_city_route
+
+    assert extract_city_route("Plan a trip to Goa") is None
+    assert extract_city_route("Goa to Delhi") == ("Goa", "Delhi")
+    assert extract_city_route("5 din ka Goa to Delhi trip") == ("Goa", "Delhi")
