@@ -318,7 +318,11 @@ def build_research_fallback(state: dict) -> str:
         for hotel in hotels[:6]:
             lines.append("- " + _render_research_item(hotel) + ". Search result only; verify property, dates, taxes and room availability directly.")
     elif state.get("accommodation_results"):
-        lines.append("Accommodation search results were returned, but no property could be verified for the exact stay. Hotel prices and room availability are not confirmed.")
+        raw_accommodation = state.get("accommodation_results")
+        if isinstance(raw_accommodation, str) and raw_accommodation.strip() and not raw_accommodation.lstrip().startswith(("{", "[", "WEB SEARCH RESULTS")):
+            lines.append("Accommodation research note: " + compact_writer_input(raw_accommodation, 500))
+        else:
+            lines.append("Accommodation search results were returned, but no property could be verified for the exact stay. Hotel prices and room availability are not confirmed.")
     else:
         lines.append("No named accommodation evidence was returned. Room inventory and live rates are not verified.")
 

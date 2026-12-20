@@ -280,7 +280,13 @@ function renderHotelCards(container, hotels) {
       noLink.textContent = 'Booking link not provided';
       body.append(noLink);
     }
-    const details = [hotel.area, hotel.price, hotel.rating].filter(Boolean);
+    const details = [
+      hotel.area,
+      hotel.price ? ((hotel.price_basis || 'Provider displayed price') + ': ' + hotel.price) : 'Stay price not verified',
+      hotel.occupancy,
+      hotel.check_in && hotel.check_out ? ('Stay: ' + hotel.check_in + ' to ' + hotel.check_out) : null,
+      hotel.rating
+    ].filter(Boolean);
     if (details.length) {
       const meta = document.createElement('p');
       meta.className = 'hotel-card-meta';
