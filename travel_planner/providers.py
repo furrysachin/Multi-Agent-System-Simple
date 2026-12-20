@@ -147,7 +147,7 @@ def _apish_get(path: str, params: dict) -> dict:
     if not key:
         raise RuntimeError("APISH_API_KEY is not configured.")
     response = SESSION.get("https://api.api.sh" + path, params=params,
-                          headers={"x-api-key": key}, timeout=(5, 120))
+                          headers={"x-api-key": key}, timeout=(5, float(os.getenv("APISH_TIMEOUT_SECONDS", "25")) ))
     response.raise_for_status()
     return response.json()
 
