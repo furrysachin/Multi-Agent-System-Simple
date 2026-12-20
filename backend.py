@@ -104,8 +104,18 @@ def request_analyzer(state: TravelState):
     return_date = trip_window.get("return_date")
     trip_days = trip_window.get("days") or (int(days_match.group(1)) if days_match else None)
     checkout_date = return_date
-    origin_city = _airport_city(origin_iata) or (city_route[0] if city_route else None)
-    destination_city = _airport_city(destination_iata) or (city_route[1] if city_route else None)
+    # Explicit natural-language city names are authoritative for downstream
+    # providers. IATA codes are secondary: GOA is Genoa (Italy), while Goa,
+    # India uses GOI (Dabolim) or GOX (Mopa).
+    if city_route:
+        origin_city, destination_city = city_route
+        if destination_city.casefold() in {"goa", "goa india"} and destination_iata == "GOA":
+            destination_iata = "GOI"
+        if origin_city.casefold() == "pune" and not origin_iata:
+            origin_iata = "PNQ"
+    else:
+        origin_city = _airport_city(origin_iata)
+        destination_city = _airport_city(destination_iata)
     context = {
         "origin_iata": origin_iata,
         "destination_iata": destination_iata,

@@ -241,9 +241,12 @@ def resolve_location_to_iata(location: str):
 
     raw_location = location.strip()
 
-    # Direct IATA code
-    if re.fullmatch(r"[A-Za-z]{3}", raw_location):
-        code = raw_location.upper()
+    # Treat an all-uppercase three-letter token as an explicit IATA code.
+    # Natural-language city names are commonly title/lower case: "Goa" must
+    # resolve through CITY_MAIN_AIRPORT to GOI, not the homonymous GOA code
+    # for Genoa, Italy.
+    if raw_location.isupper() and re.fullmatch(r"[A-Z]{3}", raw_location):
+        code = raw_location
         if code in AIRPORTS:
             return code
 
