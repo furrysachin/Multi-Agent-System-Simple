@@ -48,7 +48,7 @@ _ROUTE_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _NATURAL_ROUTE_PATTERN = re.compile(
-    r"(?:\b\d{1,2}\s*[- ]?\s*(?:days?|din|दिन|दिवस)(?:\s+(?:ka|ki|ke))?\s+)?"
+    r"^\s*(?:\d{1,2}\s*[- ]?\s*(?:days?|din|दिन|दिवस)(?:\s+(?:ka|ki|ke))?\s+)?"
     r"([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
     r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:\d|on\b|for\b|with\b|return\b|round\b|budget\b|under\b|including\b|trip\b|travel\b)|[,?.!]|$)",
     re.IGNORECASE,
@@ -64,6 +64,10 @@ def extract_city_route(query: str) -> tuple[str, str] | None:
     if not match:
         return None
     origin, destination = (part.strip(" ,.") for part in match.groups())
+    if match.re is _NATURAL_ROUTE_PATTERN and origin.split()[0].casefold() in {
+        "plan", "find", "search", "show", "get", "book", "flights", "flight", "trip", "travel"
+    }:
+        return None
     if not origin or not destination or origin.casefold() == destination.casefold():
         return None
     return origin, destination
