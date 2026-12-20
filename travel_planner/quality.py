@@ -56,6 +56,10 @@ def describe_writer_error(exc: Exception) -> str:
         status_code = getattr(response, "status_code", None)
     if status_code is not None:
         details.append(f"HTTP {status_code}")
+    elif isinstance(exc, (ValueError, TypeError)):
+        detail = _safe_exception_message(exc)
+        if detail:
+            details.append(f"detail={detail}")
     # _invoke_writer raises this controlled RuntimeError after every model fails.
     # Its message contains only model IDs and exception class names, not provider
     # response bodies, prompts, credentials, or user travel data.
