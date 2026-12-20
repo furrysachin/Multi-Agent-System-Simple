@@ -446,7 +446,10 @@ async function sendMessage(message) {
   const agentProgress = document.createElement('div');
   agentProgress.className = 'agent-progress';
   agentProgress.setAttribute('aria-live', 'polite');
-  assistant.row.insertBefore(agentProgress, assistant.content);
+  const answerContent = document.createElement('div');
+  answerContent.className = 'message-answer';
+  assistant.content.replaceChildren(agentProgress, answerContent);
+  assistant.content = answerContent;
   const agentProgressRows = new Map();
   assistant.row.classList.add('streaming');
   assistant.content.classList.add('stream-status');
