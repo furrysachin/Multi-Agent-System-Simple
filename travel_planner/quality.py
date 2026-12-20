@@ -286,7 +286,7 @@ def build_research_fallback(state: dict) -> str:
         "- Trip status: Research only; no booking or payment has been made.",
     ]
     if context.get("duration_warning"):
-        lines.extend(["", f"> **Duration clarification:** {context['duration_warning']}"])
+        lines.extend(["", "**Date/duration validation**", f"> **Duration clarification:** {context['duration_warning']}"])
     if context.get("date_range_valid") is False:
         lines.extend(["", "> **Date validation:** Date-specific transport and accommodation searches were skipped because the date range is invalid."])
 
