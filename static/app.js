@@ -31,6 +31,67 @@ function renderChatList() {
   });
 }
 
+function decorateReportSections(element) {
+  const transportHeadings = Array.from(element.querySelectorAll('h3')).filter((heading) =>
+    /^(flight|train|bus|car|road)(\\b|\\s)/i.test(heading.textContent.trim())
+  );
+  transportHeadings.forEach((heading) => {
+    if (heading.parentElement.classList.contains('transport-option-card')) return;
+    const card = document.createElement('article');
+    card.className = 'transport-option-card';
+    let node = heading;
+    while (node) {
+      if (node !== heading && node.nodeType === 1 && /^H[23]$/.test(node.tagName)) break;
+      const next = node.nextSibling;
+      card.append(node);
+      node = next;
+    }
+    heading.before(card);
+  });
+
+  const weatherHeading = Array.from(element.querySelectorAll('h2')).find((heading) =>
+    /^8\\./.test(heading.textContent.trim())
+  );
+  if (weatherHeading) {
+    let node = weatherHeading.nextElementSibling;
+    let table = null;
+    while (node && !/^H2$/.test(node.tagName)) {
+      if (node.tagName === 'TABLE') { table = node; break; }
+      node = node.nextElementSibling;
+    }
+    if (table && !table.dataset.weatherCardsRendered) {
+      const rows = Array.from(table.querySelectorAll('tr'));
+      const headers = rows.length ? Array.from(rows[0].querySelectorAll('th,td')).map((cell) => cell.textContent.trim()) : [];
+      const cards = document.createElement('div');
+      cards.className = 'weather-card-grid';
+      rows.slice(1).forEach((row) => {
+        const values = Array.from(row.querySelectorAll('td,th')).map((cell) => cell.textContent.trim());
+        if (!values.length) return;
+        const card = document.createElement('article');
+        card.className = 'weather-card';
+        values.forEach((value, index) => {
+          const line = document.createElement('p');
+          const label = document.createElement('span');
+          label.textContent = headers[index] ? headers[index] + ': ' : '';
+          const content = document.createElement('strong');
+          content.textContent = value;
+          line.append(label, content);
+          card.append(line);
+        });
+        cards.append(card);
+      });
+      if (cards.childElementCount) {
+        table.before(cards);
+        table.hidden = true;
+        table.dataset.weatherCardsRendered = 'true';
+      }
+    }
+  }
+
+  const images = element.querySelectorAll('img.report-photo');
+  if (images.length) images[0].classList.add('report-hero-photo');
+}
+
 function renderAssistantMarkdown(element, markdown) {
   if (window.marked && window.DOMPurify) {
     element.innerHTML = window.DOMPurify.sanitize(
@@ -49,6 +110,7 @@ function renderAssistantMarkdown(element, markdown) {
       };
     });
     bindReportImages(element);
+    decorateReportSections(element);
 
     // Make report links safe, visually obvious, and open separately from the trip report.
     element.querySelectorAll('a[href]').forEach((link) => {
