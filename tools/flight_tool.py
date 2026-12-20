@@ -361,6 +361,11 @@ def parse_route(query: str):
     if len(codes) >= 2:
         dep = codes[0].upper()
         arr = codes[1].upper()
+        # GOA is Genoa's airport code, but users often write GOA for Goa, India.
+        # When the request names Goa as the destination (and not Genoa), prefer
+        # the Indian airport GOI to prevent a city/airport homonym mismatch.
+        if arr == "GOA" and re.search(r"\bgoa\b", q_lower) and not re.search(r"\bgenoa\b", q_lower):
+            arr = "GOI"
         return dep, arr
 
     # Pattern: X to Y (common natural-language trip request, e.g. "Mumbai to Delhi 7 din")
