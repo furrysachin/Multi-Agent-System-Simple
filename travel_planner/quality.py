@@ -197,6 +197,7 @@ def build_research_fallback(state: dict) -> str:
     if days is not None and not 1 <= days <= 30:
         days = None
     travelers = context.get("travelers") or 1
+    duration = f"{days} days" if days else "Duration not confirmed"
     budget = context.get("budget_amount")
     currency = context.get("budget_currency") or "INR"
     budget_text = f"{currency} {budget:,.0f}" if isinstance(budget, (int, float)) else "Not provided"
@@ -206,7 +207,7 @@ def build_research_fallback(state: dict) -> str:
     food_places = (_provider_places(provider_context, "restaurants") + _provider_places(provider_context, "cafes")) or _tavily_items(state.get("food_results"))
 
     lines = [
-        f"# {origin} → {destination} | {f'{days} days' if days else 'Duration not confirmed'} | {travelers} traveler(s) | {budget_text}",
+        f"# {origin} → {destination} | {duration} | {travelers} traveler(s) | {budget_text}",
         "",
         "> **Research-backed fallback draft:** the itinerary writer was unavailable. The schedule below uses only named places found in collected provider/web research; missing fares, opening hours and availability remain unverified.",
         "",
@@ -214,7 +215,7 @@ def build_research_fallback(state: dict) -> str:
         "",
         f"- Route: {origin} → {destination}",
         f"- Dates: {dates}",
-        f"- Duration: {f'{days} days' if days else 'Not confirmed'}; nights: {context.get('nights') or 'Not provided'}",
+        f"- Duration: {duration}; nights: {context.get('nights') or 'Not provided'}",
         f"- Travelers: {travelers}",
         f"- Budget: {budget_text}",
         "",
