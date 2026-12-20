@@ -30,7 +30,7 @@ RESEARCH_TASKS = (
         "duration, fare per person or group, currency, availability evidence, retrieval date and official link. "
         "Do not substitute flight status for ticket pricing.",
         ("outbound and return options", "operator", "fare scope", "schedule", "source URL"),
-        ("hotel prices", "restaurant suggestions", "attractions", "unverified seat availability"),
+        ("hotel rates", "restaurant suggestions", "attractions", "unverified seat availability"),
     ),
     ResearchTask(
         "food",
