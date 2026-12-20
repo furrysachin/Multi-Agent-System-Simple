@@ -283,7 +283,7 @@ def build_research_fallback(state: dict) -> str:
         "## 2. Transport Options",
         "",
         "Provider evidence is reproduced below. Flight-status records are not ticket fares; public listings and schedules are not confirmed seats.",
-    ]
+    ])
     for label, key, limit in (
         ("Transport research", "transport_results", 3000),
         ("Flight-status research", "flight_results", 3000),
