@@ -33,7 +33,7 @@ function renderChatList() {
 
 function decorateReportSections(element) {
   const transportHeadings = Array.from(element.querySelectorAll('h3')).filter((heading) =>
-    /^(flight|train|bus|car|road)(\\b|\\s)/i.test(heading.textContent.trim())
+    /^(flight|train|bus|car|road)(\b|\s)/i.test(heading.textContent.trim())
   );
   transportHeadings.forEach((heading) => {
     if (heading.parentElement.classList.contains('transport-option-card')) return;
@@ -50,7 +50,7 @@ function decorateReportSections(element) {
   });
 
   const weatherHeading = Array.from(element.querySelectorAll('h2')).find((heading) =>
-    /^8\\./.test(heading.textContent.trim())
+    /^8\./.test(heading.textContent.trim())
   );
   if (weatherHeading) {
     let node = weatherHeading.nextElementSibling;
@@ -443,7 +443,7 @@ function renderPlaceCards(container, places, route = null) {
     grid.className = 'place-card-grid';
     attractions.forEach((place) => grid.append(createPlaceCard(place)));
     gallery.append(grid);
-    insertReportSection(container, gallery, /^2\\./);
+    insertReportSection(container, gallery, /^2\./);
   }
 
   const foodPlaces = places.filter((place) => ['restaurant', 'cafe'].includes(place.category));
@@ -457,7 +457,7 @@ function renderPlaceCards(container, places, route = null) {
     grid.className = 'place-card-grid';
     foodPlaces.forEach((place) => grid.append(createPlaceCard(place)));
     food.append(grid);
-    insertReportSection(container, food, /^6\\./);
+    insertReportSection(container, food, /^6\./);
   }
 
   insertReportSection(container, mapSection, /^7\\./);
