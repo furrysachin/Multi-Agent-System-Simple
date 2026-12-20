@@ -237,3 +237,22 @@ textarea::placeholder { color: #a1a7a1; }
   outline-offset: 3px;
   border-radius: 3px;
 }
+
+
+/* Budget dashboard: targets are visibly separated from verified provider costs. */
+.budget-summary-card {
+  margin-top: 22px;
+  padding: 18px;
+  border: 1px solid var(--border, #d9ded9);
+  border-radius: 14px;
+  background: var(--surface, #fff);
+}
+.budget-summary-card h3 { margin: 0 0 10px; }
+.budget-summary-total { margin: 0 0 6px; font-weight: 800; font-size: 1.08rem; }
+.budget-summary-status { margin: 0 0 8px; color: var(--muted, #66716a); }
+.budget-summary-card > small { display: block; margin-bottom: 14px; color: var(--muted, #66716a); }
+.budget-envelope-row { margin-top: 11px; }
+.budget-envelope-meta { display: flex; justify-content: space-between; gap: 12px; font-size: .9rem; margin-bottom: 5px; }
+.budget-envelope-meta strong { white-space: nowrap; }
+.budget-envelope-track { height: 7px; overflow: hidden; border-radius: 99px; background: var(--border, #e5e9e5); }
+.budget-envelope-fill { height: 100%; border-radius: inherit; background: #438565; }

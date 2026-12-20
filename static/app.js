@@ -61,6 +61,59 @@ function renderAssistantMarkdown(element, markdown) {
 }
 
 
+function renderBudgetCard(container, summary) {
+  if (!summary || !summary.total_budget || !summary.envelopes || typeof summary.envelopes !== 'object') return;
+  const section = document.createElement('section');
+  section.className = 'budget-summary-card';
+  const heading = document.createElement('h3');
+  heading.textContent = 'Budget planner';
+  section.append(heading);
+
+  const formatMoney = (value) => new Intl.NumberFormat('en-IN', {
+    maximumFractionDigits: 0
+  }).format(Number(value) || 0);
+  const total = document.createElement('p');
+  total.className = 'budget-summary-total';
+  total.textContent = 'Group budget: ' + summary.currency + ' ' + formatMoney(summary.total_budget);
+  section.append(total);
+
+  const status = document.createElement('p');
+  status.className = 'budget-summary-status';
+  if (summary.complete && Number.isFinite(Number(summary.remaining))) {
+    status.textContent = 'Verified costs: ' + summary.currency + ' ' + formatMoney(summary.verified_group_total) +
+      ' · Remaining: ' + summary.currency + ' ' + formatMoney(summary.remaining);
+  } else {
+    status.textContent = 'Verified cost evidence is incomplete. Remaining budget is intentionally hidden.';
+  }
+  section.append(status);
+
+  const note = document.createElement('small');
+  note.textContent = 'Planning targets only — not provider quotes or confirmed prices.';
+  section.append(note);
+
+  Object.entries(summary.envelopes).forEach(([label, amount]) => {
+    const row = document.createElement('div');
+    row.className = 'budget-envelope-row';
+    const meta = document.createElement('div');
+    meta.className = 'budget-envelope-meta';
+    const name = document.createElement('span');
+    name.textContent = label;
+    const value = document.createElement('strong');
+    value.textContent = summary.currency + ' ' + formatMoney(amount);
+    meta.append(name, value);
+    const track = document.createElement('div');
+    track.className = 'budget-envelope-track';
+    const fill = document.createElement('div');
+    fill.className = 'budget-envelope-fill';
+    const percent = Math.max(0, Math.min(100, Number(amount) / Number(summary.total_budget) * 100));
+    fill.style.width = percent + '%';
+    track.append(fill);
+    row.append(meta, track);
+    section.append(row);
+  });
+  container.append(section);
+}
+
 function renderHotelCards(container, hotels) {
   const section = document.createElement('section');
   section.className = 'hotel-results';
@@ -247,7 +300,7 @@ function renderPlaceCards(container, places, route = null) {
 }
 
 
-function addMessage(role, text, loading = false, hotels = [], places = [], route = null) {
+function addMessage(role, text, loading = false, hotels = [], places = [], route = null, budgetSummary = null) {
   const row = document.createElement('div');
   row.className = `message ${role}${loading ? ' loading' : ''}`;
   if (role === 'assistant') row.innerHTML = iconMarkup();
@@ -264,6 +317,7 @@ function addMessage(role, text, loading = false, hotels = [], places = [], route
   row.append(content);
   if (role === 'assistant' && hotels.length) renderHotelCards(content, hotels);
   if (role === 'assistant' && (places.length || (route && route.geometry))) renderPlaceCards(content, places, route);
+  if (role === 'assistant' && budgetSummary) renderBudgetCard(content, budgetSummary);
   messageList.append(row);
   messageList.scrollTo({ top: messageList.scrollHeight, behavior: 'smooth' });
   return { row, content };
@@ -272,7 +326,7 @@ function addMessage(role, text, loading = false, hotels = [], places = [], route
 function renderMessages() {
   messageList.replaceChildren();
   welcome.hidden = activeChat.messages.length > 0;
-  activeChat.messages.forEach(({ role, text, hotels = [], places = [], route = null }) => addMessage(role, text, false, hotels, places, route));
+  activeChat.messages.forEach(({ role, text, hotels = [], places = [], route = null, budgetSummary = null }) => addMessage(role, text, false, hotels, places, route, budgetSummary));
   renderChatList();
 }
 
@@ -358,8 +412,10 @@ async function sendMessage(message) {
         hotelCards = Array.isArray(event.hotel_cards) ? event.hotel_cards : [];
         placeCards = Array.isArray(event.place_cards) ? event.place_cards : [];
         roadRoute = event.road_route || null;
+        budgetSummary = event.budget_summary || null;
         if (hotelCards.length) renderHotelCards(assistant.content, hotelCards);
         if (placeCards.length || (roadRoute && roadRoute.geometry)) renderPlaceCards(assistant.content, placeCards, roadRoute);
+        if (budgetSummary) renderBudgetCard(assistant.content, budgetSummary);
         completed = true;
       }
     };
@@ -376,7 +432,7 @@ async function sendMessage(message) {
     if (buffer.trim()) handleEvent(buffer);
 
     if (!answer) throw new Error('The assistant returned an empty response. Check server logs.');
-    chat.messages.push({ role: 'assistant', text: answer, hotels: hotelCards, places: placeCards, route: roadRoute });
+    chat.messages.push({ role: 'assistant', text: answer, hotels: hotelCards, places: placeCards, route: roadRoute, budgetSummary });
   } catch (error) {
     const errorText = error.message || 'Could not reach the assistant. Please try again.';
     const finalText = answer ? answer + '\n\n' + errorText : errorText;

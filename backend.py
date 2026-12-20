@@ -90,6 +90,7 @@ class TravelState(TypedDict, total=False):
     food_results: str
     sightseeing_results: str
     budget_results: str
+    budget_summary: dict
     live_provider_context: dict
     final_answer: str
     verification_warnings: list[str]
@@ -233,12 +234,24 @@ def budget_agent(state: TravelState):
         + ". Revise these targets when verified fares and stay prices arrive."
         if envelope else ""
     )
-    return {"budget_results": (
-        f"User-stated total group budget: {budget} {currency}." if budget is not None else "No total budget supplied."
-    ) + f" Travelers: {context.get('travelers', 1)}. "
-      + "No provider-verified cost lines are available yet; do not calculate a remaining balance. "
-      + "Missing cost categories: " + ", ".join(summary.missing_categories) + "."
-      + envelope_text}
+    return {
+        "budget_results": (
+            f"User-stated total group budget: {budget} {currency}." if budget is not None else "No total budget supplied."
+        ) + f" Travelers: {context.get('travelers', 1)}. "
+          + "No provider-verified cost lines are available yet; do not calculate a remaining balance. "
+          + "Missing cost categories: " + ", ".join(summary.missing_categories) + "."
+          + envelope_text,
+        "budget_summary": {
+            "total_budget": budget,
+            "currency": currency,
+            "travelers": context.get("travelers", 1),
+            "envelopes": envelope,
+            "verified_group_total": summary.group_total,
+            "remaining": summary.remaining,
+            "complete": summary.complete,
+            "missing_categories": summary.missing_categories,
+        },
+    }
 
 def final_agent(state: TravelState):
     history = state.get("messages", [])
@@ -579,6 +592,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     """Yield stage updates, LLM token chunks and final usage metrics over SSE."""
     started_at = time.perf_counter()
     provider_context: dict = {}
+    budget_summary: dict = {}
     llm_usage: dict = {}
     llm_calls = 0
     user_input = user_input.strip()
@@ -612,6 +626,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
             for node, node_update in chunk.items():
                 if node == "free_provider_agent":
                     provider_context = node_update.get("live_provider_context", {})
+                if node == "budget_agent":
+                    budget_summary = node_update.get("budget_summary", {})
                 agent_statuses.update(node_update.get("agent_statuses") or {})
                 if node == "final_agent":
                     llm_usage = node_update.get("llm_usage", {})
@@ -646,6 +662,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "place_cards": _place_cards_from_provider_context(provider_context),
         "map_points": [{"name": p["name"], "latitude": p["latitude"], "longitude": p["longitude"], "category": p["category"], "directions_url": p["directions_url"]} for p in _place_cards_from_provider_context(provider_context) if p.get("latitude") is not None and p.get("longitude") is not None],
         "road_route": provider_context.get("road_route", {}),
+        "budget_summary": budget_summary,
         "agent_statuses": agent_statuses,
         "metrics": {
             **provider_usage,
