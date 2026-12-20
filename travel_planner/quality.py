@@ -110,7 +110,7 @@ def _safe_exception_message(exc: Exception, limit: int = 180) -> str:
     message = re.sub(r"[\r\n\t]+", " ", str(exc)).strip()
     message = re.sub(
         r"(?i)(api[_ -]?key|authorization|access[_ -]?token|password)(\s*[:=]\s*)[^\s,;]+",
-        r"\\1\\2[REDACTED]",
+        r"\1\2[REDACTED]",
         message,
     )
     message = re.sub(r"(?i)\b(sk-[A-Za-z0-9_-]{8,})\b", "[REDACTED_TOKEN]", message)
