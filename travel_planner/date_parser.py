@@ -119,7 +119,7 @@ def resolve_trip_window(query: str, today: date | None = None) -> dict:
             )
         else:
             day_match = re.search(
-                r"\b(?:from\s+)?(\d{1,2})(?:st|nd|rd|th)?(?=\s+(?:for|to)\s+\d{1,2}\s*(?:days?|d|din|दिन)\b)",
+                r"\b(?:from\s+)?(\d{1,2})(?:st|nd|rd|th)?(?:\s+(?:tareekh|tarikh|तारीख))?(?:\s+se)?(?=\s+(?:for|to|se)\s+\d{1,2}\s*(?:days?|d|din|दिन|दिवस)\b)",
                 text, re.IGNORECASE,
             )
             if day_match:
