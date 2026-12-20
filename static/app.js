@@ -443,6 +443,11 @@ async function sendMessage(message) {
   sendButton.disabled = true;
 
   const assistant = addMessage('assistant', '', false);
+  const agentProgress = document.createElement('div');
+  agentProgress.className = 'agent-progress';
+  agentProgress.setAttribute('aria-live', 'polite');
+  assistant.row.insertBefore(agentProgress, assistant.content);
+  const agentProgressRows = new Map();
   assistant.row.classList.add('streaming');
   assistant.content.classList.add('stream-status');
   assistant.content.textContent = 'Connecting to travel research…';
@@ -478,10 +483,31 @@ async function sendMessage(message) {
       if (!line) return;
       const event = JSON.parse(line.slice(6));
       if (event.type === 'status') {
+        if (event.agent) {
+          let progressRow = agentProgressRows.get(event.agent);
+          if (!progressRow) {
+            progressRow = document.createElement('div');
+            progressRow.className = 'agent-progress-row';
+            agentProgressRows.set(event.agent, progressRow);
+            agentProgress.append(progressRow);
+          }
+          progressRow.textContent = event.content || (event.agent + ': ' + (event.status || 'running'));
+          progressRow.dataset.status = event.status || 'running';
+        }
         if (!answer) {
           assistant.content.textContent = event.content;
           assistant.content.classList.add('stream-status');
         }
+      } else if (event.type === 'agent_result') {
+        let progressRow = agentProgressRows.get(event.agent);
+        if (!progressRow) {
+          progressRow = document.createElement('div');
+          progressRow.className = 'agent-progress-row';
+          agentProgressRows.set(event.agent, progressRow);
+          agentProgress.append(progressRow);
+        }
+        progressRow.textContent = event.agent.replaceAll('_', ' ') + ' · ' + (event.status || 'completed') + ' · ' + (event.content || 'result received');
+        progressRow.dataset.status = event.status || 'completed';
       } else if (event.type === 'token') {
         answer += event.content;
         assistant.content.classList.remove('stream-status');
