@@ -29,7 +29,7 @@ def _load_rows() -> tuple[list[dict], list[dict]]:
     return load(root / "travel_golden.jsonl"), load(root / "agent_golden.jsonl")
 
 
-def _live_evaluate(rows: list[dict], limit: int) -> dict:
+def _live_evaluate(rows: list[dict], limit: int, semantic_judge: bool = False) -> dict:
     # Import only in live mode: CI dataset validation must not need .env or PostgreSQL.
     from backend import run_travel_agent
 
@@ -53,13 +53,17 @@ def _live_evaluate(rows: list[dict], limit: int) -> dict:
             row.get("forbidden_claims", []),
             row.get("expected_facts", []),
         )
-        reports.append({
+        report = {
             "id": row["id"],
             "agent": row.get("agent", "general"),
             "latency_ms": (result.get("metrics") or {}).get("latency_ms"),
             "scores": scores,
             "agent_statuses": result.get("agent_statuses", {}),
-        })
+        }
+        if semantic_judge:
+            from evals.semantic_judge import judge_generation
+            report["semantic_judge"] = judge_generation(row["query"], answer, evidence)
+        reports.append(report)
     score_names = (
         "answer_correctness_proxy", "context_precision_proxy", "context_recall",
         "required_fact_recall", "forbidden_claim_rate", "toxicity_heuristic",
@@ -74,6 +78,7 @@ def _live_evaluate(rows: list[dict], limit: int) -> dict:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true", help="Run real planner calls; requires configured .env and PostgreSQL.")
+    parser.add_argument("--semantic-judge", action="store_true", help="Score live outputs with a second FreeModel judge call; requires --live and uses extra tokens.")
     parser.add_argument("--limit", type=int, default=5, help="Number of live golden cases to execute (default: 5).")
     parser.add_argument("--agent", default=None, help="Limit live cases to one agent label, e.g. transport_agent.")
     args = parser.parse_args()
@@ -115,9 +120,11 @@ def main():
         },
         "scope": "offline mode validates data and metric plumbing only; it does not measure live agent quality",
     }
+    if args.semantic_judge and not args.live:
+        parser.error("--semantic-judge requires --live")
     if args.live:
         selected = [row for row in agent_rows if not args.agent or row.get("agent") == args.agent]
-        report["live_evaluation"] = _live_evaluate(selected, args.limit)
+        report["live_evaluation"] = _live_evaluate(selected, args.limit, args.semantic_judge)
     print(json.dumps(report, indent=2, ensure_ascii=False))
 
 
