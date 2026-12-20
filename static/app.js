@@ -464,6 +464,21 @@ function renderPlaceCards(container, places, route = null) {
 }
 
 
+
+function addReportToolbar(container) {
+  if (container.querySelector('.report-toolbar')) return;
+  const toolbar = document.createElement('div');
+  toolbar.className = 'report-toolbar';
+  const print = document.createElement('button');
+  print.type = 'button';
+  print.textContent = 'Download / Print itinerary';
+  print.addEventListener('click', () => window.print());
+  const note = document.createElement('span');
+  note.textContent = 'Opens your browser print dialog · choose Save as PDF';
+  toolbar.append(print, note);
+  container.append(toolbar);
+}
+
 function mergeHotelMapPins(places, hotels) {
   const hotelPins = (Array.isArray(hotels) ? hotels : [])
     .filter((hotel) => Number.isFinite(Number(hotel.latitude)) && Number.isFinite(Number(hotel.longitude)))
@@ -490,6 +505,7 @@ function addMessage(role, text, loading = false, hotels = [], places = [], route
   const mapPlaces = mergeHotelMapPins(places, hotels);
   if (role === 'assistant' && (mapPlaces.length || (route && route.geometry))) renderPlaceCards(content, mapPlaces, route);
   if (role === 'assistant' && budgetSummary) renderBudgetCard(content, budgetSummary);
+  if (role === 'assistant' && !loading) addReportToolbar(content);
   messageList.append(row);
   messageList.scrollTo({ top: messageList.scrollHeight, behavior: 'smooth' });
   return { row, content };
@@ -590,6 +606,7 @@ async function sendMessage(message) {
         const mapPlaces = mergeHotelMapPins(placeCards, hotelCards);
         if (mapPlaces.length || (roadRoute && roadRoute.geometry)) renderPlaceCards(assistant.content, mapPlaces, roadRoute);
         if (budgetSummary) renderBudgetCard(assistant.content, budgetSummary);
+        addReportToolbar(assistant.content);
         completed = true;
       }
     };

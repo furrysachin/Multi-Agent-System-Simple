@@ -318,3 +318,19 @@ def test_budget_planning_envelopes_are_not_added_to_verified_cost_totals():
     assert result.group_total is None
     assert result.remaining is None
     assert result.complete is False
+
+
+def test_research_fallback_does_not_dump_provider_json_or_internal_metadata():
+    from travel_planner.quality import build_research_fallback
+
+    report = build_research_fallback({
+        "request_context": {"origin_city": "Pune", "destination_city": "Goa", "days": 2},
+        "live_provider_context": {
+            "status": "ok",
+            "public_hotel_offers": {"status": "no_hotels_found", "provider": "API.SH"},
+            "api_key": "must-not-be-shown",
+        },
+    })
+    assert "must-not-be-shown" not in report
+    assert '"public_hotel_offers"' not in report
+    assert "Provider transport data" not in report

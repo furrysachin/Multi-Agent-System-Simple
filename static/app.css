@@ -364,3 +364,108 @@ textarea::placeholder { color: #a1a7a1; }
   .weather-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .transport-option-card { padding: 11px; }
 }
+
+
+/* Waypoint Travel Studio — premium editorial travel interface */
+:root {
+  --ink: #17241f;
+  --muted: #718078;
+  --line: #e7ece7;
+  --sidebar: #f5f7f3;
+  --green: #1f6a4d;
+  --green-dark: #174f3a;
+  --green-pale: #e8f2ec;
+  --content-width: 1120px;
+}
+body { background: #fbfcfa; }
+.sidebar { background: #f4f6f2; border-right-color: #e6ebe5; padding: 24px 17px 16px; }
+.brand { align-items: center; gap: 11px; font-size: 16px; letter-spacing: .11em; }
+.brand > span:last-child { display: flex; flex-direction: column; gap: 1px; }
+.brand-kicker { color: #829187; font: 700 8px 'DM Sans', sans-serif; letter-spacing: .19em; }
+.brand-mark, .welcome-mark { background: #1d6248; border-radius: 10px; }
+.new-chat { height: 45px; margin-top: 32px; border-radius: 11px; box-shadow: 0 3px 12px #1c33200a; }
+.history-heading { letter-spacing: .13em; }
+.main-panel { background: #fbfcfa; }
+.topbar { height: 66px; flex-basis: 66px; padding: 0 clamp(18px, 4vw, 54px); background: rgba(255,255,255,.86); border-bottom-color: #e9eee8; }
+.topbar-title { color: #24362d; font-size: 14px; letter-spacing: -.01em; }
+.topbar-caret { color: #8b9b91; font-size: 11px; font-weight: 500; }
+.topbar-right { color: #728278; font-size: 10px; letter-spacing: .03em; }
+.conversation { max-width: var(--content-width); padding: 0 clamp(18px, 4vw, 48px); }
+.welcome { width: min(100%, 820px); margin: auto auto 0; padding: clamp(35px, 7vh, 76px) 0 42px; }
+.welcome-mark { width: 46px; height: 46px; border-radius: 15px; margin-bottom: 27px; box-shadow: 0 10px 24px #1d624822; }
+.eyebrow { color: #6b8978; font-size: 10px; letter-spacing: .19em; margin-bottom: 16px; }
+.welcome h1 { color: #1a2a22; font: 700 clamp(38px, 5.5vw, 62px)/1.08 'Manrope', sans-serif; letter-spacing: -.055em; }
+.welcome h1 em { color: #287453; font-style: normal; }
+.welcome-copy { max-width: 590px; margin: 19px 0 24px; color: #6e7d74; font-size: 14px; line-height: 1.8; }
+.welcome-proof { display: flex; flex-wrap: wrap; gap: 9px 18px; margin: 0 0 30px; color: #667a6d; font-size: 10px; font-weight: 600; }
+.welcome-proof span { display: inline-flex; align-items: center; gap: 6px; }
+.suggestions { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.suggestion { min-height: 88px; gap: 12px; padding: 16px 14px; border-color: #e4ebe4; border-radius: 13px; background: #fff; box-shadow: 0 5px 20px #1b33200a; }
+.suggestion:hover { border-color: #b9d0c0; box-shadow: 0 10px 28px #1b332014; }
+.suggestion-icon { width: 32px; height: 32px; flex-basis: 32px; border-radius: 10px; }
+.suggestion strong { font-size: 11px; }
+.suggestion small { font-size: 10px; }
+.message-list { gap: 27px; padding-top: 30px; }
+.message { gap: 14px; }
+.message-content { max-width: min(100%, 940px); font-size: 13px; line-height: 1.78; }
+.message.assistant .message-content { width: 100%; min-width: 0; }
+.message.user .message-content { max-width: min(82%, 620px); border: 1px solid #e8ece7; border-radius: 16px 16px 5px 16px; background: #f0f4ef; }
+.assistant-avatar { background: #1d6248; border-radius: 10px; }
+.composer-wrap { width: min(100% - 48px, 900px); padding: 12px 0 20px; }
+.composer { padding: 14px 14px 10px 18px; border-color: #e0e8e0; border-radius: 17px; box-shadow: 0 12px 36px #1d33200d; }
+textarea { font-size: 13px; }
+.send-button { width: 36px; height: 36px; border-radius: 11px; background: #1d6248; }
+.disclaimer { color: #98a49b; font-size: 9px; }
+.message.assistant .message-content h1 { font-size: 27px; letter-spacing: -.035em; }
+.message.assistant .message-content h2 { margin: 30px 0 13px; padding-bottom: 9px; border-bottom: 1px solid #e7ece7; color: #1d3428; font: 700 19px 'Manrope', sans-serif; letter-spacing: -.025em; }
+.message.assistant .message-content h3 { margin: 18px 0 10px; color: #244b37; font: 700 15px 'Manrope', sans-serif; }
+.message.assistant .message-content p { color: #53635a; }
+.message.assistant .message-content blockquote { padding: 12px 16px; border: 1px solid #e6eee7; border-left: 3px solid #6d9c7d; border-radius: 0 10px 10px 0; background: #f6f9f5; color: #64766a; }
+.message.assistant .message-content table { border: 1px solid #e5ebe5; border-radius: 11px; background: white; }
+.message.assistant .message-content th { color: #365342; background: #f2f6f1; }
+.message.assistant .message-content th, .message.assistant .message-content td { padding: 10px 12px; border-color: #e9eee8; }
+.message.assistant .message-content a.report-link { color: #176342; text-decoration-color: #9ebfac; }
+.transport-option-card { margin: 12px 0; padding: 16px 18px; border: 1px solid #e3ebe4; border-radius: 14px; background: #fff; box-shadow: 0 6px 20px #20392a08; }
+.transport-option-card h3 { margin-top: 0 !important; }
+.hotel-results, .place-results, .budget-summary-card { margin-top: 24px; padding: 19px; border: 1px solid #e4ebe4; border-radius: 17px; background: #fff; box-shadow: 0 8px 28px #1b332009; }
+.hotel-results > h3, .place-results > h3, .budget-summary-card > h3 { margin-bottom: 15px; color: #1c392a; font: 700 17px 'Manrope', sans-serif; }
+.hotel-card-grid, .place-card-grid { gap: 15px; }
+.hotel-card, .place-card { border-color: #e5ebe5; border-radius: 14px; box-shadow: 0 4px 16px #1b332008; transition: transform .18s ease, box-shadow .18s ease; }
+.hotel-card:hover, .place-card:hover { transform: translateY(-2px); box-shadow: 0 12px 28px #1b332012; }
+.hotel-card-image, .place-card-image { height: 185px; }
+.hotel-card-body, .place-card-body { padding: 14px 15px 16px; }
+.hotel-card-body h4, .place-card-body h4 { font-size: 14px; }
+.hotel-booking-link, .place-card-links a { display: inline-flex; align-items: center; gap: 6px; margin-top: 7px; padding: 8px 11px; border: 1px solid #d7e7db; border-radius: 9px; color: #1e6748; background: #f4f9f5; font-size: 11px; }
+.hotel-card-meta, .place-card-meta { font-size: 11px; }
+.trip-map-wrap { border-radius: 15px; border-color: #dfe8df; box-shadow: 0 5px 18px #1b33200a; }
+.trip-map { height: 440px; }
+.budget-summary-card { padding: 20px; }
+.budget-summary-total { color: #1d6248 !important; font: 800 25px 'Manrope', sans-serif; }
+.budget-envelope-track { height: 8px; border-radius: 20px; background: #edf2ed; }
+.budget-envelope-fill { border-radius: 20px; background: linear-gradient(90deg,#2e805b,#8ab69a); }
+.report-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin: 22px 0 5px; padding: 13px 0; border-top: 1px solid #e8eee8; }
+.report-toolbar button { padding: 9px 13px; border: 1px solid #dbe7dd; border-radius: 9px; color: #1d6248; background: #f6faf6; font-size: 11px; font-weight: 700; cursor: pointer; }
+.report-toolbar button:hover { border-color: #a9c6b1; background: #edf6ef; }
+.report-toolbar span { color: #87958b; font-size: 10px; }
+.image-preview-dialog { width: min(92vw, 1100px); max-width: 1100px; padding: 18px; border: 0; border-radius: 16px; background: #101a15; box-shadow: 0 25px 80px #0008; }
+.image-preview-dialog img { display: block; max-width: 100%; max-height: 78vh; margin: auto; object-fit: contain; }
+.image-preview-close { display: block; margin: 0 0 12px auto; padding: 8px 12px; border: 1px solid #ffffff33; border-radius: 8px; color: white; background: #ffffff12; cursor: pointer; }
+.photo-unavailable { display: inline-flex; align-items: center; min-height: 34px; padding: 8px 10px; border-radius: 8px; color: #7b897f; background: #f2f5f1; font-size: 10px; }
+@media (max-width: 760px) {
+  .welcome { padding: 32px 0 22px; }
+  .welcome h1 { font-size: clamp(37px, 10vw, 48px); }
+  .welcome-proof { gap: 8px 12px; font-size: 9px; }
+  .suggestions { grid-template-columns: 1fr; }
+  .suggestion { min-height: 66px; }
+  .conversation { padding: 0 16px; }
+  .trip-map { height: 290px; }
+  .hotel-results, .place-results, .budget-summary-card { padding: 14px; }
+}
+@media print {
+  body * { visibility: hidden !important; }
+  .message.assistant:last-child, .message.assistant:last-child * { visibility: visible !important; }
+  .message.assistant:last-child { position: absolute; inset: 0; width: 100%; padding: 20px; }
+  .report-toolbar, .assistant-avatar, .composer-wrap, .sidebar, .topbar { display: none !important; }
+  .trip-map { height: 320px !important; }
+  .hotel-card, .place-card, .transport-option-card { break-inside: avoid; }
+}

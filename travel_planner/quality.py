@@ -284,14 +284,31 @@ def build_research_fallback(state: dict) -> str:
         "",
         "Provider evidence is reproduced below. Flight-status records are not ticket fares; public listings and schedules are not confirmed seats.",
     ])
+    # Keep the user-facing fallback readable: never serialize provider dictionaries,
+    # credentials, API metadata or raw JSON into the trip report.
     for label, key, limit in (
-        ("Transport research", "transport_results", 3000),
-        ("Flight-status research", "flight_results", 3000),
-        ("Provider transport data", "live_provider_context", 5000),
+        ("Transport research", "transport_results", 1800),
+        ("Flight status (not a fare)", "flight_results", 900),
     ):
         value = state.get(key)
-        if value:
-            lines.extend(["", f"**{label}**", compact_writer_input(value, limit)])
+        if isinstance(value, str) and value.strip():
+            if key == "flight_results" and re.search(r"live flights|flight status|status:", value, re.I):
+                lines.extend(["", "**Flight information**", "Flight tracking information is not a ticket price or seat-availability result. Check a dated fare offer before choosing a flight."])
+            elif not value.lstrip().startswith(("{", "[")):
+                items = _tavily_items(value)
+                if items:
+                    lines.extend(["", f"**{label}**"] + ["- " + _render_research_item(item) for item in items[:4]])
+                else:
+                    lines.extend(["", f"**{label}**", compact_writer_input(value, limit)])
+    provider_context_text = state.get("live_provider_context")
+    if isinstance(provider_context_text, str) and provider_context_text.strip():
+        lines.extend(["", "**Transport research note**", compact_writer_input(provider_context_text, 700)])
+    else:
+        provider_fares = (state.get("live_provider_context") or {}).get("public_flight_fares", {})
+        if provider_fares.get("status") == "public_fare_results":
+            lines.extend(["", "**Flight fares**", "Public flight offers were returned. Compare the displayed fare and seller link in the transport options; fares can change and no seat is held."])
+        elif provider_fares.get("status") == "no_fares_found":
+            lines.extend(["", "**Flight fares**", "No matching flight fare offers were returned for these dates."])
 
     lines.extend(["", "## 3. Budget Breakdown", "", "No trip total or remaining balance is calculated without comparable, sourced costs for the required categories. Budget envelopes are adjustable planning targets only, not provider quotes."])
     if state.get("budget_results"):
@@ -301,7 +318,7 @@ def build_research_fallback(state: dict) -> str:
         for hotel in hotels[:6]:
             lines.append("- " + _render_research_item(hotel) + ". Search result only; verify property, dates, taxes and room availability directly.")
     elif state.get("accommodation_results"):
-        lines.append("Accommodation research was returned, but no individual property could be reliably extracted.\\n" + compact_writer_input(state["accommodation_results"], 1800))
+        lines.append("Accommodation search results were returned, but no property could be verified for the exact stay. Hotel prices and room availability are not confirmed.")
     else:
         lines.append("No named accommodation evidence was returned. Room inventory and live rates are not verified.")
 
@@ -341,10 +358,7 @@ def build_research_fallback(state: dict) -> str:
     else:
         lines.append("A day-wise schedule cannot be laid out until the trip duration is confirmed.")
 
-    if state.get("sightseeing_results"):
-        lines.extend(["", "**Collected sightseeing research**", compact_writer_input(state["sightseeing_results"], 3000)])
-    if state.get("food_results"):
-        lines.extend(["", "**Collected food research**", compact_writer_input(state["food_results"], 2000)])
+    # Named attractions and restaurants are rendered above as readable shortlists; raw search payloads stay internal.
     area_guidance = (
         "Geography check: Baga and Calangute are in North Goa, not South Goa. Keep North Goa and South Goa activities on separate area-based days."
         if "goa" in str(destination).casefold()
