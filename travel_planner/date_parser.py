@@ -121,18 +121,20 @@ def resolve_trip_window(query: str, today: date | None = None) -> dict:
                 int(month_match.group(1)), reference, _MONTHS[month_match.group(2).casefold()]
             )
         else:
-            month_first_pattern = r"\\b(" + "|".join(_MONTHS) + r")\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b"
+            month_first_pattern = r"\b(" + "|".join(_MONTHS) + r")\s+(\d{1,2})(?:st|nd|rd|th)?\b"
             month_first_match = re.search(month_first_pattern, text, re.IGNORECASE)
             if month_first_match:
                 start = _next_day_occurrence(
-                    int(month_first_match.group(2)), reference,
+                    int(month_first_match.group(2)),
+                    reference,
                     _MONTHS[month_first_match.group(1).casefold()],
                 )
             else:
                 day_match = re.search(
-                r"\b(?:from\s+)?(\d{1,2})(?:st|nd|rd|th)?(?:\s+(?:tareekh|tarikh|तारीख))?\s+(?:for|to|se|starting(?:\s+from)?)\s+\d{1,2}\s*(?:days?|d|din|दिन|दिवस)\b",
-                text, re.IGNORECASE,
-            )
+                    r"\b(?:from\s+)?(\d{1,2})(?:st|nd|rd|th)?(?:\s+(?:tareekh|tarikh|तारीख))?\s+(?:for|to|se|starting(?:\s+from)?)\s+\d{1,2}\s*(?:days?|d|din|दिन|दिवस)\b",
+                    text,
+                    re.IGNORECASE,
+                )
                 if day_match:
                     start = _next_day_occurrence(int(day_match.group(1)), reference)
 
