@@ -101,25 +101,17 @@ def test_writer_model_candidates_are_unique_and_skip_primary():
     ]
 
 
-def test_writer_model_candidates_have_three_default_fallbacks():
+def test_writer_model_candidates_do_not_invent_non_freemodel_fallbacks():
     from travel_planner.quality import writer_model_candidates
 
-    assert writer_model_candidates("deepseek-v4.1-flash-1017") == [
-        "claude-haiku-5.5",
-        "glm-5.3-flash",
-        "grok-4.7",
-    ]
+    assert writer_model_candidates("deepseek-v4.1-flash-1017") == []
 
 
 
-def test_writer_model_candidates_use_defaults_for_blank_setting():
+def test_writer_model_candidates_blank_setting_keeps_only_configured_primary():
     from travel_planner.quality import writer_model_candidates
 
-    assert writer_model_candidates("deepseek-v4.1-flash-1017", "") == [
-        "claude-haiku-5.5",
-        "glm-5.3-flash",
-        "grok-4.7",
-    ]
+    assert writer_model_candidates("deepseek-v4.1-flash-1017", "") == []
 
 
 def test_writer_error_diagnostic_exposes_safe_model_failure_summary():
@@ -269,3 +261,44 @@ Summary: One-day stay policy; confirm availability."""
     assert "THE LODHI" in report
     assert "OYO Home Prime Residency" in report
     assert "https://traveltriangle.com/blog/tourist-places-in-delhi" in report
+
+def test_planning_envelopes_are_targets_and_sum_to_group_budget():
+    from travel_planner.budget import planning_envelopes
+    targets = planning_envelopes(25000, "INR")
+    assert sum(targets.values()) == 25000
+    assert targets["Transport (round trip)"] == 7000
+    assert targets["Accommodation"] == 8000
+    assert targets["Emergency buffer"] == 1000
+
+
+def test_planning_envelopes_reject_non_positive_budget():
+    from travel_planner.budget import planning_envelopes
+    with pytest.raises(ValueError):
+        planning_envelopes(0)
+
+
+def test_fallback_includes_all_inclusive_calendar_days_and_dates():
+    from travel_planner.quality import build_research_fallback
+    report = build_research_fallback({
+        "request_context": {
+            "origin_city": "Pune", "destination_city": "Goa", "days": 6,
+            "declared_days": 5, "nights": 5, "travelers": 2,
+            "departure_date": "2027-01-05", "return_date": "2027-01-10",
+            "dates": "2027-01-05 to 2027-01-10",
+            "duration_warning": "User wrote 5 days, but date range spans 6 calendar days and 5 nights.",
+        },
+    })
+    assert "# Pune → Goa | 6 days / 5 nights" in report
+    assert "### Day 6 — Goa — 2027-01-10" in report
+    assert "Date/duration validation" in report
+    assert "Baga and Calangute are in North Goa" in report
+    assert "No additional trip details are required" in report
+
+
+def test_fallback_uses_budget_targets_without_claiming_quotes():
+    from travel_planner.quality import build_research_fallback
+    report = build_research_fallback({
+        "request_context": {"origin_city": "Pune", "destination_city": "Goa", "days": 2, "budget_amount": 25000, "budget_currency": "INR"},
+        "budget_results": "Planning envelopes (targets only, NOT provider quotes): Accommodation INR 8,000",
+    })
+    assert "targets only, NOT provider quotes" in report

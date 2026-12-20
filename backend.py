@@ -22,7 +22,7 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from tools.tavily_tool import tavily_search
 from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
-from travel_planner.budget import summarize_budget
+from travel_planner.budget import summarize_budget, planning_envelopes
 from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices, evidence_to_text, compact_writer_input, describe_writer_error, extract_writer_text, writer_model_candidates, build_research_fallback
 from travel_planner.providers import collect_free_travel_context
@@ -109,12 +109,29 @@ def request_analyzer(state: TravelState):
     return_date = trip_dates[1] if len(trip_dates) > 1 else None
     checkout_date = return_date
     nights = None
+    declared_days = trip_days
+    duration_warning = None
+    date_range_valid = True
     if departure_date and return_date:
         try:
-            nights = max(0, (date.fromisoformat(return_date) - date.fromisoformat(departure_date)).days)
-            if trip_days is None:
-                trip_days = nights + 1
+            nights = (date.fromisoformat(return_date) - date.fromisoformat(departure_date)).days
+            if nights <= 0:
+                date_range_valid = False
+                duration_warning = "Return date must be after departure date; date-specific transport and stay searches are withheld."
+                trip_days = None
+                nights = None
+            else:
+                calendar_days = nights + 1
+                if declared_days is not None and declared_days != calendar_days:
+                    duration_warning = (
+                        f"User wrote {declared_days} days, but {departure_date} to {return_date} "
+                        f"spans {calendar_days} calendar days and {nights} nights. "
+                        "Use the inclusive date range as the schedule source of truth."
+                    )
+                trip_days = calendar_days
         except ValueError:
+            date_range_valid = False
+            duration_warning = "The supplied travel date range is invalid."
             nights = None
     if not checkout_date and departure_date and trip_days:
         try:
@@ -137,17 +154,24 @@ def request_analyzer(state: TravelState):
         "budget_amount": float(budget_match.group(2).replace(",", "")) if budget_match else None,
         "budget_currency": budget_match.group(1) if budget_match else None,
         "days": trip_days,
+        "declared_days": declared_days,
         "nights": nights,
+        "date_range_valid": date_range_valid,
+        "duration_warning": duration_warning,
         "dates": (f"{departure_date} to {return_date}" if return_date else departure_date) or "not supplied",
     }
     return {"request_context": context}
 
 def flight_agent(state: TravelState):
+    if state.get("request_context", {}).get("date_range_valid") is False:
+        return {"flight_results": "Flight search skipped: invalid departure/return date range."}
     return {"flight_results": search_flights(state["user_query"])}
 
 def free_provider_agent(state: TravelState):
     """Collect best-effort weather, fares, hotel offers, train schedules, local places, route estimates and optional Amadeus TEST offers."""
     context = state.get("request_context", {})
+    if context.get("date_range_valid") is False:
+        return {"live_provider_context": {"status": "skipped", "reason": "Invalid departure/return date range."}}
     origin_city = context.get("origin_city")
     destination_city = context.get("destination_city")
     departure_date = context.get("departure_date")
@@ -202,11 +226,19 @@ def budget_agent(state: TravelState):
         currency=currency,
         total_budget=budget,
     )
+    envelope = planning_envelopes(budget, currency) if budget is not None else {}
+    envelope_text = (
+        " Planning envelopes (targets only, NOT provider quotes): "
+        + "; ".join(f"{label}: {currency} {amount:,.0f}" for label, amount in envelope.items())
+        + ". Revise these targets when verified fares and stay prices arrive."
+        if envelope else ""
+    )
     return {"budget_results": (
-        f"User-stated budget: {budget} {currency}." if budget is not None else "No total budget supplied."
-    ) + f" Travelers assumed: {context.get('travelers', 1)}. "
+        f"User-stated total group budget: {budget} {currency}." if budget is not None else "No total budget supplied."
+    ) + f" Travelers: {context.get('travelers', 1)}. "
       + "No provider-verified cost lines are available yet; do not calculate a remaining balance. "
-      + "Missing cost categories: " + ", ".join(summary.missing_categories) + "."}
+      + "Missing cost categories: " + ", ".join(summary.missing_categories) + "."
+      + envelope_text}
 
 def final_agent(state: TravelState):
     history = state.get("messages", [])
@@ -229,7 +261,8 @@ BUDGET ENGINE: {compact_writer_input(state.get('budget_results', ''), 600)}
 FREE PROVIDER DATA (prioritized, compact provider fields; statuses and limitations retained where possible): {compact_writer_input(state.get('live_provider_context', {}), 3000)}
 
 Rules:
-- Use the user's actual origin, destination, dates, party size and budget. Ask one essential follow-up only if a route cannot be identified; otherwise state assumptions.
+- Use the user's actual origin, destination, dates, party size and budget. Inclusive date range is authoritative: departure through return date counts as calendar days; nights equal the date difference. If a stated duration conflicts with dates, disclose it and use the date range for the day-by-day schedule. Never omit the return date.
+- If request_context.duration_warning exists, include it prominently in Trip Snapshot. If date_range_valid is false, disclose that date-specific searches were skipped and request corrected dates.
 - Produce a day-by-day itinerary with sensible nearby-area grouping, transfer time considerations, food/cafe suggestions, check-in/check-out timing guidance, and a return journey plan.
 - Clearly distinguish flight status from airfare. AviationStack is NOT a ticket-pricing or seat-availability API.
 - Tavily snippets are web research, NOT live hotel rooms, restaurant availability, train seats or confirmed prices.
@@ -239,7 +272,7 @@ Rules:
 - API.SH Skyscanner flight and hotel results are public displayed offers. State the retrieval/cached metadata and displayed currency; prices and availability can change and nothing is booked.\n- API.SH Google Maps place results can support cafe/restaurant/attraction recommendations; preserve provider names, addresses, ratings, review counts and URLs where present. Do not claim current open status unless explicitly returned.\n- Google Maps/OSRM route values are estimates for the specified mode; never describe a driving route as public transit.\n- API.SH Indian Rail results are public schedules/indicative fares only, not seat availability, PNR or booking.\n- BusPlease results are live provider-listed bus departures, operator, bus type, departure/arrival times, fares, seats-left counts, boarding/drop points and booking links. State that availability and fares can change; the traveller must recheck on the provider seat page. This application only searches and never books or pays.\n- Amadeus TEST offers are cached/limited test data, NOT live production fares or bookable inventory. Label them TEST and never mix them with public live search results.\n- Open-Meteo weather is a forecast with a limited horizon; do not present it as certainty.\n- OSRM is a driving estimate between city-centre coordinates, NOT public transport or a guaranteed ETA.\n- OpenTripMap results are POI discovery only; no live opening hours, admission prices or availability.\n- Amadeus TEST offers are cached/limited test data, NOT live production fares or bookable inventory. Label them TEST and never mix them with live prices.
 - Do not invent fares, timetables, prices, ratings, opening hours, room availability or URLs. Quote only evidence actually present and label its source and retrieval status.
 - Never claim a reservation or ticket is booked. Provide official/provider links where available.
-- Budget calculations must be based only on numeric, comparable, sourced costs. Separate group total from per-person amounts. If required categories are missing, say so and do not fabricate a remaining balance.
+- Budget calculations must be based only on numeric, comparable, sourced costs. Separate group total from per-person amounts. If required categories are missing, say so and do not fabricate a remaining balance. You may show budget engine planning envelopes as adjustable targets only, never as quotes or actual costs.
 - Mention outbound AND return transport. Explain that train/flight fare APIs need provider credentials or approved access if not configured.
 - FORMAT THE FINAL ANSWER AS A WELL-STRUCTURED TRAVEL REPORT. Use this exact section order and clear Markdown headings:
   # [Origin] → [Destination] | [Trip length] | [Travelers] | [Budget]

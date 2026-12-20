@@ -1,5 +1,6 @@
 """Deterministic final-answer guardrails and evidence checks."""
 import re
+from datetime import date, timedelta
 
 PRICE_PATTERN = re.compile(r"(?:₹|INR|USD|EUR|¥|£)\s?\d[\d,]*(?:\.\d{1,2})?", re.I)
 
@@ -95,7 +96,7 @@ def extract_writer_text(content: object) -> str:
 
 def writer_model_candidates(primary_model: str, configured: str | None = None) -> list[str]:
     """Return unique fallback model IDs, excluding the already-tried primary model."""
-    raw = configured.strip() if configured and configured.strip() else "claude-haiku-5.5,glm-5.3-flash,grok-4.7"
+    raw = configured.strip() if configured and configured.strip() else ""
     primary = primary_model.strip()
     candidates = []
     for item in raw.split(","):
@@ -247,7 +248,10 @@ def build_research_fallback(state: dict) -> str:
     if days is not None and not 1 <= days <= 30:
         days = None
     travelers = context.get("travelers") or 1
+    nights = context.get("nights")
     duration = f"{days} days" if days else "Duration not confirmed"
+    if days and isinstance(nights, int):
+        duration += f" / {nights} nights"
     budget = context.get("budget_amount")
     currency = context.get("budget_currency") or "INR"
     budget_text = f"{currency} {budget:,.0f}" if isinstance(budget, (int, float)) else "Not provided"
@@ -266,7 +270,7 @@ def build_research_fallback(state: dict) -> str:
         "",
         f"- Route: {origin} → {destination}",
         f"- Dates: {dates}",
-        f"- Duration: {duration}; nights: {context.get('nights') or 'Not provided'}",
+        f"- Duration: {duration}; nights: {nights if nights is not None else 'Not provided'}",
         f"- Travelers: {travelers}",
         f"- Budget: {budget_text}",
         "",
@@ -298,11 +302,20 @@ def build_research_fallback(state: dict) -> str:
     lines.extend(["", "## 5. Day-by-Day Itinerary", ""])
     if days:
         for day in range(1, days + 1):
-            lines.extend([f"### Day {day} — {destination}", ""])
+            day_label = f"### Day {day} — {destination}"
+            if context.get("departure_date"):
+                try:
+                    day_date = date.fromisoformat(context["departure_date"]) + timedelta(days=day - 1)
+                    day_label += f" — {day_date.isoformat()}"
+                except (TypeError, ValueError):
+                    pass
+            lines.extend([day_label, ""])
             if day == 1:
                 lines.append("**Morning:** Travel to the destination, transfer to the stay area and check in or leave luggage. Keep this flexible around the actual arrival time.")
+            elif day == days:
+                lines.append("**Morning:** Breakfast, pack and check out or leave luggage. Keep sightseeing close to the departure point and allow a transfer buffer.")
             else:
-                lines.append("**Morning:** Have breakfast and check out or leave luggage as appropriate. Keep the schedule flexible around the return departure.")
+                lines.append("**Morning:** Breakfast, then begin the day's nearby activities. Keep transfers grouped by area.")
             day_attractions = attractions[(day - 1) * 2:day * 2]
             if day_attractions:
                 lines.append("**Sightseeing:** " + " Then consider ".join(_render_research_item(item) for item in day_attractions) + ". Confirm opening days, entry rules and local travel time before visiting.")
@@ -344,6 +357,7 @@ def build_research_fallback(state: dict) -> str:
         "- Provider place/offer records: status, retrieval time and cached/live labels must be checked in the source payload.",
         "- Tavily results: attributed web research, not live inventory or confirmed prices.",
         "- No ticket or hotel has been booked.",
-        "", "## 10. One Important Follow-up", "", "What are your intended travel dates?",
+        "", "## 10. One Important Follow-up", "",
+        ("Confirm the exact travel dates before booking." if not context.get("departure_date") or not context.get("return_date") else "No additional trip details are required; recheck live prices and availability before booking."),
     ])
     return "\n".join(lines)
