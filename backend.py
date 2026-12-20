@@ -16,6 +16,7 @@ from dotenv import load_dotenv
 from langchain_core.messages import AnyMessage, HumanMessage, AIMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 from langgraph.graph import StateGraph, START, END
+from langgraph.config import get_stream_writer
 from langgraph.checkpoint.postgres import PostgresSaver
 
 from tools.tavily_tool import tavily_search
@@ -59,7 +60,7 @@ llm = ChatOpenAI(
 )
 
 
-def _invoke_writer(messages):
+def _invoke_writer(messages, on_token=None):
     """Use the documented FreeModel chat endpoint with bounded model failover."""
     primary_model = os.getenv("FREEMODEL_MODEL", "deepseek-v4.1-flash-1017").strip()
     fallback_setting = os.getenv("FREEMODEL_FALLBACK_MODELS")
@@ -75,6 +76,7 @@ def _invoke_writer(messages):
         base_url=os.getenv("FREEMODEL_BASE_URL", "https://freemodel.in/v1"),
         models=models,
         timeout=timeout,
+        on_token=on_token,
     )
 
 
@@ -271,7 +273,11 @@ Rules:
             SystemMessage(content="You are a careful travel operations planner. Ground every factual claim in supplied evidence; never fabricate live inventory or prices."),
             HumanMessage(content=prompt),
         ]
-        response, writer_fallback, writer_attempts = _invoke_writer(writer_messages)
+        stream_writer = get_stream_writer()
+        response, writer_fallback, writer_attempts = _invoke_writer(
+            writer_messages,
+            on_token=lambda token: stream_writer({"type": "token", "content": token}),
+        )
     except Exception as exc:
         fallback = build_research_fallback(state)
         fallback += f"\n\n**Writer diagnostic (safe summary):** {describe_writer_error(exc)}."
@@ -558,8 +564,11 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
             "type": "status", "stage": "research", "agent": agent,
             "status": "running", "content": label + " started in parallel.",
         }
-    for mode, chunk in travel_graph.stream(_initial_state(user_input), config=config, stream_mode=["messages", "updates"]):
-        if mode == "updates" and isinstance(chunk, dict):
+    for mode, chunk in travel_graph.stream(_initial_state(user_input), config=config, stream_mode=["messages", "updates", "custom"]):
+        if mode == "custom" and isinstance(chunk, dict):
+            if chunk.get("type") == "token" and chunk.get("content"):
+                yield chunk
+        elif mode == "updates" and isinstance(chunk, dict):
             completed.update(chunk.keys())
             for node, node_update in chunk.items():
                 if node == "free_provider_agent":
