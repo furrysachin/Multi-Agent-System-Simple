@@ -119,6 +119,7 @@ def request_analyzer(state: TravelState):
     days_match = re.search(r"(?<!\d)(\d{1,2})\s*(?:days?|din|दिन|दिवस)", query, re.I)
     origin_iata, destination_iata = parse_route(query)
     city_route = extract_city_route(query)
+    trip_days = extract_trip_days(query)
     trip_dates = extract_trip_dates(query)
     departure_date = trip_dates[0] if trip_dates else None
     return_date = trip_dates[1] if len(trip_dates) > 1 else None
