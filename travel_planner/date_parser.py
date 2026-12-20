@@ -58,3 +58,86 @@ def extract_city_route(query: str) -> tuple[str, str] | None:
     if not origin or not destination or origin.casefold() == destination.casefold():
         return None
     return origin, destination
+
+
+_MONTHS = {
+    "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
+    "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6, "jul": 7,
+    "july": 7, "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
+}
+
+
+def _next_day_occurrence(day: int, today: date, month: int | None = None) -> date:
+    """Resolve a yearless calendar day to its next valid occurrence on/after today."""
+    if not 1 <= day <= 31:
+        raise ValueError("day must be between 1 and 31")
+    if month is not None:
+        year = today.year
+        candidate = date(year, month, day)
+        if candidate < today:
+            candidate = date(year + 1, month, day)
+        return candidate
+    year, candidate_month = today.year, today.month
+    for _ in range(24):
+        try:
+            candidate = date(year, candidate_month, day)
+        except ValueError:
+            candidate = None
+        if candidate is not None and candidate >= today:
+            return candidate
+        candidate_month += 1
+        if candidate_month == 13:
+            candidate_month, year = 1, year + 1
+    raise ValueError("could not resolve day in the next 24 months")
+
+
+def resolve_trip_window(query: str, today: date | None = None) -> dict:
+    """Resolve a trip start/end window and duration without off-by-one errors.
+
+    A trip of N days starting on date D occupies D through D+N-1 and returns/
+    checks out on D+N. Thus a 5-day trip starting on the 5th returns on the 10th.
+    Dates without a year are resolved to the next occurrence relative to today.
+    """
+    reference = today or date.today()
+    text = query or ""
+    explicit = extract_trip_dates(text)
+    start: date | None = date.fromisoformat(explicit[0]) if explicit else None
+    end: date | None = date.fromisoformat(explicit[1]) if len(explicit) > 1 else None
+
+    duration_match = re.search(
+        r"\b(\d{1,2})\s*(?:days?|d|din|दिन|दिवस)\b", text, re.IGNORECASE
+    )
+    duration = int(duration_match.group(1)) if duration_match else None
+
+    if start is None:
+        month_pattern = r"(?:from\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(" + "|".join(_MONTHS) + r")\b"
+        month_match = re.search(month_pattern, text, re.IGNORECASE)
+        if month_match:
+            start = _next_day_occurrence(
+                int(month_match.group(1)), reference, _MONTHS[month_match.group(2).casefold()]
+            )
+        else:
+            day_match = re.search(
+                r"\b(?:from\s+)?(\d{1,2})(?:st|nd|rd|th)?(?=\s+(?:for|to)\s+\d{1,2}\s*(?:days?|d|din|दिन)\b)",
+                text, re.IGNORECASE,
+            )
+            if day_match:
+                start = _next_day_occurrence(int(day_match.group(1)), reference)
+
+    if start is not None and end is None and duration is not None:
+        end = start + timedelta(days=duration)
+    if start is not None and end is not None and end <= start:
+        raise ValueError("return date must be after departure date")
+    resolved_days = (end - start).days if start is not None and end is not None else duration
+    return {
+        "departure_date": start.isoformat() if start else None,
+        "return_date": end.isoformat() if end else None,
+        "days": resolved_days,
+        "nights": (end - start).days if start is not None and end is not None else None,
+        "date_basis": (
+            "explicit_dates" if len(explicit) > 1 else
+            "explicit_start_and_duration" if start and duration else
+            "resolved_yearless_date" if start else "not_available"
+        ),
+    }
