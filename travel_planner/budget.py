@@ -175,7 +175,7 @@ def summarize_budget(
         group_amount = item.amount * travelers if item.scope == "per_person" else item.amount
         totals[item.category] += group_amount
     known_total = sum(totals.values())
-    missing = sorted((set(REQUIRED_CATEGORIES) - set(totals)) | unknown)
+    missing = sorted(set(REQUIRED_CATEGORIES) - set(totals))
     complete = not missing
     remaining = round(total_budget - known_total, 2) if total_budget is not None and complete else None
     return BudgetSummary(
