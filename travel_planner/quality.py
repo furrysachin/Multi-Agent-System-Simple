@@ -107,14 +107,14 @@ def writer_model_candidates(primary_model: str, configured: str | None = None) -
 
 def _safe_exception_message(exc: Exception, limit: int = 180) -> str:
     """Return a short diagnostic while redacting common credential formats."""
-    message = re.sub(r"[\\r\\n\\t]+", " ", str(exc)).strip()
+    message = re.sub(r"[\r\n\t]+", " ", str(exc)).strip()
     message = re.sub(
-        r"(?i)(api[_ -]?key|authorization|access[_ -]?token|password)(\\s*[:=]\\s*)[^\\s,;]+",
+        r"(?i)(api[_ -]?key|authorization|access[_ -]?token|password)(\s*[:=]\s*)[^\s,;]+",
         r"\\1\\2[REDACTED]",
         message,
     )
-    message = re.sub(r"(?i)\\b(sk-[A-Za-z0-9_-]{8,})\\b", "[REDACTED_TOKEN]", message)
-    message = re.sub(r"(?i)\\bBearer\\s+[^\\s,;]+", "Bearer [REDACTED]", message)
+    message = re.sub(r"(?i)\b(sk-[A-Za-z0-9_-]{8,})\b", "[REDACTED_TOKEN]", message)
+    message = re.sub(r"(?i)\bBearer\s+[^\s,;]+", "Bearer [REDACTED]", message)
     return message[:limit]
 
 
@@ -203,6 +203,6 @@ def build_research_fallback(state: dict) -> str:
     lines.append(compact_writer_input(food, 1200) if food else "No food research was returned.")
     lines.extend(["", "## 8. Booking Checklist", "", "- [ ] Verify outbound and return transport fares and availability with the provider.", "- [ ] Confirm hotel dates, taxes, cancellation terms, and room availability.", "- [ ] Check attraction opening days and ticket requirements.", "- [ ] Recheck local transport time and weather before departure.", "- [ ] Keep booking confirmations and travel documents accessible."])
     lines.extend(["", "## 9. Sources & Data Confidence", "", "- Specialist agent outputs: collected research; details may be incomplete.", "- Provider results: use the provider's status and retrieval metadata; availability and prices can change.", "- No ticket or hotel has been booked.", "", "## 10. One Important Follow-up", "", "What are your intended travel dates?"])
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
