@@ -283,7 +283,7 @@ function renderTransportCards(container, options) {
       facts.append(noPrice);
     }
     card.append(top, title, route, facts);
-    if (option.url && /^https?:\\/\\//i.test(option.url)) {
+    if (option.url && /^https?:\/\//i.test(option.url)) {
       const link = document.createElement('a');
       link.href = option.url;
       link.target = '_blank';
