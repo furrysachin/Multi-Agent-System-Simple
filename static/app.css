@@ -206,3 +206,34 @@ textarea::placeholder { color: #a1a7a1; }
   .trip-map { height: 260px; }
   .place-card-image, .place-card-no-image { height: 175px; }
 }
+
+/* Clear, accessible links inside assistant-generated travel reports. */
+.message.assistant .message-content a.report-link {
+  display: inline;
+  color: #216b4a;
+  font-weight: 800;
+  text-decoration: underline;
+  text-decoration-color: #9fc8ad;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: color .15s ease, text-decoration-color .15s ease;
+}
+.message.assistant .message-content a.report-link::after {
+  content: " ↗";
+  display: inline-block;
+  color: #6b9279;
+  font-size: .85em;
+  font-weight: 700;
+  text-decoration: none;
+}
+.message.assistant .message-content a.report-link:hover {
+  color: #174d35;
+  text-decoration-color: #216b4a;
+}
+.message.assistant .message-content a.report-link:focus-visible {
+  outline: 2px solid #4d8c69;
+  outline-offset: 3px;
+  border-radius: 3px;
+}
