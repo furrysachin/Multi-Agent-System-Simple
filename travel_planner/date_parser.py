@@ -47,11 +47,20 @@ _ROUTE_PATTERN = re.compile(
     r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including)\b|[,?.!]|$)",
     re.IGNORECASE,
 )
+_NATURAL_ROUTE_PATTERN = re.compile(
+    r"(?:\b\d{1,2}\s*[- ]?\s*(?:days?|din|दिन|दिवस)(?:\s+(?:ka|ki|ke))?\s+)?"
+    r"([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
+    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:\d|on\b|for\b|with\b|return\b|round\b|budget\b|under\b|including\b|trip\b|travel\b)|[,?.!]|$)",
+    re.IGNORECASE,
+)
 
 
 def extract_city_route(query: str) -> tuple[str, str] | None:
-    """Extract explicit 'from CITY to CITY' names, including non-airport bus towns."""
-    match = _ROUTE_PATTERN.search(query or "")
+    """Extract explicit city routes from 'from X to Y' and 'N din ka X to Y' requests."""
+    query = query or ""
+    match = _ROUTE_PATTERN.search(query)
+    if not match:
+        match = _NATURAL_ROUTE_PATTERN.search(query)
     if not match:
         return None
     origin, destination = (part.strip(" ,.") for part in match.groups())
