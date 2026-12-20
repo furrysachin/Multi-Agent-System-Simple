@@ -98,3 +98,56 @@ def test_writer_retries_string_wrapped_gateway_error_object():
     assert response.content == "Recovered itinerary"
     assert fallback is False and attempts == 2
     assert pauses == [1.0]
+
+
+
+def test_writer_retries_read_timeout_then_recovers_same_model():
+    import requests
+
+    pauses = []
+    responses = iter([
+        requests.ReadTimeout("upstream stalled"),
+        FakeResponse({"choices": [{"message": {"content": "Recovered after timeout"}}]}),
+    ])
+
+    def fake_post(*args, **kwargs):
+        item = next(responses)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    response, fallback, attempts = invoke_freemodel_writer(
+        [HumanMessage(content="Plan two days")], api_key="fm-test-key",
+        base_url="https://freemodel.in/v1", models=["deepseek-v4.1-flash-1017"],
+        http_post=fake_post, sleep=pauses.append,
+    )
+    assert response.content == "Recovered after timeout"
+    assert fallback is False and attempts == 2
+    assert pauses == [1.0]
+
+
+def test_writer_fails_over_to_next_model_after_repeated_read_timeout():
+    import requests
+
+    pauses = []
+    responses = iter([
+        requests.ReadTimeout("primary stalled"),
+        requests.ReadTimeout("primary stalled again"),
+        FakeResponse({"choices": [{"message": {"content": "Fallback model response"}}]}),
+    ])
+
+    def fake_post(*args, **kwargs):
+        item = next(responses)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    response, fallback, attempts = invoke_freemodel_writer(
+        [HumanMessage(content="Plan two days")], api_key="fm-test-key",
+        base_url="https://freemodel.in/v1",
+        models=["deepseek-v4.1-flash-1017", "claude-haiku-5.5"],
+        http_post=fake_post, sleep=pauses.append,
+    )
+    assert response.content == "Fallback model response"
+    assert fallback is True and attempts == 3
+    assert pauses == [1.0]
