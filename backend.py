@@ -311,10 +311,8 @@ Rules:
   Show a compact Markdown table with one row per trip date and columns for date, condition, minimum/maximum temperature and precipitation chance when supplied; the client converts these rows into visual weather cards. Include only dates inside the provider forecast horizon. For dates outside the forecast horizon, say "Forecast not available"; historical climate guidance must be explicitly labelled as historical, never as a forecast.
   ## 9. Budget Dashboard
   Show the user budget prominently, category-wise transport/stay/food/local transport/activities/emergency allocation, verified actual cost separately, source/status for each amount, and a visual progress/breakdown. Use planning envelopes only as adjustable targets, not provider quotes. Calculate remaining balance or shortfall only when all required numeric costs are verified and comparable. Keep group and per-person totals distinct.
-  ## 10. Final Recommendation
-  Recommend the best evidence-supported transport, stay area/property, sightseeing sequence and total expected spend. Explicitly state whether the trip fits the budget, is likely over budget, or cannot yet be verified. List the most important missing verification.
-  ## 11. Booking Checklist
-  Use actionable Markdown checkboxes for outbound/return transport, hotel, local transport, timed tickets/activities, documents and final provider rechecks. State clearly that the application does not book, hold seats or take payments.
+  ## 10. Final Recommendation + Booking Checklist
+  Recommend the best evidence-supported transport, stay area/property, sightseeing sequence and total expected spend. Explicitly state whether the trip fits the budget, is likely over budget, or cannot yet be verified. List the most important missing verification. Finish this same section with actionable Markdown checkboxes for outbound/return transport, hotel, local transport, timed tickets/activities, documents and final provider rechecks. State clearly that the application does not book, hold seats or take payments.
 - PHOTO AND VISUAL EVIDENCE RULES:
   - Markdown images must use only exact HTTP(S) photo URLs returned in supplied provider evidence. Use the actual matching photo for the matching destination/place/hotel/restaurant. Never make up image URLs, use random images, or attach a photo to a place it does not depict.
   - Prefer distinct photos for hero, gallery, hotel cards, itinerary and restaurants. Do not duplicate an image merely to fill a layout.

@@ -334,3 +334,30 @@ def test_research_fallback_does_not_dump_provider_json_or_internal_metadata():
     assert "must-not-be-shown" not in report
     assert '"public_hotel_offers"' not in report
     assert "Provider transport data" not in report
+
+
+def test_research_fallback_uses_the_fixed_ten_section_travel_report_contract():
+    from travel_planner.quality import build_research_fallback
+
+    report = build_research_fallback({
+        "request_context": {
+            "origin_city": "Pune", "destination_city": "Goa", "days": 2,
+            "travelers": 2, "budget_amount": 25000, "budget_currency": "INR",
+        },
+    })
+    expected = [
+        "## 1. Trip Overview",
+        "## 2. Destination Photo Gallery",
+        "## 3. Transport Options",
+        "## 4. Hotel Cards with Photos",
+        "## 5. Day-wise Itinerary with Photos",
+        "## 6. Restaurants & Food",
+        "## 7. Interactive Map and Route",
+        "## 8. Weather Cards",
+        "## 9. Budget Dashboard",
+        "## 10. Final Recommendation + Booking Checklist",
+    ]
+    positions = [report.index(section) for section in expected]
+    assert positions == sorted(positions)
+    assert "planning target" in report.lower()
+    assert "does not book, hold seats or take payments" in report

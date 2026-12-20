@@ -36,9 +36,12 @@ function decorateReportSections(element) {
     /^(flight|train|bus|car|road)(\b|\s)/i.test(heading.textContent.trim())
   );
   transportHeadings.forEach((heading) => {
-    if (heading.parentElement.classList.contains('transport-option-card')) return;
+    if (heading.parentElement && heading.parentElement.classList.contains('transport-option-card')) return;
+    const parent = heading.parentNode;
+    if (!parent) return;
     const card = document.createElement('article');
     card.className = 'transport-option-card';
+    parent.insertBefore(card, heading);
     let node = heading;
     while (node) {
       if (node !== heading && node.nodeType === 1 && /^H[23]$/.test(node.tagName)) break;
@@ -46,7 +49,27 @@ function decorateReportSections(element) {
       card.append(node);
       node = next;
     }
-    heading.before(card);
+  });
+
+  // Group each dated itinerary day into a visual card. Insert the wrapper before
+  // moving its heading so it can never become its own ancestor.
+  const dayHeadings = Array.from(element.querySelectorAll('h3')).filter((heading) =>
+    /^day\s+\d+\b/i.test(heading.textContent.trim())
+  );
+  dayHeadings.forEach((heading) => {
+    if (heading.parentElement && heading.parentElement.classList.contains('itinerary-day-card')) return;
+    const parent = heading.parentNode;
+    if (!parent) return;
+    const card = document.createElement('article');
+    card.className = 'itinerary-day-card';
+    parent.insertBefore(card, heading);
+    let node = heading;
+    while (node) {
+      if (node !== heading && node.nodeType === 1 && /^H[23]$/.test(node.tagName)) break;
+      const next = node.nextSibling;
+      card.append(node);
+      node = next;
+    }
   });
 
   const weatherHeading = Array.from(element.querySelectorAll('h2')).find((heading) =>
@@ -169,9 +192,10 @@ function bindReportImages(element) {
 }
 
 function insertReportSection(container, section, headingPattern) {
+  if (!container || !section || container === section || section.contains(container)) return;
   const headings = Array.from(container.querySelectorAll('h2, h3'));
   const heading = headings.find((item) => headingPattern.test(item.textContent.trim()));
-  if (!heading) {
+  if (!heading || section.contains(heading)) {
     container.append(section);
     return;
   }
@@ -179,7 +203,7 @@ function insertReportSection(container, section, headingPattern) {
   while (cursor.nextElementSibling && !/^H[23]$/.test(cursor.nextElementSibling.tagName)) {
     cursor = cursor.nextElementSibling;
   }
-  cursor.after(section);
+  cursor.parentNode.insertBefore(section, cursor.nextElementSibling);
 }
 
 function renderBudgetCard(container, summary) {

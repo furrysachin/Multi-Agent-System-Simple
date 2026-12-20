@@ -232,18 +232,12 @@ def _render_research_item(item: dict) -> str:
 
 
 def build_research_fallback(state: dict) -> str:
-    """Build an evidence-grounded day plan if all synthesis models fail.
-
-    Named attractions and food venues are scheduled only when present in provider
-    records or attributed web research. No fares, hours, travel times or bookings
-    are invented.
-    """
+    """Build the same fixed 10-section visual report when every writer model fails."""
     context = state.get("request_context") or {}
     origin = context.get("origin_city") or context.get("origin_iata") or "Origin not identified"
     destination = context.get("destination_city") or context.get("destination_iata") or "Destination not identified"
-    days = context.get("days")
     try:
-        days = int(days) if days is not None else None
+        days = int(context.get("days")) if context.get("days") is not None else None
     except (TypeError, ValueError):
         days = None
     if days is not None and not 1 <= days <= 30:
@@ -261,7 +255,6 @@ def build_research_fallback(state: dict) -> str:
     attractions = _provider_places(provider_context, "attractions") or _tavily_items(state.get("sightseeing_results"))
     food_places = (_provider_places(provider_context, "restaurants") + _provider_places(provider_context, "cafes")) or _tavily_items(state.get("food_results"))
     hotels = _provider_places(provider_context, "hotels") or _hotel_research_items(state.get("accommodation_results"))
-
     sightseeing_text = state.get("sightseeing_results")
     food_text = state.get("food_results")
     attractions_note = (
@@ -278,77 +271,73 @@ def build_research_fallback(state: dict) -> str:
     )
 
     lines = [
-        f"# {origin} → {destination} | {duration} | {travelers} traveler(s) | {budget_text}",
+        f"# {origin} → {destination}",
+        f"**{dates} · {travelers} travellers · {duration} · {budget_text}**",
         "",
-        "> **Research-backed fallback draft:** the itinerary writer was unavailable. The schedule below uses only named places found in collected provider/web research; missing fares, opening hours and availability remain unverified.",
+        "> **Research-backed fallback:** the itinerary writer was unavailable. This report keeps the required layout and labels missing evidence instead of inventing photos, prices, schedules or availability.",
         "",
-        "## 1. Trip Snapshot & Assumptions",
+        "## 1. Trip Overview",
         "",
         f"- Route: {origin} → {destination}",
         f"- Dates: {dates}",
         f"- Duration: {duration}; nights: {nights if nights is not None else 'Not provided'}",
-        f"- Travelers: {travelers}",
-        f"- Budget: {budget_text}",
+        f"- Travellers: {travelers}",
+        f"- Total budget: {budget_text}",
+        "- Trip status: Research only; no booking or payment has been made.",
     ]
     if context.get("duration_warning"):
-        lines.extend(["", f"> **Date/duration validation:** {context['duration_warning']}"])
+        lines.extend(["", f"> **Duration clarification:** {context['duration_warning']}"])
     if context.get("date_range_valid") is False:
-        lines.extend(["", "> **Invalid date range:** date-specific transport and stay recommendations are withheld until corrected."])
-    lines.extend([
-        "",
-        "## 2. Transport Options",
-        "",
-        "Provider evidence is reproduced below. Flight-status records are not ticket fares; public listings and schedules are not confirmed seats.",
-    ])
-    # Keep the user-facing fallback readable: never serialize provider dictionaries,
-    # credentials, API metadata or raw JSON into the trip report.
+        lines.extend(["", "> **Date validation:** Date-specific transport and accommodation searches were skipped because the date range is invalid."])
+
+    lines.extend(["", "## 2. Destination Photo Gallery", ""])
+    if attractions:
+        lines.append("Provider-backed attraction listings were found; matching photos appear only when a photo URL was returned by the provider.")
+        lines.extend(["- " + _render_research_item(item) for item in attractions[:8]])
+    elif attractions_note:
+        lines.append("Sightseeing research was returned, but no verified photo URLs were supplied.")
+        lines.append(attractions_note)
+    else:
+        lines.append("Photo not provided by source — no verified destination or attraction photo URL was returned.")
+
+    lines.extend(["", "## 3. Transport Options", "",
+                  "Compare outbound and return travel below. Flight-status records are not ticket fares; public listings are not confirmed seats."])
     for label, key, limit in (
         ("Transport research", "transport_results", 1800),
-        ("Flight status (not a fare)", "flight_results", 900),
+        ("Flight information", "flight_results", 900),
     ):
         value = state.get(key)
         if isinstance(value, str) and value.strip():
             if key == "flight_results" and re.search(r"live flights|flight status|status:", value, re.I):
-                status_label = next((line.strip() for line in value.splitlines() if line.strip()), "Flight-status record")
-                lines.extend(["", "**Flight information**", status_label + " — flight-status records are not ticket fares or seat availability. Check a dated fare offer before choosing a flight."])
+                first_line = next((line.strip() for line in value.splitlines() if line.strip()), "Flight-status record")
+                lines.extend(["", "**Flight status — not an airfare**", first_line + " — flight-status records do not confirm ticket prices or seat availability."])
             elif not value.lstrip().startswith(("{", "[")):
                 items = _tavily_items(value)
+                lines.extend(["", f"**{label}**"])
                 if items:
-                    lines.extend(["", f"**{label}**"] + ["- " + _render_research_item(item) for item in items[:4]])
+                    lines.extend(["- " + _render_research_item(item) for item in items[:4]])
                 else:
-                    lines.extend(["", f"**{label}**", compact_writer_input(value, limit)])
-    provider_context_text = state.get("live_provider_context")
-    if isinstance(provider_context_text, str) and provider_context_text.strip():
-        lines.extend(["", "**Transport research note**", compact_writer_input(provider_context_text, 700)])
-    else:
-        provider_fares = (state.get("live_provider_context") or {}).get("public_flight_fares", {})
-        if provider_fares.get("status") == "public_fare_results":
-            lines.extend(["", "**Flight fares**", "Public flight offers were returned. Compare the displayed fare and seller link in the transport options; fares can change and no seat is held."])
-        elif provider_fares.get("status") == "no_fares_found":
-            lines.extend(["", "**Flight fares**", "No matching flight fare offers were returned for these dates."])
+                    lines.append(compact_writer_input(value, limit))
+    fares = provider_context.get("public_flight_fares") or {}
+    if fares.get("status") == "public_fare_results":
+        lines.extend(["", "**Flight fares**", "Public flight offers were returned. Recheck the provider's dated fare and seller link; prices can change and no seat is held."])
+    elif fares.get("status") == "no_fares_found":
+        lines.extend(["", "**Flight fares**", "No matching flight fare offers were returned for these dates."])
+    if not state.get("transport_results") and not state.get("flight_results") and fares.get("status") != "public_fare_results":
+        lines.append("No verified transport fare or schedule was returned. Check the provider links before choosing a mode.")
 
-    lines.extend(["", "## 3. Budget Breakdown", "", "No trip total or remaining balance is calculated without comparable, sourced costs for the required categories. Budget envelopes are adjustable planning targets only, not provider quotes."])
-    if state.get("budget_results"):
-        lines.extend(["", compact_writer_input(state["budget_results"], 1200)])
-    lines.extend(["", "## 4. Hotel Shortlist", ""])
+    lines.extend(["", "## 4. Hotel Cards with Photos", ""])
     if hotels:
-        for hotel in hotels[:6]:
-            lines.append("- " + _render_research_item(hotel) + ". Search result only; verify property, dates, taxes and room availability directly.")
-    elif state.get("accommodation_results"):
+        lines.extend(["- " + _render_research_item(hotel) + ". Research listing only; exact dates, guest capacity, taxes, total-stay price and room availability are not verified." for hotel in hotels[:6]])
+    else:
         raw_accommodation = state.get("accommodation_results")
         if isinstance(raw_accommodation, str) and raw_accommodation.strip() and not raw_accommodation.lstrip().startswith(("{", "[", "WEB SEARCH RESULTS")):
             lines.append("Accommodation research note: " + compact_writer_input(raw_accommodation, 500))
         else:
-            lines.append("Accommodation search results were returned, but no property could be verified for the exact stay. Hotel prices and room availability are not confirmed.")
-    else:
-        lines.append("No named accommodation evidence was returned. Room inventory and live rates are not verified.")
+            lines.append("No date-matched property, verified five-night total or room availability was returned. Photo and booking link are unavailable unless supplied by a property provider.")
+    lines.append("Do not treat a nightly-only price as the total price for the full stay.")
 
-    if attractions_note:
-        lines.extend(["", "**Sightseeing research note**", attractions_note])
-    if food_note:
-        lines.extend(["", "**Food research note**", food_note])
-
-    lines.extend(["", "## 5. Day-by-Day Itinerary", ""])
+    lines.extend(["", "## 5. Day-wise Itinerary with Photos", ""])
     if days:
         for day in range(1, days + 1):
             day_label = f"### Day {day} — {destination}"
@@ -360,55 +349,104 @@ def build_research_fallback(state: dict) -> str:
                     pass
             lines.extend([day_label, ""])
             if day == 1:
-                lines.append("**Morning:** Travel to the destination, transfer to the stay area and check in or leave luggage. Keep this flexible around the actual arrival time.")
+                lines.append("**Morning:** Travel to the destination; transfer to the stay area and check in or leave luggage. Confirm timing against the actual arrival.")
             elif day == days:
-                lines.append("**Morning:** Breakfast, pack and check out or leave luggage. Keep sightseeing close to the departure point and allow a transfer buffer.")
+                lines.append("**Morning:** Breakfast, pack and check out or leave luggage. Keep activities near the departure point and allow a transfer buffer.")
             else:
-                lines.append("**Morning:** Breakfast, then begin the day's nearby activities. Keep transfers grouped by area.")
+                lines.append("**Morning:** Breakfast, then group nearby activities together to reduce local travel.")
             day_attractions = attractions[(day - 1) * 2:day * 2]
             if day_attractions:
-                lines.append("**Sightseeing:** " + " Then consider ".join(_render_research_item(item) for item in day_attractions) + ". Confirm opening days, entry rules and local travel time before visiting.")
+                lines.append("**Afternoon:** " + " Then consider ".join(_render_research_item(item) for item in day_attractions) + ". Confirm opening days, entry rules and travel time.")
             elif attractions:
-                lines.append("**Sightseeing:** Use the remaining time for rest or a nearby option from the collected sightseeing shortlist; do not add an unverified attraction.")
+                lines.append("**Afternoon:** Keep this slot flexible or revisit a researched nearby place; no additional attraction is invented.")
             else:
-                lines.append("**Sightseeing:** No named attraction was returned in the collected research, so no stop is invented. Verify a nearby attraction before fixing this slot.")
-            if food_places:
-                lines.append("**Food:** " + _render_research_item(food_places[(day - 1) % len(food_places)]) + ". Menu prices and current opening status need confirmation.")
-            else:
-                lines.append("**Food:** No named restaurant/cafe evidence was returned; choose a convenient verified venue near the day's activity.")
+                lines.append("**Afternoon:** No named attraction was verified in the collected research. Confirm a suitable nearby stop before fixing the plan.")
+            lines.append("**Photo:** Photo not provided by source unless a matching provider image is attached to this day's place card.")
             if day == days:
-                lines.append("**Evening / return:** Allow time for checkout, transfer to the departure point and the return journey. The actual return fare and timetable must be checked for the chosen date.")
+                lines.append("**Evening / return:** Allow time for checkout, transfer to the departure point and the return journey. Confirm the return timetable and fare.")
             else:
-                lines.append("**Evening:** Return to the stay area, keep dinner nearby and avoid a late cross-city transfer.")
+                lines.append("**Evening:** Return to the stay area; choose a nearby dinner option and avoid an unnecessary cross-city transfer.")
             lines.append("")
     else:
-        lines.append("A day-wise schedule cannot be laid out until the trip duration is confirmed.")
+        lines.append("A dated day-by-day schedule cannot be laid out until the trip duration is confirmed.")
 
-    # Named attractions and restaurants are rendered above as readable shortlists; raw search payloads stay internal.
+    lines.extend(["## 6. Restaurants & Food", ""])
+    if food_places:
+        lines.extend(["- " + _render_research_item(item) + ". Check cuisine, menu prices for two and current opening hours directly; search results are not reservations." for item in food_places[:8]])
+    elif food_note:
+        lines.append(food_note)
+        lines.append("No verified restaurant photo, menu price or opening status was supplied.")
+    else:
+        lines.append("No named restaurant/cafe with verified menu pricing was returned. Food photos and prices are unavailable from the supplied evidence.")
+
+    lines.extend(["", "## 7. Interactive Map and Route", ""])
+    road = provider_context.get("road_route") or {}
+    if road.get("status") == "estimate":
+        lines.append(f"- Driving estimate: {road.get('origin', origin)} → {road.get('destination', destination)}")
+        if road.get("distance_km") is not None:
+            lines.append(f"- Distance: {road['distance_km']} km")
+        if road.get("duration_hours") is not None:
+            lines.append(f"- Estimated driving time: {road['duration_hours']} hours")
+        lines.append("- This is a road-routing estimate, not a bus/train timetable or cab quote.")
+    else:
+        lines.append("Map pins and route geometry are unavailable because no usable provider coordinates/route were returned. No coordinates or ETAs have been guessed.")
+
+    lines.extend(["", "## 8. Weather Cards", ""])
+    weather = provider_context.get("weather") or provider_context.get("weather_forecast") or {}
+    if isinstance(weather, dict) and weather.get("status") == "forecast":
+        lines.append("A provider forecast was returned. Use only the dates inside its forecast horizon and recheck closer to departure.")
+        daily = weather.get("daily") or {}
+        dates_list = daily.get("time") or []
+        mins = daily.get("temperature_2m_min") or []
+        maxs = daily.get("temperature_2m_max") or []
+        rain = daily.get("precipitation_probability_max") or []
+        lines.extend(["| Date | Min | Max | Rain chance |", "|---|---:|---:|---:|"])
+        for index, day_date in enumerate(dates_list[:16]):
+            values = [day_date, mins[index] if index < len(mins) else "—",
+                      maxs[index] if index < len(maxs) else "—",
+                      rain[index] if index < len(rain) else "—"]
+            lines.append("| " + " | ".join(str(value) for value in values) + " |")
+    else:
+        lines.append("Forecast not available for the requested travel dates. Check a current forecast closer to departure; historical climate information must not be presented as a forecast.")
+
+    lines.extend(["", "## 9. Budget Dashboard", "",
+                  "Budget targets are planning limits only, not supplier quotes. Verified actual costs and remaining balance are withheld when required categories are missing."])
+    budget_results = state.get("budget_results")
+    if isinstance(budget_results, str) and budget_results.strip():
+        lines.append(compact_writer_input(budget_results, 1200))
+    elif isinstance(budget_results, dict) and budget_results:
+        lines.append("Budget engine returned structured results; only verified comparable costs should populate actuals.")
+    if isinstance(budget, (int, float)) and budget > 0:
+        try:
+            from travel_planner.budget import planning_envelopes
+            envelopes = planning_envelopes(float(budget), currency)
+            lines.extend(["", "| Category | Planning target |", "|---|---:|"])
+            lines.extend([f"| {label} | {currency} {amount:,.0f} |" for label, amount in envelopes.items()])
+            lines.append(f"| **Total budget** | **{currency} {budget:,.0f}** |")
+        except (ImportError, ValueError, TypeError):
+            lines.append(f"Total group budget: {budget_text}. Category allocations unavailable.")
+    else:
+        lines.append("Total budget was not supplied; no category allocations are calculated.")
+
+    lines.extend(["", "## 10. Final Recommendation + Booking Checklist", ""])
     area_guidance = (
-        "Geography check: Baga and Calangute are in North Goa, not South Goa. Keep North Goa and South Goa activities on separate area-based days."
+        "For Goa, Baga and Calangute are in North Goa; keep them separate from South Goa stops."
         if "goa" in str(destination).casefold()
-        else "Compare named areas by distance to the itinerary and departure point."
+        else "Choose a stay area that reduces transfers between the verified attractions and departure point."
     )
+    lines.append(area_guidance)
+    lines.append("Best option cannot yet be confirmed until dated return transport, total-stay hotel pricing and local transport costs are verified.")
     lines.extend([
-        "", "## 6. Where to Stay / Area Guide", "",
-        area_guidance + " Search snippets are not confirmed rooms or rates.",
-        "", "## 7. Booking Checklist", "",
-        "- [ ] Verify outbound and return transport fares, schedules and availability with the provider.",
-        "- [ ] Confirm hotel dates, taxes, cancellation terms and room availability.",
-        "- [ ] Check attraction opening days, entry rules and ticket requirements.",
-        "- [ ] Recheck local travel times and weather before departure.",
+        "",
+        "- [ ] Confirm outbound and return transport fares, schedules and availability.",
+        "- [ ] Confirm the hotel for the full date range, guest count, taxes and cancellation terms.",
+        "- [ ] Confirm local transport and route costs before adding distant attractions.",
+        "- [ ] Check activity opening days, entry fees and timed tickets.",
+        "- [ ] Recheck weather and provider availability close to departure.",
         "- [ ] Keep booking confirmations and travel documents accessible.",
-        "", "## 8. Contingencies & Important Notes", "",
-        "- Keep arrival/departure days flexible for delays and check-in/check-out.",
-        "- Confirm weather, closures and local traffic close to the travel date.",
-        "- This app searches and plans only; it does not book or pay.",
-        "", "## 9. Sources & Data Confidence", "",
-        "- Flight-status provider data: route/status evidence only, not airfare.",
-        "- Provider place/offer records: status, retrieval time and cached/live labels must be checked in the source payload.",
-        "- Tavily results: attributed web research, not live inventory or confirmed prices.",
-        "- No ticket or hotel has been booked.",
-        "", "## 10. One Important Follow-up", "",
+        "",
+        "This planner only researches and plans; it does not book, hold seats or take payments.",
+        "No ticket or hotel has been booked.",
         ("Confirm the exact travel dates before booking." if not context.get("departure_date") or not context.get("return_date") else "No additional trip details are required; recheck live prices and availability before booking."),
     ])
     return "\n".join(lines)
