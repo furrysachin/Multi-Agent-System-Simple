@@ -36,6 +36,25 @@ function renderAssistantMarkdown(element, markdown) {
     element.innerHTML = window.DOMPurify.sanitize(
       window.marked.parse(markdown, { breaks: true, gfm: true })
     );
+
+    // Make report links safe, visually obvious, and open separately from the trip report.
+    element.querySelectorAll('a[href]').forEach((link) => {
+      let parsedUrl;
+      try {
+        parsedUrl = new URL(link.getAttribute('href'), window.location.origin);
+      } catch {
+        link.removeAttribute('href');
+        return;
+      }
+      if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+        link.removeAttribute('href');
+        return;
+      }
+      link.href = parsedUrl.href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.classList.add('report-link');
+    });
   } else {
     element.textContent = markdown;
   }
