@@ -40,3 +40,11 @@ def test_destination_only_does_not_silently_assume_origin(monkeypatch):
     result = flight_tool.search_flights("Plan a 5-day trip to Japan")
     assert "specify your departure city" in result.lower()
     assert "No default origin is configured" in result
+
+
+def test_goa_city_name_does_not_resolve_to_genoa_airport_code():
+    assert parse_route("Find flights from PNQ to GOA for Goa, India") == ("PNQ", "GOI")
+
+
+def test_explicit_genoa_is_not_rewritten_to_goa_india():
+    assert parse_route("Find flights from PNQ to GOA in Genoa, Italy") == ("PNQ", "GOA")
