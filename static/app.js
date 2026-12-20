@@ -236,7 +236,7 @@ function renderHotelCards(container, hotels) {
 function createPlaceCard(place) {
   const card = document.createElement('article');
   card.className = 'place-card';
-  if (place.image_url && /^https?:\\/\\//i.test(place.image_url)) {
+  if (place.image_url && /^https?:\/\//i.test(place.image_url)) {
     const image = document.createElement('img');
     image.className = 'place-card-image';
     image.src = place.image_url;
@@ -271,7 +271,7 @@ function createPlaceCard(place) {
   body.append(details);
   const links = document.createElement('div');
   links.className = 'place-card-links';
-  if (place.directions_url && /^https?:\\/\\//i.test(place.directions_url)) {
+  if (place.directions_url && /^https?:\/\//i.test(place.directions_url)) {
     const directions = document.createElement('a');
     directions.href = place.directions_url;
     directions.target = '_blank';
@@ -279,7 +279,7 @@ function createPlaceCard(place) {
     directions.textContent = 'Directions ↗';
     links.append(directions);
   }
-  if (place.website && /^https?:\\/\\//i.test(place.website)) {
+  if (place.website && /^https?:\/\//i.test(place.website)) {
     const website = document.createElement('a');
     website.href = place.website;
     website.target = '_blank';
