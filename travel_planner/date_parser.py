@@ -73,11 +73,14 @@ def _next_day_occurrence(day: int, today: date, month: int | None = None) -> dat
     if not 1 <= day <= 31:
         raise ValueError("day must be between 1 and 31")
     if month is not None:
-        year = today.year
-        candidate = date(year, month, day)
-        if candidate < today:
-            candidate = date(year + 1, month, day)
-        return candidate
+        for year_offset in range(8):
+            try:
+                candidate = date(today.year + year_offset, month, day)
+            except ValueError:
+                continue
+            if candidate >= today:
+                return candidate
+        raise ValueError("could not resolve day/month in the next eight years")
     year, candidate_month = today.year, today.month
     for _ in range(24):
         try:
@@ -118,12 +121,20 @@ def resolve_trip_window(query: str, today: date | None = None) -> dict:
                 int(month_match.group(1)), reference, _MONTHS[month_match.group(2).casefold()]
             )
         else:
-            day_match = re.search(
+            month_first_pattern = r"\\b(" + "|".join(_MONTHS) + r")\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b"
+            month_first_match = re.search(month_first_pattern, text, re.IGNORECASE)
+            if month_first_match:
+                start = _next_day_occurrence(
+                    int(month_first_match.group(2)), reference,
+                    _MONTHS[month_first_match.group(1).casefold()],
+                )
+            else:
+                day_match = re.search(
                 r"\b(?:from\s+)?(\d{1,2})(?:st|nd|rd|th)?(?:\s+(?:tareekh|tarikh|तारीख))?\s+(?:for|to|se|starting(?:\s+from)?)\s+\d{1,2}\s*(?:days?|d|din|दिन|दिवस)\b",
                 text, re.IGNORECASE,
             )
-            if day_match:
-                start = _next_day_occurrence(int(day_match.group(1)), reference)
+                if day_match:
+                    start = _next_day_occurrence(int(day_match.group(1)), reference)
 
     if start is not None and end is None and duration is not None:
         end = start + timedelta(days=duration)
