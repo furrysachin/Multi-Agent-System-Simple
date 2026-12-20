@@ -469,3 +469,22 @@ textarea { font-size: 13px; }
   .trip-map { height: 320px !important; }
   .hotel-card, .place-card, .transport-option-card { break-inside: avoid; }
 }
+
+
+.transport-results { margin: 22px 0 8px; padding: 18px; border: 1px solid #e3ebe4; border-radius: 17px; background: #fff; box-shadow: 0 8px 28px #1b332009; }
+.transport-results > h3 { margin: 0 0 14px; color: #1c392a; font: 700 17px 'Manrope', sans-serif; }
+.transport-card-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 13px; }
+.transport-card { min-width: 0; padding: 15px; border: 1px solid #e6ece6; border-radius: 13px; background: #fff; }
+.transport-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.transport-mode { padding: 5px 8px; border-radius: 7px; color: #236344; background: #edf6ef; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; }
+.transport-status { color: #849188; font-size: 9px; text-align: right; }
+.transport-card h4 { margin: 0 0 5px; color: #24392d; font: 700 14px 'Manrope',sans-serif; }
+.transport-route { margin: 0 0 12px !important; color: #718077; font-size: 11px; }
+.transport-facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+.transport-facts > div { display: flex; flex-direction: column; gap: 3px; padding: 8px; border-radius: 8px; background: #f6f8f5; }
+.transport-facts span { color: #89958c; font-size: 9px; }
+.transport-facts strong { color: #31473a; font-size: 11px; overflow-wrap: anywhere; }
+.transport-no-price { grid-column: 1 / -1; margin: 0 !important; color: #8b7860 !important; font-size: 10px !important; }
+.transport-booking-link { display: inline-flex; margin-top: 12px; padding: 8px 11px; border: 1px solid #d7e7db; border-radius: 9px; color: #1e6748; background: #f4f9f5; font-size: 10px; font-weight: 700; text-decoration: none; }
+.transport-booking-link:hover { background: #eaf4ec; }
+@media (max-width: 560px) { .transport-card-grid { grid-template-columns: 1fr; } .transport-results { padding: 14px; } }

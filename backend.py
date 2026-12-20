@@ -621,6 +621,116 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
     return cards
 
 
+
+def _transport_cards_from_provider_context(provider_context: dict) -> list[dict]:
+    """Normalize returned flight, train, bus and road evidence into safe display cards."""
+    cards: list[dict] = []
+
+    def find_value(value, keys):
+        if isinstance(value, dict):
+            for key in keys:
+                candidate = value.get(key)
+                if candidate not in (None, ""):
+                    return candidate
+            for candidate in value.values():
+                found = find_value(candidate, keys)
+                if found not in (None, ""):
+                    return found
+        elif isinstance(value, list):
+            for candidate in value:
+                found = find_value(candidate, keys)
+                if found not in (None, ""):
+                    return found
+        return None
+
+    def price_label(item, currency="INR"):
+        value = find_value(item, ("total", "amount", "price", "fare", "grand_total"))
+        if isinstance(value, dict):
+            amount = value.get("amount") or value.get("value") or value.get("total")
+            code = value.get("currency") or currency
+            return f"{code} {amount}" if amount is not None else None
+        if isinstance(value, (str, int, float)):
+            return f"{currency} {value}"
+        return None
+
+    flight_payload = provider_context.get("public_flight_fares") or {}
+    if flight_payload.get("status") == "public_fare_results":
+        for offer in flight_payload.get("flights") or flight_payload.get("itineraries") or []:
+            if not isinstance(offer, dict):
+                continue
+            link = find_value(offer, ("deep_link", "booking_url", "web_url", "url"))
+            cards.append({
+                "mode": "Flight", "title": find_value(offer, ("airline_name", "airline", "carrier_name", "name")) or "Flight offer",
+                "route": f"{flight_payload.get('origin', '')} → {flight_payload.get('destination', '')}".strip(" →"),
+                "date": flight_payload.get("departure_date"),
+                "price": price_label(offer, flight_payload.get("currency") or "INR"),
+                "duration": find_value(offer, ("duration", "total_duration")),
+                "departure": find_value(offer, ("departure_time", "departure")),
+                "arrival": find_value(offer, ("arrival_time", "arrival")),
+                "url": link if isinstance(link, str) and link.startswith(("https://", "http://")) else None,
+                "source": flight_payload.get("provider") or "Flight provider",
+                "status": "Provider offer · recheck before booking",
+            })
+            if len(cards) >= 8:
+                break
+
+    for key, direction in (("indian_trains", "Outbound"), ("indian_return_trains", "Return")):
+        payload = provider_context.get(key) or {}
+        if payload.get("status") != "schedule_results":
+            continue
+        for train in payload.get("trains") or []:
+            if not isinstance(train, dict):
+                continue
+            link = find_value(train, ("booking_url", "url", "deep_link"))
+            cards.append({
+                "mode": "Train", "title": find_value(train, ("train_name", "name", "train_number", "number")) or "Train service",
+                "route": f"{payload.get('origin', '')} → {payload.get('destination', '')}".strip(" →"),
+                "date": payload.get("date"), "price": price_label(train),
+                "departure": find_value(train, ("departure_time", "departure")),
+                "arrival": find_value(train, ("arrival_time", "arrival")),
+                "duration": find_value(train, ("duration", "travel_time")),
+                "url": link if isinstance(link, str) and link.startswith(("https://", "http://")) else None,
+                "source": payload.get("provider") or "Indian Railways data",
+                "status": f"{direction} schedule · seats not verified",
+            })
+            if len(cards) >= 14:
+                break
+
+    for key, direction in (("busplease_buses", "Outbound"), ("busplease_return_buses", "Return")):
+        payload = provider_context.get(key) or {}
+        if payload.get("status") != "bus_results":
+            continue
+        for bus in payload.get("buses") or []:
+            if not isinstance(bus, dict):
+                continue
+            link = find_value(bus, ("booking_url", "seat_url", "url", "deep_link"))
+            cards.append({
+                "mode": "Bus", "title": find_value(bus, ("operator", "operator_name", "name", "bus_type")) or "Bus service",
+                "route": f"{payload.get('origin', '')} → {payload.get('destination', '')}".strip(" →"),
+                "date": payload.get("journey_date"), "price": price_label(bus),
+                "departure": find_value(bus, ("departure_time", "departure")),
+                "arrival": find_value(bus, ("arrival_time", "arrival")),
+                "duration": find_value(bus, ("duration", "travel_time")),
+                "url": link if isinstance(link, str) and link.startswith(("https://", "http://")) else None,
+                "source": "BusPlease", "status": f"{direction} listing · recheck seats and fare",
+            })
+            if len(cards) >= 20:
+                break
+
+    road = provider_context.get("road_route") or {}
+    if road.get("status") == "estimate":
+        cards.append({
+            "mode": "Car / Road", "title": "Self-drive route estimate",
+            "route": f"{road.get('origin', '')} → {road.get('destination', '')}".strip(" →"),
+            "distance": f"{road.get('distance_km')} km" if road.get("distance_km") is not None else None,
+            "duration": f"{road.get('duration_hours')} hours" if road.get("duration_hours") is not None else None,
+            "price": None,
+            "url": "https://www.google.com/maps/dir/?api=1&origin=" + quote(str(road.get("origin", ""))) + "&destination=" + quote(str(road.get("destination", ""))) + "&travelmode=driving",
+            "source": road.get("provider") or "Road routing provider",
+            "status": "Driving estimate · not a cab quote",
+        })
+    return cards
+
 def stream_travel_agent(user_input: str, thread_id: str | None = None):
     """Yield stage updates, LLM token chunks and final usage metrics over SSE."""
     started_at = time.perf_counter()
@@ -692,6 +802,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "type": "done",
         "thread_id": thread_id,
         "hotel_cards": _hotel_cards_from_provider_context(provider_context),
+        "transport_cards": _transport_cards_from_provider_context(provider_context),
         "place_cards": _place_cards_from_provider_context(provider_context),
         "map_points": [
             {"name": p["name"], "latitude": p["latitude"], "longitude": p["longitude"],

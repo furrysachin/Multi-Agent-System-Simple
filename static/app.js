@@ -235,6 +235,80 @@ function renderBudgetCard(container, summary) {
   insertReportSection(container, section, /^9\./);
 }
 
+
+function renderTransportCards(container, options) {
+  if (!Array.isArray(options) || !options.length || container.querySelector('.transport-results')) return;
+  const section = document.createElement('section');
+  section.className = 'transport-results';
+  const heading = document.createElement('h3');
+  heading.textContent = 'Live transport options';
+  section.append(heading);
+  const grid = document.createElement('div');
+  grid.className = 'transport-card-grid';
+  options.forEach((option) => {
+    const card = document.createElement('article');
+    card.className = 'transport-card';
+    const top = document.createElement('div');
+    top.className = 'transport-card-top';
+    const mode = document.createElement('span');
+    mode.className = 'transport-mode';
+    mode.textContent = option.mode || 'Transport';
+    const status = document.createElement('span');
+    status.className = 'transport-status';
+    status.textContent = option.status || 'Provider result';
+    top.append(mode, status);
+    const title = document.createElement('h4');
+    title.textContent = option.title || option.mode || 'Travel option';
+    const route = document.createElement('p');
+    route.className = 'transport-route';
+    route.textContent = option.route || 'Route not provided';
+    const facts = document.createElement('div');
+    facts.className = 'transport-facts';
+    [['Date', option.date], ['Departure', option.departure], ['Arrival', option.arrival],
+      ['Duration', option.duration], ['Distance', option.distance], ['Group fare', option.price]]
+      .filter(([, value]) => value !== null && value !== undefined && String(value).trim())
+      .forEach(([label, value]) => {
+        const fact = document.createElement('div');
+        const caption = document.createElement('span');
+        caption.textContent = label;
+        const strong = document.createElement('strong');
+        strong.textContent = String(value);
+        fact.append(caption, strong);
+        facts.append(fact);
+      });
+    if (!option.price) {
+      const noPrice = document.createElement('p');
+      noPrice.className = 'transport-no-price';
+      noPrice.textContent = 'Fare not returned by provider';
+      facts.append(noPrice);
+    }
+    card.append(top, title, route, facts);
+    if (option.url && /^https?:\\/\\//i.test(option.url)) {
+      const link = document.createElement('a');
+      link.href = option.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.className = 'transport-booking-link';
+      link.textContent = option.mode === 'Car / Road' ? 'Open driving directions ↗' : 'View provider option ↗';
+      card.append(link);
+    } else {
+      const unavailable = document.createElement('span');
+      unavailable.className = 'hotel-no-link';
+      unavailable.textContent = 'Provider booking link not supplied';
+      card.append(unavailable);
+    }
+    if (option.source) {
+      const source = document.createElement('small');
+      source.className = 'place-card-source';
+      source.textContent = 'Source: ' + option.source;
+      card.append(source);
+    }
+    grid.append(card);
+  });
+  section.append(grid);
+  insertReportSection(container, section, /^3\\./);
+}
+
 function renderHotelCards(container, hotels) {
   const section = document.createElement('section');
   section.className = 'hotel-results';
@@ -492,7 +566,7 @@ function mergeHotelMapPins(places, hotels) {
   return [...(Array.isArray(places) ? places : []), ...hotelPins];
 }
 
-function addMessage(role, text, loading = false, hotels = [], places = [], route = null, budgetSummary = null) {
+function addMessage(role, text, loading = false, hotels = [], places = [], route = null, budgetSummary = null, transportCards = []) {
   const row = document.createElement('div');
   row.className = `message ${role}${loading ? ' loading' : ''}`;
   if (role === 'assistant') row.innerHTML = iconMarkup();
@@ -507,6 +581,7 @@ function addMessage(role, text, loading = false, hotels = [], places = [], route
     content.textContent = text;
   }
   row.append(content);
+  if (role === 'assistant' && transportCards.length) renderTransportCards(content, transportCards);
   if (role === 'assistant' && hotels.length) renderHotelCards(content, hotels);
   const mapPlaces = mergeHotelMapPins(places, hotels);
   if (role === 'assistant' && (mapPlaces.length || (route && route.geometry))) renderPlaceCards(content, mapPlaces, route);
@@ -520,7 +595,7 @@ function addMessage(role, text, loading = false, hotels = [], places = [], route
 function renderMessages() {
   messageList.replaceChildren();
   welcome.hidden = activeChat.messages.length > 0;
-  activeChat.messages.forEach(({ role, text, hotels = [], places = [], route = null, budgetSummary = null }) => addMessage(role, text, false, hotels, places, route, budgetSummary));
+  activeChat.messages.forEach(({ role, text, hotels = [], places = [], route = null, budgetSummary = null, transportCards = [] }) => addMessage(role, text, false, hotels, places, route, budgetSummary, transportCards));
   renderChatList();
 }
 
@@ -565,6 +640,7 @@ async function sendMessage(message) {
   let placeCards = [];
   let roadRoute = null;
   let budgetSummary = null;
+  let transportCards = [];
 
   try {
     const response = await fetch('/chat/stream', {
@@ -608,6 +684,8 @@ async function sendMessage(message) {
         placeCards = Array.isArray(event.place_cards) ? event.place_cards : [];
         roadRoute = event.road_route || null;
         budgetSummary = event.budget_summary || null;
+        transportCards = Array.isArray(event.transport_cards) ? event.transport_cards : [];
+        if (transportCards.length) renderTransportCards(assistant.content, transportCards);
         if (hotelCards.length) renderHotelCards(assistant.content, hotelCards);
         const mapPlaces = mergeHotelMapPins(placeCards, hotelCards);
         if (mapPlaces.length || (roadRoute && roadRoute.geometry)) renderPlaceCards(assistant.content, mapPlaces, roadRoute);
@@ -629,13 +707,13 @@ async function sendMessage(message) {
     if (buffer.trim()) handleEvent(buffer);
 
     if (!answer) throw new Error('The assistant returned an empty response. Check server logs.');
-    chat.messages.push({ role: 'assistant', text: answer, hotels: hotelCards, places: placeCards, route: roadRoute, budgetSummary });
+    chat.messages.push({ role: 'assistant', text: answer, hotels: hotelCards, places: placeCards, route: roadRoute, budgetSummary, transportCards });
   } catch (error) {
     const errorText = error.message || 'Could not reach the assistant. Please try again.';
     const finalText = answer ? answer + '\n\n' + errorText : errorText;
     assistant.content.classList.remove('stream-status');
     renderAssistantMarkdown(assistant.content, finalText);
-    chat.messages.push({ role: 'assistant', text: finalText, hotels: hotelCards, places: placeCards, route: roadRoute });
+    chat.messages.push({ role: 'assistant', text: finalText, hotels: hotelCards, places: placeCards, route: roadRoute, transportCards });
   } finally {
     assistant.row.classList.remove('streaming');
     sendButton.disabled = false;
