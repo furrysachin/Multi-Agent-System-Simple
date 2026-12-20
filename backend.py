@@ -27,7 +27,12 @@ from travel_planner.research import build_research_queries
 from travel_planner.budget import summarize_budget, extract_provider_cost_lines, normalize_currency
 from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices, evidence_to_text
-from travel_planner.providers import collect_free_travel_context
+from travel_planner.providers import (
+    get_weather, get_road_route, get_google_maps_route, get_places,
+    search_public_flight_fares, search_public_hotel_offers,
+    search_indian_trains, search_google_maps_places,
+    search_amadeus_test_fares, search_amadeus_test_hotels,
+)
 from travel_planner.busplease import search_buses
 from travel_planner.date_parser import extract_trip_dates, extract_city_route, resolve_trip_window
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
@@ -71,7 +76,9 @@ class TravelState(TypedDict, total=False):
     sightseeing_results: str
     budget_results: str
     budget_summary: dict
-    live_provider_context: dict
+    live_provider_context: Annotated[dict, operator.or_]
+    weather_results: dict
+    route_results: dict
     final_answer: str
     verification_warnings: list[str]
     llm_calls: int
@@ -111,42 +118,58 @@ def request_analyzer(state: TravelState):
     }
     return {"request_context": context}
 
-def flight_agent(state: TravelState):
-    return {"flight_results": search_flights(state["user_query"])}
+def _safe_provider_call(provider: str, worker):
+    """Keep one provider failure local to its owning specialist agent."""
+    try:
+        return worker()
+    except Exception as exc:
+        logging.warning("%s lookup failed: %s", provider, type(exc).__name__)
+        return {"status": "provider_error", "provider": provider, "reason": type(exc).__name__}
 
-def free_provider_agent(state: TravelState):
-    """Collect best-effort weather, fares, hotel offers, train schedules, local places, route estimates and optional Amadeus TEST offers."""
+
+def flight_agent(state: TravelState):
+    """Owns flight status and flight-fare research only."""
     context = state.get("request_context", {})
-    origin_city = context.get("origin_city")
-    destination_city = context.get("destination_city")
+    origin_iata = context.get("origin_iata")
+    destination_iata = context.get("destination_iata")
     departure_date = context.get("departure_date")
     return_date = context.get("return_date")
-    checkout_date = context.get("checkout_date") or return_date
-    result = collect_free_travel_context(
-        origin=origin_city,
-        destination=destination_city or state["user_query"],
-        departure_date=departure_date,
-        travelers=context.get("travelers", 1),
-        origin_iata=context.get("origin_iata"),
-        destination_iata=context.get("destination_iata"),
-        return_date=return_date,
-        trip_days=context.get("days"),
-    )
-    if origin_city and destination_city and departure_date:
-        result["busplease_buses"] = search_buses(
-            origin_city, destination_city, departure_date
-        )
-        if checkout_date:
-            result["busplease_return_buses"] = search_buses(
-                destination_city, origin_city, checkout_date
-            )
-    else:
-        result["busplease_buses"] = {
-            "status": "not_requested",
-            "provider": "BusPlease",
-            "reason": "Recognized origin city, destination city and departure date are required.",
-        }
-    return {"live_provider_context": result}
+    travelers = context.get("travelers", 1)
+    provider_data = {
+        "public_flight_fares": _safe_provider_call(
+            "API.SH Skyscanner Flights",
+            lambda: search_public_flight_fares(origin_iata, destination_iata, departure_date, return_date, travelers),
+        ),
+        "flight_test_offers": _safe_provider_call(
+            "Amadeus TEST",
+            lambda: search_amadeus_test_fares(origin_iata, destination_iata, departure_date, travelers, return_date),
+        ),
+    }
+    return {
+        "flight_results": search_flights(state["user_query"]),
+        "live_provider_context": provider_data,
+    }
+
+
+def weather_agent(state: TravelState):
+    """Owns destination weather and forecast research only."""
+    destination = state.get("request_context", {}).get("destination_city")
+    result = _safe_provider_call("Open-Meteo", lambda: get_weather(destination))
+    return {"weather_results": result, "live_provider_context": {"weather": result}}
+
+
+def route_agent(state: TravelState):
+    """Owns origin-to-destination road and map route estimates only."""
+    context = state.get("request_context", {})
+    origin, destination = context.get("origin_city"), context.get("destination_city")
+    road = _safe_provider_call("OSRM", lambda: get_road_route(origin, destination)) if origin and destination else {
+        "status": "not_requested", "provider": "OSRM", "reason": "Both cities are required."
+    }
+    maps = _safe_provider_call("API.SH Google Maps", lambda: get_google_maps_route(origin, destination)) if origin and destination else {
+        "status": "not_requested", "provider": "API.SH Google Maps"
+    }
+    result = {"road_route": road, "google_maps_route": maps}
+    return {"route_results": result, "live_provider_context": result}
 
 def _research_agent(name: str):
     def run(state: TravelState):
@@ -158,7 +181,60 @@ def _research_agent(name: str):
             travelers=context.get("travelers", 1),
         )
         result = tavily_search(queries[name], max_results=5)
-        return {f"{name}_results": result}
+        provider_data = {}
+        destination = context.get("destination_city") or state["user_query"]
+        origin = context.get("origin_city")
+        departure = context.get("departure_date")
+        checkout = context.get("checkout_date") or context.get("return_date")
+        travelers = context.get("travelers", 1)
+        if name == "accommodation":
+            provider_data["public_hotel_offers"] = _safe_provider_call(
+                "API.SH Skyscanner Hotels",
+                lambda: search_public_hotel_offers(destination, departure, checkout, travelers),
+            )
+            provider_data["hotel_test_offers"] = _safe_provider_call(
+                "Amadeus Hotel TEST",
+                lambda: search_amadeus_test_hotels(context.get("destination_iata"), departure, checkout, travelers),
+            )
+        elif name == "transport":
+            provider_data["indian_trains"] = _safe_provider_call(
+                "API.SH Indian Railways",
+                lambda: search_indian_trains(origin, destination, departure),
+            )
+            provider_data["indian_return_trains"] = _safe_provider_call(
+                "API.SH Indian Railways",
+                lambda: search_indian_trains(destination, origin, checkout) if checkout else {"status": "not_requested", "provider": "API.SH Indian Railways"},
+            )
+            provider_data["busplease_buses"] = _safe_provider_call(
+                "BusPlease",
+                lambda: search_buses(origin, destination, departure) if origin and departure else {"status": "not_requested", "provider": "BusPlease", "reason": "Origin, destination and departure date are required."},
+            )
+            provider_data["busplease_return_buses"] = _safe_provider_call(
+                "BusPlease",
+                lambda: search_buses(destination, origin, checkout) if origin and checkout else {"status": "not_requested", "provider": "BusPlease"},
+            )
+        elif name == "food":
+            provider_data["cafes"] = _safe_provider_call(
+                "API.SH Google Maps",
+                lambda: search_google_maps_places(destination, "cafes"),
+            )
+            provider_data["restaurants"] = _safe_provider_call(
+                "API.SH Google Maps",
+                lambda: search_google_maps_places(destination, "restaurants"),
+            )
+        elif name == "sightseeing":
+            provider_data["attractions"] = _safe_provider_call(
+                "API.SH Google Maps",
+                lambda: search_google_maps_places(destination, "tourist attractions"),
+            )
+            provider_data["places"] = _safe_provider_call(
+                "OpenTripMap",
+                lambda: get_places(destination),
+            )
+        update = {f"{name}_results": result}
+        if provider_data:
+            update["live_provider_context"] = provider_data
+        return update
     return run
 
 def budget_agent(state: TravelState):
@@ -377,9 +453,13 @@ workflow.add_node("flight_agent", safe_agent_node(
     "flight_agent", flight_agent, "flight_results", timeout_seconds=25, max_attempts=2,
     fallback="[Flight research unavailable; no fare or seat availability verified.]",
 ))
-workflow.add_node("free_provider_agent", safe_agent_node(
-    "free_provider_agent", free_provider_agent, "live_provider_context", timeout_seconds=65, max_attempts=2,
-    fallback={"status": "unavailable", "reason": "Provider research timed out or failed."},
+workflow.add_node("weather_agent", safe_agent_node(
+    "weather_agent", weather_agent, "weather_results", timeout_seconds=25, max_attempts=1,
+    fallback={"status": "unavailable", "provider": "Open-Meteo"},
+))
+workflow.add_node("route_agent", safe_agent_node(
+    "route_agent", route_agent, "route_results", timeout_seconds=30, max_attempts=1,
+    fallback={"status": "unavailable", "reason": "Route provider unavailable."},
 ))
 workflow.add_node("accommodation_agent", safe_agent_node(
     "accommodation_agent", _research_agent("accommodation"), "accommodation_results", timeout_seconds=30, max_attempts=2,
@@ -607,7 +687,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     agent_statuses: dict = {}
     stage_names = {
         "flight_agent": "Flight status research",
-        "free_provider_agent": "Flight/hotel fares, trains, buses, weather, places and route APIs",
+        "weather_agent": "Destination weather forecast",
+        "route_agent": "Origin-to-destination road and map route estimates",
         "accommodation_agent": "Accommodation research",
         "transport_agent": "Outbound and return transport research",
         "food_agent": "Food and cafe research",
@@ -622,8 +703,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         if mode == "updates" and isinstance(chunk, dict):
             completed.update(chunk.keys())
             for node, node_update in chunk.items():
-                if node == "free_provider_agent":
-                    provider_context = node_update.get("live_provider_context", {})
+                if node_update.get("live_provider_context"):
+                    provider_context.update(node_update.get("live_provider_context") or {})
                 if node == "budget_agent":
                     budget_summary = node_update.get("budget_summary", {})
                 agent_statuses.update(node_update.get("agent_statuses") or {})
