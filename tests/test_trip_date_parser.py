@@ -58,3 +58,8 @@ def test_rejects_invalid_or_missing_trip_duration():
     assert extract_trip_days("Plan a 0-day trip") is None
     assert extract_trip_days("Plan a 90-day trip") is None
     assert extract_trip_days("Plan a trip to Goa") is None
+
+def test_extracts_duration_from_goa_to_delhi_chat_request():
+    from travel_planner.date_parser import extract_trip_days
+
+    assert extract_trip_days("5 din ka goa to delhi trip") == 5
