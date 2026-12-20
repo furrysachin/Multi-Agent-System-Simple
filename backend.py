@@ -106,9 +106,18 @@ def request_analyzer(state: TravelState):
     departure_date = trip_dates[0] if trip_dates else None
     return_date = trip_dates[1] if len(trip_dates) > 1 else None
     checkout_date = return_date
+    nights = None
+    if departure_date and return_date:
+        try:
+            nights = max(0, (date.fromisoformat(return_date) - date.fromisoformat(departure_date)).days)
+            if trip_days is None:
+                trip_days = nights + 1
+        except ValueError:
+            nights = None
     if not checkout_date and departure_date and trip_days:
         try:
             checkout_date = (date.fromisoformat(departure_date) + timedelta(days=max(1, trip_days))).isoformat()
+            nights = max(0, (date.fromisoformat(checkout_date) - date.fromisoformat(departure_date)).days)
         except ValueError:
             checkout_date = None
     origin_city = _airport_city(origin_iata) or (city_route[0] if city_route else None)
@@ -126,6 +135,7 @@ def request_analyzer(state: TravelState):
         "budget_amount": float(budget_match.group(2).replace(",", "")) if budget_match else None,
         "budget_currency": budget_match.group(1) if budget_match else None,
         "days": trip_days,
+        "nights": nights,
         "dates": (f"{departure_date} to {return_date}" if return_date else departure_date) or "not supplied",
     }
     return {"request_context": context}
