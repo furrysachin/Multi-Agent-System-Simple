@@ -330,7 +330,7 @@ function renderTransportCards(container, options) {
     grid.append(card);
   });
   section.append(grid);
-  insertReportSection(container, section, /^3\\./);
+  insertReportSection(container, section, /^3\./);
 }
 
 function renderHotelCards(container, hotels) {
