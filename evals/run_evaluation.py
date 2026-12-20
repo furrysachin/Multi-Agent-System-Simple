@@ -20,7 +20,13 @@ def main():
         for line in dataset_path.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
-    errors = validate_golden_dataset(rows)
+    agent_dataset_path = Path(__file__).parent / "datasets" / "agent_golden.jsonl"
+    agent_rows = [
+        json.loads(line)
+        for line in agent_dataset_path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    errors = validate_golden_dataset(rows) + validate_golden_dataset(agent_rows)
     if errors:
         raise SystemExit("Golden dataset validation failed:\n- " + "\n- ".join(errors))
 
@@ -31,6 +37,8 @@ def main():
 
     print(json.dumps({
         "dataset_cases": len(rows),
+        "agent_golden_cases": len(agent_rows),
+        "agent_counts": {agent: sum(row.get("agent") == agent for row in agent_rows) for agent in sorted({row.get("agent", "unknown") for row in agent_rows})},
         "dataset_validation": "passed",
         "intent_counts": {
             intent: sum(row["intent"] == intent for row in rows)
