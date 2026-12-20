@@ -44,7 +44,12 @@ AIRPORTS_BY_IATA = airportsdata.load("IATA")
 def _airport_city(iata: str | None) -> str | None:
     if not iata:
         return None
-    airport = AIRPORTS_BY_IATA.get(iata.upper(), {})
+    code = iata.upper()
+    # Goa has two commercial airports; airport database city labels may be
+    # Dabolim/Mopa, but every travel provider needs the destination city Goa.
+    if code in {"GOI", "GOX"}:
+        return "Goa"
+    airport = AIRPORTS_BY_IATA.get(code, {})
     return airport.get("city") or airport.get("name") or iata
 
 load_dotenv()
