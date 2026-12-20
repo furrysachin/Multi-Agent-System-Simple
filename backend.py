@@ -450,7 +450,7 @@ workflow = StateGraph(TravelState)
 workflow.add_node("request_analyzer", request_analyzer)
 # Independent research workers run concurrently with bounded retries and deadlines.
 workflow.add_node("flight_agent", safe_agent_node(
-    "flight_agent", flight_agent, "flight_results", timeout_seconds=25, max_attempts=2,
+    "flight_agent", flight_agent, "flight_results", timeout_seconds=35, max_attempts=2,
     fallback="[Flight research unavailable; no fare or seat availability verified.]",
 ))
 workflow.add_node("weather_agent", safe_agent_node(
@@ -462,19 +462,19 @@ workflow.add_node("route_agent", safe_agent_node(
     fallback={"status": "unavailable", "reason": "Route provider unavailable."},
 ))
 workflow.add_node("accommodation_agent", safe_agent_node(
-    "accommodation_agent", _research_agent("accommodation"), "accommodation_results", timeout_seconds=30, max_attempts=2,
+    "accommodation_agent", _research_agent("accommodation"), "accommodation_results", timeout_seconds=45, max_attempts=2,
     fallback="[Accommodation research unavailable; live rooms and prices are not verified.]",
 ))
 workflow.add_node("transport_agent", safe_agent_node(
-    "transport_agent", _research_agent("transport"), "transport_results", timeout_seconds=30, max_attempts=2,
+    "transport_agent", _research_agent("transport"), "transport_results", timeout_seconds=55, max_attempts=2,
     fallback="[Transport research unavailable; schedules and fares are not verified.]",
 ))
 workflow.add_node("food_agent", safe_agent_node(
-    "food_agent", _research_agent("food"), "food_results", timeout_seconds=30, max_attempts=2,
+    "food_agent", _research_agent("food"), "food_results", timeout_seconds=45, max_attempts=2,
     fallback="[Food research unavailable; venue details are not verified.]",
 ))
 workflow.add_node("sightseeing_agent", safe_agent_node(
-    "sightseeing_agent", _research_agent("sightseeing"), "sightseeing_results", timeout_seconds=30, max_attempts=2,
+    "sightseeing_agent", _research_agent("sightseeing"), "sightseeing_results", timeout_seconds=45, max_attempts=2,
     fallback="[Sightseeing research unavailable; hours and ticket prices are not verified.]",
 ))
 workflow.add_node("budget_agent", safe_agent_node(
