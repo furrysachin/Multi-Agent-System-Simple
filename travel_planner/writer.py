@@ -88,6 +88,19 @@ def invoke_freemodel_writer(messages, *, api_key: str, base_url: str,
                 usage = payload.get("usage")
                 metadata = {"token_usage": usage} if isinstance(usage, dict) else {}
                 return AIMessage(content=content, response_metadata=metadata), model_name != models[0], request_count
+            except requests.Timeout:
+                # Retry transient read/connect timeouts once, then fail over.
+                if retry == 0:
+                    pause(1.0)
+                    continue
+                errors.append((model_name, "ReadTimeout"))
+                break
+            except requests.ConnectionError:
+                if retry == 0:
+                    pause(1.0)
+                    continue
+                errors.append((model_name, "ConnectionError"))
+                break
             except Exception as exc:
                 errors.append((model_name, describe_writer_error(exc).strip(" ()")))
                 break
