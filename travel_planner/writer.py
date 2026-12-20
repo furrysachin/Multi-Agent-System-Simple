@@ -53,7 +53,8 @@ def _stream_completion(response, on_token: Callable[[str], None]) -> tuple[str, 
         if not choices or not isinstance(choices[0], dict):
             continue
         delta = choices[0].get("delta") or {}
-        text = extract_writer_text(delta.get("content") if isinstance(delta, dict) else None)
+        raw_content = delta.get("content") if isinstance(delta, dict) else None
+        text = raw_content if isinstance(raw_content, str) else extract_writer_text(raw_content)
         if text:
             parts.append(text)
             on_token(text)
