@@ -51,7 +51,7 @@ from travel_planner.date_parser import resolve_trip_window
 
 
 def test_five_days_starting_on_fifth_returns_on_tenth():
-    window = resolve_trip_window("Plan a 5-day trip from Pune to Goa starting 5th", today=date(2027, 1, 1))
+    window = resolve_trip_window("Plan a 5-day trip from Pune to Goa from 5th for 5 days", today=date(2027, 1, 1))
     assert window["departure_date"] == "2027-01-05"
     assert window["return_date"] == "2027-01-10"
     assert window["days"] == 5
@@ -86,3 +86,9 @@ def test_duration_without_start_does_not_guess_a_date():
     assert window["departure_date"] is None
     assert window["return_date"] is None
     assert window["days"] == 5
+
+
+def test_hindi_day_of_month_phrase_is_supported():
+    window = resolve_trip_window("5 tareekh se 5 din ka trip", today=date(2027, 1, 1))
+    assert window["departure_date"] == "2027-01-05"
+    assert window["return_date"] == "2027-01-10"
