@@ -686,7 +686,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     writing_status_sent = False
     agent_statuses: dict = {}
     stage_names = {
-        "flight_agent": "Flight status research",
+        "flight_agent": "Flight and fare research",
         "weather_agent": "Destination weather forecast",
         "route_agent": "Origin-to-destination road and map route estimates",
         "accommodation_agent": "Accommodation research",
@@ -718,6 +718,23 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                         stage_names[node] + f" ended with {outcome}; continuing with available results."
                     )
                     yield {"type": "status", "stage": "research", "agent": node, "status": outcome, "content": message}
+                    result_keys = {
+                        "flight_agent": "flight_results",
+                        "accommodation_agent": "accommodation_results",
+                        "transport_agent": "transport_results",
+                        "food_agent": "food_results",
+                        "sightseeing_agent": "sightseeing_results",
+                        "weather_agent": "weather_results",
+                        "route_agent": "route_results",
+                    }
+                    result_value = node_update.get(result_keys.get(node, ""))
+                    if result_value is not None:
+                        yield {
+                            "type": "agent_result",
+                            "agent": node,
+                            "status": outcome,
+                            "content": _prompt_value(result_value, 320),
+                        }
                 if node == "budget_agent":
                     outcome = (node_update.get("agent_statuses") or {}).get("budget_agent", {}).get("status", "success")
                     yield {"type": "status", "stage": "budget", "agent": node, "status": outcome,
