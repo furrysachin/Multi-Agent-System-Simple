@@ -364,16 +364,6 @@ def parse_route(query: str):
         arr = codes[1].upper()
         return dep, arr
 
-    # Parse the route before loose city-mention matching. This handles both
-    # "from Goa to Delhi" and conversational forms such as "5 din ka Goa to Delhi".
-    city_route = extract_city_route(q)
-    if city_route:
-        dep_iata = resolve_location_to_iata(city_route[0])
-        arr_iata = resolve_location_to_iata(city_route[1])
-        if dep_iata and arr_iata:
-            return dep_iata, arr_iata
-
-
     # Pattern: from X to Y
     match = re.search(
         r"\bfrom\s+(.+?)\s+\bto\s+(.+?)(?:\s+(?:on|for|under|including|with|in|at)\b|[.!?]|$)",
@@ -403,6 +393,15 @@ def parse_route(query: str):
         arr_iata = resolve_location_to_iata(dest_text)
 
         return dep_iata, arr_iata
+
+    # Parse explicit "from X to Y" and anchored natural forms such as
+    # "5 din ka Goa to Delhi" only after the reverse "to Y from X" form.
+    city_route = extract_city_route(q)
+    if city_route:
+        dep_iata = resolve_location_to_iata(city_route[0])
+        arr_iata = resolve_location_to_iata(city_route[1])
+        if dep_iata and arr_iata:
+            return dep_iata, arr_iata
 
     # Pattern: flights from X
     match = re.search(r"\bfrom\s+(.+?)(?:[.!?]|$)", q_lower)
