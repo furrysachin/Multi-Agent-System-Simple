@@ -80,6 +80,15 @@ def main():
 
     rows, agent_rows = _load_rows()
     errors = validate_golden_dataset(rows) + validate_golden_dataset(agent_rows)
+    required_specialists = {
+        "flight_agent", "accommodation_agent", "transport_agent", "food_agent",
+        "sightseeing_agent", "weather_agent", "route_agent", "budget_agent",
+        "final_agent", "verification_agent",
+    }
+    covered_specialists = {row.get("agent") for row in agent_rows}
+    missing_specialists = sorted(required_specialists - covered_specialists)
+    if missing_specialists:
+        errors.append("missing specialist golden coverage: " + ", ".join(missing_specialists))
     if errors:
         raise SystemExit("Golden dataset validation failed:\n- " + "\n- ".join(errors))
 
