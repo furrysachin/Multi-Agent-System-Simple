@@ -460,7 +460,7 @@ function renderPlaceCards(container, places, route = null) {
     insertReportSection(container, food, /^6\./);
   }
 
-  insertReportSection(container, mapSection, /^7\\./);
+  insertReportSection(container, mapSection, /^7\./);
 }
 
 
