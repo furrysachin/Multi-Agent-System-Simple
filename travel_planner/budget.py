@@ -168,7 +168,6 @@ def summarize_budget(
         if item.currency.upper() != currency.upper():
             continue
         if item.amount is None or item.amount < 0 or item.scope == "unknown":
-            unknown.add(item.category)
             continue
         group_amount = item.amount * travelers if item.scope == "per_person" else item.amount
         totals[item.category] += group_amount
