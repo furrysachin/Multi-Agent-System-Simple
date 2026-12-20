@@ -179,3 +179,49 @@ def test_research_fallback_contains_days_and_preserves_collected_evidence():
     assert "Hotel research snippet" in report
     assert "No ticket or hotel has been booked." in report
     assert "₹" not in report
+
+
+
+def test_two_day_fallback_builds_specific_evidence_backed_itinerary_and_keeps_transport():
+    from travel_planner.quality import build_research_fallback
+
+    report = build_research_fallback({
+        "request_context": {
+            "origin_city": "Goa", "destination_city": "Delhi", "days": 2,
+            "travelers": 1, "dates": "Not provided",
+        },
+        "flight_results": "Live flights from GOI to DEL\\nAirline: Air India\\nStatus: scheduled",
+        "transport_results": "Rome2Rio route research for Goa to Delhi",
+        "sightseeing_results": (
+            "WEB SEARCH RESULTS ONLY\\n\\n"
+            "1. Red Fort\\nSource: https://example.com/red-fort\\nSummary: Historic fort in Delhi.\\n\\n"
+            "2. India Gate\\nSource: https://example.com/india-gate\\nSummary: War memorial in New Delhi."
+        ),
+        "food_results": (
+            "WEB SEARCH RESULTS ONLY\\n\\n"
+            "1. Dolma Aunty Momos\\nSource: https://example.com/dolma\\nSummary: Lajpat Nagar food stop."
+        ),
+    })
+    assert "### Day 1 — Delhi" in report
+    assert "### Day 2 — Delhi" in report
+    assert "Red Fort" in report
+    assert "India Gate" in report
+    assert "Dolma Aunty Momos" in report
+    assert "Live flights from GOI to DEL" in report
+    assert "Rome2Rio route research for Goa to Delhi" in report
+    assert "https://example.com/red-fort" in report
+    assert "Flight-status records are not ticket fares" in report
+
+
+def test_fallback_uses_provider_places_when_available():
+    from travel_planner.quality import build_research_fallback
+
+    report = build_research_fallback({
+        "request_context": {"origin_city": "Pune", "destination_city": "Jaipur", "days": 2},
+        "live_provider_context": {
+            "attractions": {"status": "place_results", "places": [{"name": "Hawa Mahal", "address": "Jaipur, Rajasthan"}]},
+            "restaurants": {"status": "place_results", "places": [{"name": "Lassiwala", "address": "MI Road, Jaipur"}]},
+        },
+    })
+    assert "Hawa Mahal" in report
+    assert "Lassiwala" in report
