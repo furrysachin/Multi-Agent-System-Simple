@@ -225,3 +225,47 @@ def test_fallback_uses_provider_places_when_available():
     })
     assert "Hawa Mahal" in report
     assert "Lassiwala" in report
+
+
+
+def test_fallback_extracts_nested_delhi_attractions_and_food_from_realistic_tavily_snippets():
+    from travel_planner.quality import build_research_fallback
+
+    sightseeing = """WEB SEARCH RESULTS ONLY
+1. 76 Places To Visit In Delhi NCR In 2026
+Source: https://traveltriangle.com/blog/tourist-places-in-delhi
+Summary: # 76 Places To Visit In Delhi NCR To Explore In 2026
+### 1. Red Fort – Pride Of Mughal Dynasty
+* Location: Netaji Subhash Marg, New Delhi
+* Entry fee: INR 35 for Indians
+### 2. India Gate
+* Location: New Delhi"""
+
+    food = """WEB SEARCH RESULTS ONLY
+1. 13 Most Famous Places In Delhi For Food
+Source: https://www.thedelhitours.com/blog/famous-food-places-in-delhi
+Summary: # Famous Food Places in Delhi
+## 2- Dolma Aunty ke Momos, Lajpat Nagar
+A plate costs roughly INR 80–190."""
+
+    accommodation = """WEB SEARCH RESULTS ONLY
+1. THE LODHI, NEW DELHI — THE COMPLETE GUIDE
+Source: https://southdelhi.com/the-lodhi-new-delhi-complete-guide
+Summary: # The Lodhi, Lodhi Colony
+Starting Price: INR 22,000–60,000 per night.
+2. OYO Home Prime Residency, Near Max Hospital
+Source: https://example.com/oyo-prime
+Summary: One-day stay policy; confirm availability."""
+
+    report = build_research_fallback({
+        "request_context": {"origin_city": "Goa", "destination_city": "Delhi", "days": 2},
+        "sightseeing_results": sightseeing,
+        "food_results": food,
+        "accommodation_results": accommodation,
+    })
+    assert "Red Fort" in report
+    assert "India Gate" in report
+    assert "Dolma Aunty ke Momos" in report
+    assert "THE LODHI" in report
+    assert "OYO Home Prime Residency" in report
+    assert "https://traveltriangle.com/blog/tourist-places-in-delhi" in report
