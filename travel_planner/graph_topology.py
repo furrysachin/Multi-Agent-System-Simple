@@ -2,16 +2,17 @@
 
 RESEARCH_AGENTS = (
     "flight_agent",
-    "free_provider_agent",
     "accommodation_agent",
     "transport_agent",
     "food_agent",
     "sightseeing_agent",
+    "weather_agent",
+    "route_agent",
 )
 
 
 def add_travel_workflow_edges(workflow, end_node) -> None:
-    """Wire parallel research, then dependent budget, writing and verification."""
+    """Fan out single-responsibility specialists, then join before budget/writing."""
     for agent_name in RESEARCH_AGENTS:
         workflow.add_edge("request_analyzer", agent_name)
     workflow.add_edge(list(RESEARCH_AGENTS), "budget_agent")
