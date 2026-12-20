@@ -18,6 +18,7 @@ With the same .env and PostgreSQL configuration as the app:
 \`\`\`powershell
 python -m evals.run_evaluation --live --limit 5
 python -m evals.run_evaluation --live --limit 30
+python -m evals.run_evaluation --live --semantic-judge --limit 5
 \`\`\`
 
 This runs actual planner calls and reports answer, evidence, status and latency per golden case. It consumes provider credits and FreeModel tokens. Start with a small limit.
@@ -38,7 +39,7 @@ The full planner graph still executes for each selected case; the label filters 
 - answer_correctness_proxy: required-fact recall penalized by forbidden-claim matches.
 - toxicity_heuristic: a small high-risk phrase screen.
 
-The generator metrics are deterministic proxies. They are useful for regressions and CI, but they are **not** semantic RAGAS/DeepEval scores and the toxicity screen is **not** a trained toxicity classifier. Do not use them as a substitute for human review or a semantic LLM judge. The live mode records real planner outputs; the current lexical metrics still need a stronger semantic judge before quality thresholds are treated as production gates.
+The offline generator metrics are deterministic proxies. The optional `--live --semantic-judge` mode makes a second, sequential FreeModel call per case to score semantic context precision, context recall, answer correctness and toxicity (0=safe, 1=toxic). This is an LLM-as-judge, not an official RAGAS/DeepEval implementation or a trained toxicity classifier; calibrate it against human-labelled examples before treating thresholds as production gates.
 
 ## Agent boundaries
 
