@@ -81,3 +81,20 @@ def test_writer_never_echoes_provider_error_body():
         assert "secret body" not in str(exc)
     else:
         raise AssertionError("Expected writer failure")
+
+
+
+def test_writer_retries_string_wrapped_gateway_error_object():
+    pauses = []
+    responses = iter([
+        FakeResponse(': upstream failure {"error":{"message":"The model returned no answer this time."}}', 200),
+        FakeResponse({"choices": [{"message": {"content": "Recovered itinerary"}}]}),
+    ])
+    response, fallback, attempts = invoke_freemodel_writer(
+        [HumanMessage(content="Plan two days")], api_key="fm-test-key",
+        base_url="https://freemodel.in/v1", models=["deepseek-v4.1-flash-1017"],
+        http_post=lambda *args, **kwargs: next(responses), sleep=pauses.append,
+    )
+    assert response.content == "Recovered itinerary"
+    assert fallback is False and attempts == 2
+    assert pauses == [1.0]
