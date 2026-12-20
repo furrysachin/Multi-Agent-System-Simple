@@ -5,7 +5,8 @@ import uuid
 import time
 import json
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 from typing import Annotated, TypedDict
 from urllib.parse import quote
 import operator
@@ -28,7 +29,7 @@ from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices, evidence_to_text
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
-from travel_planner.date_parser import extract_trip_dates, extract_city_route
+from travel_planner.date_parser import extract_trip_dates, extract_city_route, resolve_trip_window
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
 from travel_planner.agent_runtime import run_agent_safely, safe_agent_node
 from travel_planner.graph_topology import add_travel_workflow_edges
@@ -84,16 +85,13 @@ def request_analyzer(state: TravelState):
     days_match = re.search(r"(?<!\d)(\d{1,2})\s*(?:days?|din|दिन|दिवस)", query, re.I)
     origin_iata, destination_iata = parse_route(query)
     city_route = extract_city_route(query)
-    trip_dates = extract_trip_dates(query)
-    departure_date = trip_dates[0] if trip_dates else None
-    return_date = trip_dates[1] if len(trip_dates) > 1 else None
-    trip_days = int(days_match.group(1)) if days_match else None
+    trip_window = resolve_trip_window(
+        query, today=datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    )
+    departure_date = trip_window.get("departure_date")
+    return_date = trip_window.get("return_date")
+    trip_days = trip_window.get("days") or (int(days_match.group(1)) if days_match else None)
     checkout_date = return_date
-    if not checkout_date and departure_date and trip_days:
-        try:
-            checkout_date = (date.fromisoformat(departure_date) + timedelta(days=max(1, trip_days))).isoformat()
-        except ValueError:
-            checkout_date = None
     origin_city = _airport_city(origin_iata) or (city_route[0] if city_route else None)
     destination_city = _airport_city(destination_iata) or (city_route[1] if city_route else None)
     context = {
@@ -104,7 +102,7 @@ def request_analyzer(state: TravelState):
         "departure_date": departure_date,
         "return_date": return_date,
         "checkout_date": checkout_date,
-        "return_date_basis": "user_provided" if return_date else ("derived_from_trip_days" if checkout_date else "not_available"),
+        "return_date_basis": trip_window.get("date_basis", "not_available"),
         "travelers": int(travelers_match.group(1)) if travelers_match else 1,
         "budget_amount": float(budget_match.group(2).replace(",", "")) if budget_match else None,
         "budget_currency": budget_match.group(1) if budget_match else None,
