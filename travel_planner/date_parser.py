@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 
 _DATE_PATTERNS = (
     (re.compile(r"\b20\d{2}-\d{1,2}-\d{1,2}\b"), ("%Y-%m-%d",)),
@@ -106,7 +106,7 @@ def resolve_trip_window(query: str, today: date | None = None) -> dict:
     end: date | None = date.fromisoformat(explicit[1]) if len(explicit) > 1 else None
 
     duration_match = re.search(
-        r"\b(\d{1,2})\s*(?:days?|d|din|दिन|दिवस)\b", text, re.IGNORECASE
+        r"\b(\d{1,2})\s*[-]?\s*(?:days?|d|din|दिन|दिवस)\b", text, re.IGNORECASE
     )
     duration = int(duration_match.group(1)) if duration_match else None
 
