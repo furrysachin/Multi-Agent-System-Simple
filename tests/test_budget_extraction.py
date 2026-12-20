@@ -109,3 +109,28 @@ def test_ignores_non_live_or_ambiguous_provider_prices():
 )
 def test_currency_symbols_are_normalized(symbol, expected):
     assert normalize_currency(symbol) == expected
+
+
+def test_flight_quote_is_displayed_but_not_summed_when_scope_is_ambiguous():
+    context = {
+        "public_flight_fares": {
+            "status": "public_fare_results",
+            "currency": "INR",
+            "return_date": "2027-01-10",
+            "retrieved_at": "2026-12-20T10:00:00Z",
+            "flights": [
+                {"price": 5200, "offers": [{"url": "https://example.com/flight"}]},
+                {"price": 6100, "offers": []},
+            ],
+        }
+    }
+    lines = extract_provider_cost_lines(context)
+    assert len(lines) == 1
+    assert lines[0].category == "round_trip_transport"
+    assert lines[0].amount == 5200
+    assert lines[0].scope == "unknown"
+    summary = summarize_budget(lines, travelers=2, currency="INR", total_budget=25000)
+    assert summary.group_total is None
+    assert summary.remaining is None
+    assert "outbound_transport" in summary.missing_categories
+    assert "return_transport" in summary.missing_categories
