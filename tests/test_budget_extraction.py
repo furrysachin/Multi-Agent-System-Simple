@@ -134,3 +134,4 @@ def test_flight_quote_is_displayed_but_not_summed_when_scope_is_ambiguous():
     assert summary.remaining is None
     assert "outbound_transport" in summary.missing_categories
     assert "return_transport" in summary.missing_categories
+    assert "round_trip_transport" not in summary.missing_categories
