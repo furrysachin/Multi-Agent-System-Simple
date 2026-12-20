@@ -77,8 +77,12 @@ def safe_agent_node(
             timeout_seconds=timeout_seconds,
             max_attempts=max_attempts,
         )
-        return {
-            result_key: result if result is not None else fallback,
-            "agent_statuses": {agent_name: status},
-        }
+        if isinstance(result, dict) and result_key in result:
+            # Specialist workers may publish their own result plus a disjoint
+            # live_provider_context fragment; LangGraph merges those fragments.
+            update = dict(result)
+        else:
+            update = {result_key: result if result is not None else fallback}
+        update["agent_statuses"] = {agent_name: status}
+        return update
     return node
