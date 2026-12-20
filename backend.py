@@ -23,7 +23,7 @@ from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
 from travel_planner.budget import summarize_budget
 from travel_planner.schemas import CostLine
-from travel_planner.quality import validate_sources, find_unsupported_prices, evidence_to_text, compact_writer_input, describe_writer_error, extract_writer_text, writer_model_candidates
+from travel_planner.quality import validate_sources, find_unsupported_prices, evidence_to_text, compact_writer_input, describe_writer_error, extract_writer_text, writer_model_candidates, build_research_fallback
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
 from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_days
@@ -89,7 +89,7 @@ def _invoke_writer(messages):
                 return response, attempt > 1, attempt
             errors.append((model_name, "empty_answer"))
         except Exception as exc:
-            errors.append((model_name, type(exc).__name__))
+            errors.append((model_name, describe_writer_error(exc).strip(" ()")))
 
     failures = ", ".join(f"{model}: {reason}" for model, reason in errors)
     raise RuntimeError(f"All itinerary writer models failed ({failures}).")
@@ -280,19 +280,12 @@ Rules:
         ]
         response, writer_fallback, writer_attempts = _invoke_writer(writer_messages)
     except Exception as exc:
-        statuses = state.get("agent_statuses", {})
-        status_lines = [f"- {name}: {item.get('status', 'unknown')}" for name, item in statuses.items()]
-        fallback = (
-            "## Partial travel research result\n\n"
-            "Research agents have returned what they could, but the itinerary writer is temporarily unavailable. "
-            "No unverified fares, hotel availability, or bookings are being claimed.\n\n"
-            "### Agent status\n" + ("\n".join(status_lines) if status_lines else "- Status unavailable") +
-            f"\n\nPlease retry itinerary generation. Writer error: {describe_writer_error(exc)}."
-        )
+        fallback = build_research_fallback(state)
+        fallback += f"\n\n**Writer diagnostic (safe summary):** {describe_writer_error(exc)}."
         response = AIMessage(content=fallback)
         return {"final_answer": fallback, "messages": [response],
                 "llm_calls": state.get("llm_calls", 0), "llm_usage": {}, "writer_fallback": True,
-                "agent_statuses": {"final_agent": {"status": "error", "error": type(exc).__name__}}}
+                "agent_statuses": {"final_agent": {"status": "degraded", "error": type(exc).__name__}}}
     raw_usage = getattr(response, "usage_metadata", None)
     if not raw_usage:
         raw_usage = (getattr(response, "response_metadata", {}) or {}).get("token_usage")
