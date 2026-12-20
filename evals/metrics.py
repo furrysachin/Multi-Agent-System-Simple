@@ -41,6 +41,14 @@ def validate_golden_dataset(rows: Sequence[dict]) -> list[str]:
             errors.append(f"row {index + 1}: missing fields {', '.join(missing)}")
             continue
         case_id = str(row["id"]).strip()
+        allowed_agents = {
+            "date_parser", "request_analyzer", "flight_agent", "accommodation_agent",
+            "transport_agent", "food_agent", "sightseeing_agent", "weather_agent",
+            "route_agent", "budget_agent", "final_agent", "verification_agent",
+            "all_agents",
+        }
+        if "agent" in row and row["agent"] not in allowed_agents:
+            errors.append(f"{case_id or 'row ' + str(index + 1)}: unknown agent label {row['agent']!r}")
         if not case_id:
             errors.append(f"row {index + 1}: id is empty")
         elif case_id in seen:
