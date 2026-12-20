@@ -296,10 +296,25 @@ def search_indian_trains(origin_city: str | None, destination_city: str | None,
                     "origin_candidates": origin_rows[:5], "destination_candidates": destination_rows[:5],
                     **usage_fields()}
 
+        def select_city_terminals(rows: list[dict], city: str | None) -> list[dict]:
+            # Goa has multiple useful passenger terminals. Prefer these only when
+            # the station search actually returned them; never fabricate station rows.
+            if city and "goa" in city.casefold():
+                by_code = {
+                    str(row.get("code") or "").upper(): row
+                    for row in rows if isinstance(row, dict) and row.get("code")
+                }
+                preferred = [by_code[code] for code in ("MAO", "THVM", "KRMI") if code in by_code]
+                if preferred:
+                    return preferred
+            return rows[:2]
+
+        selected_origins = select_city_terminals(origin_rows, origin_city)
+        selected_destinations = select_city_terminals(destination_rows, destination_city)
         trains = []
-        # A small cross-product handles common multi-terminal cities while bounding API credits.
-        for origin_station in origin_rows[:2]:
-            for destination_station in destination_rows[:2]:
+        # Cross-product covers Goa's major terminals while keeping other cities bounded.
+        for origin_station in selected_origins:
+            for destination_station in selected_destinations:
                 from_code = origin_station.get("code")
                 to_code = destination_station.get("code")
                 if not from_code or not to_code:
@@ -363,7 +378,7 @@ def collect_free_travel_context(origin: str | None, destination: str,
     effective_return_date = return_date
     if not effective_return_date and departure_date and trip_days:
         try:
-            effective_return_date = (date.fromisoformat(departure_date) + timedelta(days=max(1, trip_days))).isoformat()
+            effective_return_date = (date.fromisoformat(departure_date) + timedelta(days=max(0, trip_days - 1))).isoformat()
         except ValueError:
             effective_return_date = None
     result: dict[str, Any] = {

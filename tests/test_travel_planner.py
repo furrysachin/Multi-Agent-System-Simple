@@ -308,3 +308,13 @@ def test_duration_only_derives_checkout_after_calendar_days_minus_one():
     start = date(2027, 1, 5)
     checkout = start + __import__("datetime").timedelta(days=5 - 1)
     assert checkout.isoformat() == "2027-01-09"
+
+
+def test_budget_planning_envelopes_are_not_added_to_verified_cost_totals():
+    from travel_planner.budget import planning_envelopes
+    targets = planning_envelopes(25000)
+    result = summarize_budget([], travelers=2, currency="INR", total_budget=25000)
+    assert sum(targets.values()) == 25000
+    assert result.group_total is None
+    assert result.remaining is None
+    assert result.complete is False
