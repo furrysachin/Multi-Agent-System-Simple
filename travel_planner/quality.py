@@ -133,7 +133,7 @@ def _tavily_items(value: object) -> list[dict]:
         nonlocal current, summary_lines, nested_items
         if not current:
             return
-        summary = "\\n".join(summary_lines).strip()
+        summary = "\n".join(summary_lines).strip()
         if nested_items:
             for item in nested_items:
                 if summary:
@@ -151,7 +151,7 @@ def _tavily_items(value: object) -> list[dict]:
         nested_items = []
 
     for line in lines:
-        top_match = re.match(r"^\\s*\\d+[.)]\\s+(.+?)\\s*$", line)
+        top_match = re.match(r"^\s*\d+[.)]\s+(.+?)\s*$", line)
         if top_match:
             finish()
             current = {"title": top_match.group(1).strip()}
@@ -172,10 +172,10 @@ def _tavily_items(value: object) -> list[dict]:
                 summary_lines.append(initial)
             continue
         if in_summary:
-            heading = re.match(r"^\\s*#{2,6}\\s*(?:\\d+\\s*[-.)]\\s*)?(.+?)\\s*$", line)
+            heading = re.match(r"^\s*#{2,6}\s*(?:\d+\s*[-.)]\s*)?(.+?)\s*$", line)
             if heading:
                 title = heading.group(1).strip().strip("*")
-                if title and not re.match(r"^(quick facts?|list of|overview|introduction|faqs?)\\b", title, re.I):
+                if title and not re.match(r"^(quick facts?|list of|overview|introduction|faqs?)\b", title, re.I):
                     nested_items.append({"title": title})
                     continue
             if stripped and not stripped.startswith("|"):
@@ -189,8 +189,8 @@ def _hotel_research_items(value: object) -> list[dict]:
     items = _tavily_items(value)
     return [
         item for item in items
-        if re.search(r"\\b(hotel|residency|guest house|guesthouse|hostel|inn|suites|resort|lodhi)\\b", item.get("title", ""), re.I)
-        and not re.match(r"\\s*(best|top|cheap|budget|luxury)\\b", item.get("title", ""), re.I)
+        if re.search(r"\b(hotel|residency|guest house|guesthouse|hostel|inn|suites|resort|lodhi)\b", item.get("title", ""), re.I)
+        and not re.match(r"\s*(best|top|cheap|budget|luxury)\b", item.get("title", ""), re.I)
     ]
 
 def _provider_places(provider_context: dict, category: str) -> list[dict]:
