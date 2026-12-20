@@ -48,3 +48,12 @@ def test_goa_city_name_does_not_resolve_to_genoa_airport_code():
 
 def test_explicit_genoa_is_not_rewritten_to_goa_india():
     assert parse_route("Find flights from PNQ to GOA in Genoa, Italy") == ("PNQ", "GOA")
+
+
+def test_goa_india_with_country_name_resolves_to_goi():
+    assert parse_route("Find flights from Pune to Goa, India") == ("PNQ", "GOI")
+    assert resolve_location_to_iata("Goa, India") == "GOI"
+
+
+def test_genoa_italy_resolves_to_genoa_airport():
+    assert resolve_location_to_iata("Genoa, Italy") == "GOA"
