@@ -271,7 +271,7 @@ def build_research_fallback(state: dict) -> str:
     )
 
     lines = [
-        f"# {origin} → {destination}",
+        f"# {origin} → {destination} | {duration} | {travelers} traveler(s) | {budget_text}",
         f"**{dates} · {travelers} travellers · {duration} · {budget_text}**",
         "",
         "> **Research-backed fallback:** the itinerary writer was unavailable. This report keeps the required layout and labels missing evidence instead of inventing photos, prices, schedules or availability.",
