@@ -317,3 +317,50 @@ textarea::placeholder { color: #a1a7a1; }
 @media (max-width: 560px) {
   .message.assistant .message-content .report-photo { max-height: 240px; }
 }
+
+
+/* Dedicated transport and weather cards in the fixed report layout. */
+.message.assistant .message-content .report-hero-photo {
+  width: 100%;
+  max-height: 410px;
+  aspect-ratio: 16 / 9;
+  margin: 14px 0 18px;
+  border-radius: 16px;
+  object-fit: cover;
+}
+.transport-option-card {
+  margin: 12px 0 16px;
+  padding: 14px;
+  border: 1px solid #e5ebe5;
+  border-radius: 13px;
+  background: linear-gradient(145deg, #ffffff, #f8faf8);
+  box-shadow: 0 4px 15px #20362909;
+}
+.transport-option-card h3 {
+  margin: 0 0 9px !important;
+  padding: 0 0 8px;
+  border-bottom: 1px solid #e8ede8;
+  font: 700 14px 'Manrope', sans-serif;
+}
+.transport-option-card p { margin: 6px 0 !important; }
+.transport-option-card table { margin: 8px 0 0 !important; }
+.weather-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0 16px;
+}
+.weather-card {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #e5ebe5;
+  border-radius: 12px;
+  background: #f8faf8;
+}
+.weather-card p { margin: 5px 0 !important; font-size: 11px; }
+.weather-card p span { display: block; color: #7e8980; font-size: 10px; }
+.weather-card p strong { color: #293a30; font-size: 13px; }
+@media (max-width: 560px) {
+  .weather-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .transport-option-card { padding: 11px; }
+}
