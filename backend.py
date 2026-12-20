@@ -114,6 +114,7 @@ def request_analyzer(state: TravelState):
         "budget_amount": float(budget_match.group(2).replace(",", "")) if budget_match else None,
         "budget_currency": budget_match.group(1) if budget_match else None,
         "days": trip_days,
+        "nights": trip_window.get("nights"),
         "dates": (f"{departure_date} to {return_date}" if return_date else departure_date) or "not supplied",
     }
     return {"request_context": context}
@@ -305,7 +306,7 @@ Request analysis: {_prompt_value(state.get('request_context', {}), 800)}
 Evidence:
 {evidence}
 
-Never invent prices, links, schedules, ratings, availability or bookings. Distinguish live, cached, web research, estimate, assumption and unavailable data. Mention outbound and return transport. Calculate totals only from comparable sourced prices; otherwise say unavailable. Do not fabricate a total.
+Never invent prices, links, schedules, ratings, availability or bookings. Distinguish live, cached, web research, estimate, assumption and unavailable data. Mention outbound and return transport. Calculate totals only from comparable sourced prices; otherwise say unavailable. Do not fabricate a total. Date arithmetic is inclusive: a 5-day trip starting on the 5th has itinerary days 5th-9th and returns/checks out on the 10th (5 nights). Use exactly the resolved trip day count; do not schedule a sixth sightseeing day on the return date.
 Use these headings in order:
 # Route | duration | travellers | budget
 ## 1. Trip Snapshot & Assumptions
@@ -348,6 +349,7 @@ FREE PROVIDER DATA (each field includes status and limitations): {_prompt_value(
 
 Rules:
 - Use the user's actual origin, destination, dates, party size and budget. Ask one essential follow-up only if a route cannot be identified; otherwise state assumptions.
+- DATE ARITHMETIC IS INCLUSIVE: for N trip days starting on D, itinerary days are D through D+(N-1), and return/check-out is D+N. Example: 5th + 5 days means trip days 5th-9th and return/check-out on 10th. Hotel check-in is departure date and checkout is return date; use the computed nights count. Never add an extra itinerary day.
 - Produce a day-by-day itinerary with sensible nearby-area grouping, transfer time considerations, food/cafe suggestions, check-in/check-out timing guidance, and a return journey plan.
 - Clearly distinguish flight status from airfare. AviationStack is NOT a ticket-pricing or seat-availability API.
 - Tavily snippets are web research, NOT live hotel rooms, restaurant availability, train seats or confirmed prices.
