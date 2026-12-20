@@ -92,3 +92,15 @@ def test_hindi_day_of_month_phrase_is_supported():
     window = resolve_trip_window("5 tareekh se 5 din ka trip", today=date(2027, 1, 1))
     assert window["departure_date"] == "2027-01-05"
     assert window["return_date"] == "2027-01-10"
+
+
+def test_month_first_yearless_date_resolves_next_year():
+    window = resolve_trip_window("January 5 for 5 days", today=date(2026, 12, 20))
+    assert window["departure_date"] == "2027-01-05"
+    assert window["return_date"] == "2027-01-10"
+
+
+def test_february_29_resolves_to_next_leap_year():
+    window = resolve_trip_window("29 February for 2 days", today=date(2027, 3, 1))
+    assert window["departure_date"] == "2028-02-29"
+    assert window["return_date"] == "2028-03-02"
