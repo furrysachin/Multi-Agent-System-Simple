@@ -293,7 +293,8 @@ def build_research_fallback(state: dict) -> str:
         value = state.get(key)
         if isinstance(value, str) and value.strip():
             if key == "flight_results" and re.search(r"live flights|flight status|status:", value, re.I):
-                lines.extend(["", "**Flight information**", "Flight tracking information is not a ticket price or seat-availability result. Check a dated fare offer before choosing a flight."])
+                status_label = next((line.strip() for line in value.splitlines() if line.strip()), "Flight-status record")
+                lines.extend(["", "**Flight information**", status_label + " — flight-status records are not ticket fares or seat availability. Check a dated fare offer before choosing a flight."])
             elif not value.lstrip().startswith(("{", "[")):
                 items = _tavily_items(value)
                 if items:
