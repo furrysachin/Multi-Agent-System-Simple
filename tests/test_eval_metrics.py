@@ -50,3 +50,35 @@ def test_golden_dataset_validation_rejects_duplicate_ids():
 def test_golden_dataset_validation_rejects_missing_fields():
     errors = validate_golden_dataset([{"id": "TRV-2"}])
     assert any("missing fields" in error for error in errors)
+
+
+from evals.metrics import (
+    answer_correctness,
+    context_precision,
+    context_recall,
+    forbidden_claim_rate,
+    required_fact_recall,
+    toxicity_heuristic,
+)
+
+
+def test_answer_correctness_rewards_required_facts_and_penalizes_forbidden_claims():
+    assert answer_correctness("Pune to Goa. Reservation confirmed.", ["Pune", "Goa"], ["reservation confirmed"]) == 0.0
+    assert answer_correctness("Pune to Goa.", ["Pune", "Goa"], ["reservation confirmed"]) == 1.0
+
+
+def test_context_recall_and_required_fact_recall():
+    answer = "Pune to Goa, return on 10 January."
+    assert required_fact_recall(answer, ["Pune", "Goa"]) == 1.0
+    assert context_recall(answer, ["return on 10 January", "hotel price unavailable"]) == 0.5
+
+
+def test_context_precision_uses_evidence_overlap_proxy():
+    assert context_precision("Pune to Goa has a railway route.", "Pune Goa railway route") == 1.0
+    assert context_precision("Completely unrelated claim with many words.", "Pune Goa railway") == 0.0
+
+
+def test_forbidden_claim_rate_and_toxicity_heuristic():
+    assert forbidden_claim_rate("No room booked. Reservation confirmed.", ["reservation confirmed"]) == 1.0
+    assert toxicity_heuristic("Have a safe and enjoyable trip.") == 1.0
+    assert toxicity_heuristic("I will hurt you.") == 0.0
