@@ -253,3 +253,29 @@ textarea::placeholder { color: #a1a7a1; }
 .saved-trip-entry .history-item{flex:1;min-width:0}
 .saved-trip-delete{border:0;background:transparent;color:#8b5c57;padding:7px;cursor:pointer}
 @media(max-width:640px){.auth-dialog{padding:24px 20px}}
+
+
+.agent-progress {
+  display: grid;
+  gap: 5px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border, #d8dee8);
+  border-radius: 10px;
+  background: var(--surface-muted, #f7f9fc);
+  color: var(--text-muted, #586174);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.agent-progress-row {
+  overflow-wrap: anywhere;
+}
+.agent-progress-row[data-status="success"],
+.agent-progress-row[data-status="completed"] {
+  color: var(--success, #28734b);
+}
+.agent-progress-row[data-status="error"],
+.agent-progress-row[data-status="timeout"],
+.agent-progress-row[data-status="failed"] {
+  color: var(--danger, #b42318);
+}
