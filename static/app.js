@@ -233,47 +233,117 @@ function renderHotelCards(container, hotels) {
 }
 
 
+function createPlaceCard(place) {
+  const card = document.createElement('article');
+  card.className = 'place-card';
+  if (place.image_url && /^https?:\\/\\//i.test(place.image_url)) {
+    const image = document.createElement('img');
+    image.className = 'place-card-image';
+    image.src = place.image_url;
+    image.alt = place.name ? 'Photo of ' + place.name : 'Place photo';
+    image.loading = 'lazy';
+    image.referrerPolicy = 'no-referrer';
+    image.onerror = () => {
+      const fallback = document.createElement('div');
+      fallback.className = 'place-card-no-image';
+      fallback.textContent = 'Photo not provided by source';
+      image.replaceWith(fallback);
+    };
+    card.append(image);
+  } else {
+    const placeholder = document.createElement('div');
+    placeholder.className = 'place-card-no-image';
+    placeholder.textContent = 'Photo not provided by source';
+    card.append(placeholder);
+  }
+  const body = document.createElement('div');
+  body.className = 'place-card-body';
+  const name = document.createElement('h4');
+  name.textContent = place.name || 'Place';
+  body.append(name);
+  const meta = [place.category, place.address];
+  if (place.rating !== null && place.rating !== undefined) meta.push('Rating ' + place.rating);
+  if (place.reviews !== null && place.reviews !== undefined) meta.push(String(place.reviews) + ' reviews');
+  if (place.open_status) meta.push(String(place.open_status));
+  const details = document.createElement('p');
+  details.className = 'place-card-meta';
+  details.textContent = meta.filter(Boolean).join(' · ');
+  body.append(details);
+  const links = document.createElement('div');
+  links.className = 'place-card-links';
+  if (place.directions_url && /^https?:\\/\\//i.test(place.directions_url)) {
+    const directions = document.createElement('a');
+    directions.href = place.directions_url;
+    directions.target = '_blank';
+    directions.rel = 'noopener noreferrer';
+    directions.textContent = 'Directions ↗';
+    links.append(directions);
+  }
+  if (place.website && /^https?:\\/\\//i.test(place.website)) {
+    const website = document.createElement('a');
+    website.href = place.website;
+    website.target = '_blank';
+    website.rel = 'noopener noreferrer';
+    website.textContent = 'Website ↗';
+    links.append(website);
+  }
+  body.append(links);
+  const source = document.createElement('small');
+  source.className = 'place-card-source';
+  source.textContent = 'Source: ' + (place.source || 'Provider listing') + (place.cached === true ? ' · cached listing' : '');
+  body.append(source);
+  card.append(body);
+  return card;
+}
+
 function renderPlaceCards(container, places, route = null) {
   places = Array.isArray(places) ? places : [];
   const routeCoordinates = route && route.geometry && Array.isArray(route.geometry.coordinates) ? route.geometry.coordinates : [];
   if (!places.length && routeCoordinates.length < 2) return;
-  const section = document.createElement('section');
-  section.className = 'place-results';
-  const heading = document.createElement('h3');
-  heading.textContent = 'Places to explore';
-  section.append(heading);
 
-  const mapped = places.filter((p) => Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude)));
+  const mapSection = document.createElement('section');
+  mapSection.className = 'place-results map-report-section';
+  const mapHeading = document.createElement('h3');
+  mapHeading.textContent = 'Interactive trip map';
+  mapSection.append(mapHeading);
+  const mapped = places.filter((place) =>
+    Number.isFinite(Number(place.latitude)) &&
+    Number.isFinite(Number(place.longitude)) &&
+    Number(place.latitude) >= -90 && Number(place.latitude) <= 90 &&
+    Number(place.longitude) >= -180 && Number(place.longitude) <= 180
+  );
+
   if ((mapped.length || routeCoordinates.length >= 2) && window.L) {
     const mapWrap = document.createElement('div');
     mapWrap.className = 'trip-map-wrap';
     const mapNode = document.createElement('div');
     mapNode.className = 'trip-map';
     mapNode.id = 'trip-map-' + crypto.randomUUID();
-    mapNode.setAttribute('aria-label', 'Map of recommended places');
+    mapNode.setAttribute('aria-label', 'Interactive map of trip locations');
     mapWrap.append(mapNode);
-    section.append(mapWrap);
+    mapSection.append(mapWrap);
     const map = window.L.map(mapNode, { scrollWheelZoom: false });
     window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
       maxZoom: 19
     }).addTo(map);
-    const bounds = [];
+    const localBounds = [];
     const routeBounds = [];
     if (routeCoordinates.length >= 2) {
-      const latLngs = routeCoordinates.map((point) => [Number(point[1]), Number(point[0])]).filter((point) => Number.isFinite(point[0]) && Number.isFinite(point[1]));
+      const latLngs = routeCoordinates.map((point) => [Number(point[1]), Number(point[0])])
+        .filter((point) => Number.isFinite(point[0]) && Number.isFinite(point[1]));
       if (latLngs.length >= 2) {
         const line = window.L.polyline(latLngs, { color: '#326f9b', weight: 4, opacity: 0.78 }).addTo(map);
-        line.bindPopup('OSRM driving route estimate — not public transport');
+        line.bindPopup('Road route estimate — not public transport');
         routeBounds.push(...latLngs);
       }
     }
     mapped.forEach((place, index) => {
-      const lat = Number(place.latitude);
-      const lon = Number(place.longitude);
-      const marker = window.L.circleMarker([lat, lon], {
+      const latLng = [Number(place.latitude), Number(place.longitude)];
+      const marker = window.L.circleMarker(latLng, {
         radius: 8, color: '#ffffff', weight: 2,
-        fillColor: place.category === 'attraction' ? '#2d7657' : (place.category === 'cafe' ? '#bd8740' : '#547d9b'),
+        fillColor: place.category === 'attraction' ? '#2d7657' :
+          (['cafe', 'restaurant'].includes(place.category) ? '#bd8740' : '#547d9b'),
         fillOpacity: 0.95
       }).addTo(map);
       const popup = document.createElement('div');
@@ -284,80 +354,51 @@ function renderPlaceCards(container, places, route = null) {
       popup.append(title, type);
       marker.bindPopup(popup);
       marker.bindTooltip(String(index + 1));
-      bounds.push([lat, lon]);
+      localBounds.push(latLng);
     });
-    if (bounds.length === 1) map.setView(bounds[0], 14);
-    else if (bounds.length > 1) map.fitBounds(bounds, { padding: [24, 24], maxZoom: 13 });
+    // Keep the map focused on destination pins; a long intercity route must not zoom
+    // local Goa attractions into an unreadable strip.
+    if (localBounds.length === 1) map.setView(localBounds[0], 13);
+    else if (localBounds.length > 1) map.fitBounds(localBounds, { padding: [24, 24], maxZoom: 13 });
     else if (routeBounds.length > 1) map.fitBounds(routeBounds, { padding: [24, 24], maxZoom: 8 });
     else map.setView([20.5937, 78.9629], 5);
     requestAnimationFrame(() => map.invalidateSize());
   } else {
     const note = document.createElement('p');
     note.className = 'map-unavailable-note';
-    note.textContent = 'Map pins are unavailable because the place provider did not return usable coordinates. Place links are still shown below.';
-    section.append(note);
+    note.textContent = 'Map pins are unavailable because the provider did not return usable coordinates. No locations have been guessed.';
+    mapSection.append(note);
   }
 
-  const grid = document.createElement('div');
-  grid.className = 'place-card-grid';
-  places.forEach((place) => {
-    const card = document.createElement('article');
-    card.className = 'place-card';
-    if (place.image_url && /^https?:\/\//i.test(place.image_url)) {
-      const image = document.createElement('img');
-      image.className = 'place-card-image';
-      image.src = place.image_url;
-      image.alt = place.name ? 'Photo of ' + place.name : 'Place photo';
-      image.loading = 'lazy';
-      image.referrerPolicy = 'no-referrer';
-      image.onerror = () => image.remove();
-      card.append(image);
-    } else {
-      const placeholder = document.createElement('div');
-      placeholder.className = 'place-card-no-image';
-      placeholder.textContent = 'Photo not provided by source';
-      card.append(placeholder);
-    }
-    const body = document.createElement('div');
-    body.className = 'place-card-body';
-    const name = document.createElement('h4');
-    name.textContent = place.name || 'Place';
-    body.append(name);
-    const meta = [place.category, place.address];
-    if (place.rating !== null && place.rating !== undefined) meta.push('Rating ' + place.rating);
-    if (place.reviews !== null && place.reviews !== undefined) meta.push(String(place.reviews) + ' reviews');
-    const details = document.createElement('p');
-    details.className = 'place-card-meta';
-    details.textContent = meta.filter(Boolean).join(' · ');
-    body.append(details);
-    const links = document.createElement('div');
-    links.className = 'place-card-links';
-    if (place.directions_url && /^https?:\/\//i.test(place.directions_url)) {
-      const directions = document.createElement('a');
-      directions.href = place.directions_url;
-      directions.target = '_blank';
-      directions.rel = 'noopener noreferrer';
-      directions.textContent = 'Directions ↗';
-      links.append(directions);
-    }
-    if (place.website && /^https?:\/\//i.test(place.website)) {
-      const website = document.createElement('a');
-      website.href = place.website;
-      website.target = '_blank';
-      website.rel = 'noopener noreferrer';
-      website.textContent = 'Website ↗';
-      links.append(website);
-    }
-    body.append(links);
-    const source = document.createElement('small');
-    source.className = 'place-card-source';
-    source.textContent = 'Source: ' + (place.source || 'Provider listing') + (place.cached === true ? ' · cached listing' : '');
-    body.append(source);
-    card.append(body);
-    grid.append(card);
-  });
-  section.append(grid);
-  insertReportSection(container, section, /^7\./);
+  const attractions = places.filter((place) => place.category === 'attraction');
+  if (attractions.length) {
+    const gallery = document.createElement('section');
+    gallery.className = 'place-results destination-gallery-results';
+    const heading = document.createElement('h3');
+    heading.textContent = 'Provider photo gallery';
+    gallery.append(heading);
+    const grid = document.createElement('div');
+    grid.className = 'place-card-grid';
+    attractions.forEach((place) => grid.append(createPlaceCard(place)));
+    gallery.append(grid);
+    insertReportSection(container, gallery, /^2\\./);
+  }
+
+  const foodPlaces = places.filter((place) => ['restaurant', 'cafe'].includes(place.category));
+  if (foodPlaces.length) {
+    const food = document.createElement('section');
+    food.className = 'place-results restaurant-results';
+    const heading = document.createElement('h3');
+    heading.textContent = 'Restaurant and cafe options';
+    food.append(heading);
+    const grid = document.createElement('div');
+    grid.className = 'place-card-grid';
+    foodPlaces.forEach((place) => grid.append(createPlaceCard(place)));
+    food.append(grid);
+    insertReportSection(container, food, /^6\\./);
+  }
+
+  insertReportSection(container, mapSection, /^7\\./);
 }
 
 
