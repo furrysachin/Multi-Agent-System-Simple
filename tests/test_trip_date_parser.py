@@ -42,3 +42,47 @@ def test_city_route_is_optional_when_no_from_to_phrase():
     from travel_planner.date_parser import extract_city_route
 
     assert extract_city_route("Plan a trip to Goa") is None
+
+
+from datetime import date
+import pytest
+
+from travel_planner.date_parser import resolve_trip_window
+
+
+def test_five_days_starting_on_fifth_returns_on_tenth():
+    window = resolve_trip_window("Plan a 5-day trip from Pune to Goa starting 5th", today=date(2027, 1, 1))
+    assert window["departure_date"] == "2027-01-05"
+    assert window["return_date"] == "2027-01-10"
+    assert window["days"] == 5
+    assert window["nights"] == 5
+
+
+def test_yearless_day_rolls_forward_to_next_month():
+    window = resolve_trip_window("Trip from 5th for 5 days", today=date(2027, 1, 20))
+    assert window["departure_date"] == "2027-02-05"
+    assert window["return_date"] == "2027-02-10"
+
+
+def test_month_name_without_year_resolves_next_occurrence():
+    window = resolve_trip_window("Start 5 January for 5 days", today=date(2026, 12, 20))
+    assert window["departure_date"] == "2027-01-05"
+    assert window["return_date"] == "2027-01-10"
+
+
+def test_explicit_start_and_return_dates_determine_duration():
+    window = resolve_trip_window("Travel 2027-01-05 to 2027-01-10", today=date(2026, 12, 20))
+    assert window["days"] == 5
+    assert window["return_date"] == "2027-01-10"
+
+
+def test_rejects_return_date_before_or_equal_to_departure():
+    with pytest.raises(ValueError):
+        resolve_trip_window("Travel 2027-01-10 to 2027-01-05", today=date(2026, 12, 20))
+
+
+def test_duration_without_start_does_not_guess_a_date():
+    window = resolve_trip_window("Plan a 5-day trip from Pune to Goa", today=date(2026, 12, 20))
+    assert window["departure_date"] is None
+    assert window["return_date"] is None
+    assert window["days"] == 5
