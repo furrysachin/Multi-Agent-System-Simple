@@ -1,5 +1,6 @@
 """Reliable, bounded chat-completion adapter for the FreeModel OpenAI-compatible API."""
 from __future__ import annotations
+import json
 import time
 from typing import Callable
 import requests
@@ -48,13 +49,26 @@ def invoke_freemodel_writer(messages, *, api_key: str, base_url: str,
                     payload = response.json()
                 except (TypeError, ValueError):
                     raise ValueError("FreeModel returned a non-JSON response.") from None
+                # Some gateway/proxy failures arrive as a JSON string containing
+                # a leading SSE/comment fragment followed by an OpenAI error object.
+                if isinstance(payload, str):
+                    raw = payload.strip()
+                    object_start = raw.find("{")
+                    if object_start >= 0:
+                        try:
+                            nested = json.loads(raw[object_start:])
+                            if isinstance(nested, dict) and isinstance(nested.get("error"), dict):
+                                payload = nested
+                        except (TypeError, ValueError):
+                            pass
                 if not isinstance(payload, dict):
                     raise ValueError("FreeModel returned a non-object JSON response.")
                 status_code = int(getattr(response, "status_code", 200))
-                if status_code >= 400:
-                    error = payload.get("error") or {}
+                error = payload.get("error")
+                if status_code >= 400 or isinstance(error, dict):
                     code = error.get("code") if isinstance(error, dict) else None
-                    if status_code in {429, 500, 502, 503, 504} and retry == 0:
+                    effective_status = status_code if status_code >= 400 else 502
+                    if effective_status in {429, 500, 502, 503, 504} and retry == 0:
                         raw_delay = getattr(response, "headers", {}).get("Retry-After", "1")
                         try:
                             delay = max(0.0, min(float(raw_delay), 3.0))
@@ -62,7 +76,7 @@ def invoke_freemodel_writer(messages, *, api_key: str, base_url: str,
                             delay = 1.0
                         pause(delay)
                         continue
-                    raise WriterAPIError(status_code, str(code)[:80] if code else None)
+                    raise WriterAPIError(effective_status, str(code)[:80] if code else None)
                 choices = payload.get("choices")
                 if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
                     raise ValueError("FreeModel response did not contain a chat completion choice.")
