@@ -254,6 +254,7 @@ def build_research_fallback(state: dict) -> str:
     provider_context = state.get("live_provider_context") or {}
     attractions = _provider_places(provider_context, "attractions") or _tavily_items(state.get("sightseeing_results"))
     food_places = (_provider_places(provider_context, "restaurants") + _provider_places(provider_context, "cafes")) or _tavily_items(state.get("food_results"))
+    hotels = _provider_places(provider_context, "hotels") or _hotel_research_items(state.get("accommodation_results"))
 
     lines = [
         f"# {origin} → {destination} | {duration} | {travelers} traveler(s) | {budget_text}",
@@ -285,8 +286,11 @@ def build_research_fallback(state: dict) -> str:
     if state.get("budget_results"):
         lines.extend(["", compact_writer_input(state["budget_results"], 1200)])
     lines.extend(["", "## 4. Hotel Shortlist", ""])
-    if state.get("accommodation_results"):
-        lines.append(compact_writer_input(state["accommodation_results"], 3000))
+    if hotels:
+        for hotel in hotels[:6]:
+            lines.append("- " + _render_research_item(hotel) + ". Search result only; verify property, dates, taxes and room availability directly.")
+    elif state.get("accommodation_results"):
+        lines.append("Accommodation research was returned, but no individual property could be reliably extracted.\\n" + compact_writer_input(state["accommodation_results"], 1800))
     else:
         lines.append("No named accommodation evidence was returned. Room inventory and live rates are not verified.")
 
