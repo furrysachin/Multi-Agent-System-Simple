@@ -60,3 +60,11 @@ def test_verification_evidence_serialization_preserves_price_searchability():
     evidence = evidence_to_text({"provider": "Example", "fare": "₹1,200"})
     assert "₹1,200" in evidence
     assert find_unsupported_prices("Bus fare ₹1,200", evidence) == []
+
+
+def test_research_agent_prompts_enforce_single_responsibility():
+    queries = build_research_queries("Pune", "Goa", "2027-01-05 to 2027-01-10", 2)
+    assert "OUT OF SCOPE / FORBIDDEN" in queries["food"]
+    assert "invented dish or menu prices" in queries["food"]
+    assert "hotel rates" in queries["transport"]
+    assert "restaurant menus" in queries["sightseeing"]
