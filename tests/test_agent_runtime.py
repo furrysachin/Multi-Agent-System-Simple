@@ -54,3 +54,20 @@ def test_safe_node_returns_fallback_and_status():
     result = node({})
     assert result["places_results"] == {"status": "unavailable"}
     assert result["agent_statuses"]["places"]["status"] == "error"
+
+
+def test_safe_node_preserves_specialist_state_fragments():
+    node = safe_agent_node(
+        "flight_agent",
+        lambda _state: {
+            "flight_results": "flight research",
+            "live_provider_context": {"public_flight_fares": {"status": "no_fares_found"}},
+        },
+        "flight_results",
+        timeout_seconds=1,
+        max_attempts=1,
+    )
+    result = node({})
+    assert result["flight_results"] == "flight research"
+    assert result["live_provider_context"]["public_flight_fares"]["status"] == "no_fares_found"
+    assert result["agent_statuses"]["flight_agent"]["status"] == "success"
