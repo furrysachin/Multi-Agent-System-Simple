@@ -31,11 +31,86 @@ function renderChatList() {
   });
 }
 
+function decorateReportSections(element) {
+  const transportHeadings = Array.from(element.querySelectorAll('h3')).filter((heading) =>
+    /^(flight|train|bus|car|road)(\b|\s)/i.test(heading.textContent.trim())
+  );
+  transportHeadings.forEach((heading) => {
+    if (heading.parentElement.classList.contains('transport-option-card')) return;
+    const card = document.createElement('article');
+    card.className = 'transport-option-card';
+    let node = heading;
+    while (node) {
+      if (node !== heading && node.nodeType === 1 && /^H[23]$/.test(node.tagName)) break;
+      const next = node.nextSibling;
+      card.append(node);
+      node = next;
+    }
+    heading.before(card);
+  });
+
+  const weatherHeading = Array.from(element.querySelectorAll('h2')).find((heading) =>
+    /^8\./.test(heading.textContent.trim())
+  );
+  if (weatherHeading) {
+    let node = weatherHeading.nextElementSibling;
+    let table = null;
+    while (node && !/^H2$/.test(node.tagName)) {
+      if (node.tagName === 'TABLE') { table = node; break; }
+      node = node.nextElementSibling;
+    }
+    if (table && !table.dataset.weatherCardsRendered) {
+      const rows = Array.from(table.querySelectorAll('tr'));
+      const headers = rows.length ? Array.from(rows[0].querySelectorAll('th,td')).map((cell) => cell.textContent.trim()) : [];
+      const cards = document.createElement('div');
+      cards.className = 'weather-card-grid';
+      rows.slice(1).forEach((row) => {
+        const values = Array.from(row.querySelectorAll('td,th')).map((cell) => cell.textContent.trim());
+        if (!values.length) return;
+        const card = document.createElement('article');
+        card.className = 'weather-card';
+        values.forEach((value, index) => {
+          const line = document.createElement('p');
+          const label = document.createElement('span');
+          label.textContent = headers[index] ? headers[index] + ': ' : '';
+          const content = document.createElement('strong');
+          content.textContent = value;
+          line.append(label, content);
+          card.append(line);
+        });
+        cards.append(card);
+      });
+      if (cards.childElementCount) {
+        table.before(cards);
+        table.hidden = true;
+        table.dataset.weatherCardsRendered = 'true';
+      }
+    }
+  }
+
+  const images = element.querySelectorAll('img.report-photo');
+  if (images.length) images[0].classList.add('report-hero-photo');
+}
+
 function renderAssistantMarkdown(element, markdown) {
   if (window.marked && window.DOMPurify) {
     element.innerHTML = window.DOMPurify.sanitize(
       window.marked.parse(markdown, { breaks: true, gfm: true })
     );
+    element.querySelectorAll('img').forEach((image) => {
+      image.loading = 'lazy';
+      image.decoding = 'async';
+      image.referrerPolicy = 'no-referrer';
+      image.classList.add('report-photo');
+      image.onerror = () => {
+        const note = document.createElement('span');
+        note.className = 'photo-unavailable';
+        note.textContent = 'Photo not available from source';
+        image.replaceWith(note);
+      };
+    });
+    bindReportImages(element);
+    decorateReportSections(element);
 
     // Make report links safe, visually obvious, and open separately from the trip report.
     element.querySelectorAll('a[href]').forEach((link) => {
@@ -60,6 +135,105 @@ function renderAssistantMarkdown(element, markdown) {
   }
 }
 
+
+let imagePreviewDialog = null;
+
+function bindReportImages(element) {
+  if (element.dataset.imagePreviewBound === 'true') return;
+  element.dataset.imagePreviewBound = 'true';
+  element.addEventListener('click', (event) => {
+    const image = event.target.closest('img');
+    if (!image || !element.contains(image) || !image.src) return;
+    if (!imagePreviewDialog) {
+      imagePreviewDialog = document.createElement('dialog');
+      imagePreviewDialog.className = 'image-preview-dialog';
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'image-preview-close';
+      close.textContent = 'Close';
+      close.setAttribute('aria-label', 'Close image preview');
+      const preview = document.createElement('img');
+      preview.alt = '';
+      imagePreviewDialog.append(close, preview);
+      close.addEventListener('click', () => imagePreviewDialog.close());
+      imagePreviewDialog.addEventListener('click', (clickEvent) => {
+        if (clickEvent.target === imagePreviewDialog) imagePreviewDialog.close();
+      });
+      document.body.append(imagePreviewDialog);
+    }
+    const previewImage = imagePreviewDialog.querySelector('img');
+    previewImage.src = image.currentSrc || image.src;
+    previewImage.alt = image.alt || 'Travel photo preview';
+    if (!imagePreviewDialog.open) imagePreviewDialog.showModal();
+  });
+}
+
+function insertReportSection(container, section, headingPattern) {
+  const headings = Array.from(container.querySelectorAll('h2, h3'));
+  const heading = headings.find((item) => headingPattern.test(item.textContent.trim()));
+  if (!heading) {
+    container.append(section);
+    return;
+  }
+  let cursor = heading;
+  while (cursor.nextElementSibling && !/^H[23]$/.test(cursor.nextElementSibling.tagName)) {
+    cursor = cursor.nextElementSibling;
+  }
+  cursor.after(section);
+}
+
+function renderBudgetCard(container, summary) {
+  if (!summary || !summary.total_budget || !summary.envelopes || typeof summary.envelopes !== 'object') return;
+  const section = document.createElement('section');
+  section.className = 'budget-summary-card';
+  const heading = document.createElement('h3');
+  heading.textContent = 'Budget planner';
+  section.append(heading);
+
+  const formatMoney = (value) => new Intl.NumberFormat('en-IN', {
+    maximumFractionDigits: 0
+  }).format(Number(value) || 0);
+  const total = document.createElement('p');
+  total.className = 'budget-summary-total';
+  total.textContent = 'Group budget: ' + summary.currency + ' ' + formatMoney(summary.total_budget);
+  section.append(total);
+
+  const status = document.createElement('p');
+  status.className = 'budget-summary-status';
+  if (summary.complete && Number.isFinite(Number(summary.remaining))) {
+    status.textContent = 'Verified costs: ' + summary.currency + ' ' + formatMoney(summary.verified_group_total) +
+      ' · Remaining: ' + summary.currency + ' ' + formatMoney(summary.remaining);
+  } else {
+    status.textContent = 'Verified cost evidence is incomplete. Remaining budget is intentionally hidden.';
+  }
+  section.append(status);
+
+  const note = document.createElement('small');
+  note.textContent = 'Planning targets only — not provider quotes or confirmed prices.';
+  section.append(note);
+
+  Object.entries(summary.envelopes).forEach(([label, amount]) => {
+    const row = document.createElement('div');
+    row.className = 'budget-envelope-row';
+    const meta = document.createElement('div');
+    meta.className = 'budget-envelope-meta';
+    const name = document.createElement('span');
+    name.textContent = label;
+    const value = document.createElement('strong');
+    value.textContent = summary.currency + ' ' + formatMoney(amount);
+    meta.append(name, value);
+    const track = document.createElement('div');
+    track.className = 'budget-envelope-track';
+    const fill = document.createElement('div');
+    fill.className = 'budget-envelope-fill';
+    const percent = Math.max(0, Math.min(100, Number(amount) / Number(summary.total_budget) * 100));
+    fill.style.width = percent + '%';
+    track.append(fill);
+    row.append(meta, track);
+    section.append(row);
+  });
+  insertReportSection(container, section, /^9\./);
+}
 
 function renderHotelCards(container, hotels) {
   const section = document.createElement('section');
@@ -117,50 +291,121 @@ function renderHotelCards(container, hotels) {
     grid.append(card);
   });
   section.append(grid);
-  container.append(section);
+  insertReportSection(container, section, /^4\./);
 }
 
+
+function createPlaceCard(place) {
+  const card = document.createElement('article');
+  card.className = 'place-card';
+  if (place.image_url && /^https?:\/\//i.test(place.image_url)) {
+    const image = document.createElement('img');
+    image.className = 'place-card-image';
+    image.src = place.image_url;
+    image.alt = place.name ? 'Photo of ' + place.name : 'Place photo';
+    image.loading = 'lazy';
+    image.referrerPolicy = 'no-referrer';
+    image.onerror = () => {
+      const fallback = document.createElement('div');
+      fallback.className = 'place-card-no-image';
+      fallback.textContent = 'Photo not provided by source';
+      image.replaceWith(fallback);
+    };
+    card.append(image);
+  } else {
+    const placeholder = document.createElement('div');
+    placeholder.className = 'place-card-no-image';
+    placeholder.textContent = 'Photo not provided by source';
+    card.append(placeholder);
+  }
+  const body = document.createElement('div');
+  body.className = 'place-card-body';
+  const name = document.createElement('h4');
+  name.textContent = place.name || 'Place';
+  body.append(name);
+  const meta = [place.category, place.address];
+  if (place.rating !== null && place.rating !== undefined) meta.push('Rating ' + place.rating);
+  if (place.reviews !== null && place.reviews !== undefined) meta.push(String(place.reviews) + ' reviews');
+  if (place.open_status) meta.push(String(place.open_status));
+  const details = document.createElement('p');
+  details.className = 'place-card-meta';
+  details.textContent = meta.filter(Boolean).join(' · ');
+  body.append(details);
+  const links = document.createElement('div');
+  links.className = 'place-card-links';
+  if (place.directions_url && /^https?:\/\//i.test(place.directions_url)) {
+    const directions = document.createElement('a');
+    directions.href = place.directions_url;
+    directions.target = '_blank';
+    directions.rel = 'noopener noreferrer';
+    directions.textContent = 'Directions ↗';
+    links.append(directions);
+  }
+  if (place.website && /^https?:\/\//i.test(place.website)) {
+    const website = document.createElement('a');
+    website.href = place.website;
+    website.target = '_blank';
+    website.rel = 'noopener noreferrer';
+    website.textContent = 'Website ↗';
+    links.append(website);
+  }
+  body.append(links);
+  const source = document.createElement('small');
+  source.className = 'place-card-source';
+  source.textContent = 'Source: ' + (place.source || 'Provider listing') + (place.cached === true ? ' · cached listing' : '');
+  body.append(source);
+  card.append(body);
+  return card;
+}
 
 function renderPlaceCards(container, places, route = null) {
   places = Array.isArray(places) ? places : [];
   const routeCoordinates = route && route.geometry && Array.isArray(route.geometry.coordinates) ? route.geometry.coordinates : [];
   if (!places.length && routeCoordinates.length < 2) return;
-  const section = document.createElement('section');
-  section.className = 'place-results';
-  const heading = document.createElement('h3');
-  heading.textContent = 'Places to explore';
-  section.append(heading);
 
-  const mapped = places.filter((p) => Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude)));
+  const mapSection = document.createElement('section');
+  mapSection.className = 'place-results map-report-section';
+  const mapHeading = document.createElement('h3');
+  mapHeading.textContent = 'Interactive trip map';
+  mapSection.append(mapHeading);
+  const mapped = places.filter((place) =>
+    Number.isFinite(Number(place.latitude)) &&
+    Number.isFinite(Number(place.longitude)) &&
+    Number(place.latitude) >= -90 && Number(place.latitude) <= 90 &&
+    Number(place.longitude) >= -180 && Number(place.longitude) <= 180
+  );
+
   if ((mapped.length || routeCoordinates.length >= 2) && window.L) {
     const mapWrap = document.createElement('div');
     mapWrap.className = 'trip-map-wrap';
     const mapNode = document.createElement('div');
     mapNode.className = 'trip-map';
     mapNode.id = 'trip-map-' + crypto.randomUUID();
-    mapNode.setAttribute('aria-label', 'Map of recommended places');
+    mapNode.setAttribute('aria-label', 'Interactive map of trip locations');
     mapWrap.append(mapNode);
-    section.append(mapWrap);
+    mapSection.append(mapWrap);
     const map = window.L.map(mapNode, { scrollWheelZoom: false });
     window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
       maxZoom: 19
     }).addTo(map);
-    const bounds = [];
+    const localBounds = [];
+    const routeBounds = [];
     if (routeCoordinates.length >= 2) {
-      const latLngs = routeCoordinates.map((point) => [Number(point[1]), Number(point[0])]).filter((point) => Number.isFinite(point[0]) && Number.isFinite(point[1]));
+      const latLngs = routeCoordinates.map((point) => [Number(point[1]), Number(point[0])])
+        .filter((point) => Number.isFinite(point[0]) && Number.isFinite(point[1]));
       if (latLngs.length >= 2) {
         const line = window.L.polyline(latLngs, { color: '#326f9b', weight: 4, opacity: 0.78 }).addTo(map);
-        line.bindPopup('OSRM driving route estimate — not public transport');
-        bounds.push(...latLngs);
+        line.bindPopup('Road route estimate — not public transport');
+        routeBounds.push(...latLngs);
       }
     }
     mapped.forEach((place, index) => {
-      const lat = Number(place.latitude);
-      const lon = Number(place.longitude);
-      const marker = window.L.circleMarker([lat, lon], {
+      const latLng = [Number(place.latitude), Number(place.longitude)];
+      const marker = window.L.circleMarker(latLng, {
         radius: 8, color: '#ffffff', weight: 2,
-        fillColor: place.category === 'attraction' ? '#2d7657' : (place.category === 'cafe' ? '#bd8740' : '#547d9b'),
+        fillColor: place.category === 'attraction' ? '#2d7657' :
+          (['cafe', 'restaurant'].includes(place.category) ? '#bd8740' : '#547d9b'),
         fillOpacity: 0.95
       }).addTo(map);
       const popup = document.createElement('div');
@@ -171,83 +416,62 @@ function renderPlaceCards(container, places, route = null) {
       popup.append(title, type);
       marker.bindPopup(popup);
       marker.bindTooltip(String(index + 1));
-      bounds.push([lat, lon]);
+      localBounds.push(latLng);
     });
-    if (bounds.length === 1) map.setView(bounds[0], 14);
-    else if (bounds.length > 1) map.fitBounds(bounds, { padding: [24, 24], maxZoom: 13 });
+    // Keep the map focused on destination pins; a long intercity route must not zoom
+    // local Goa attractions into an unreadable strip.
+    if (localBounds.length === 1) map.setView(localBounds[0], 13);
+    else if (localBounds.length > 1) map.fitBounds(localBounds, { padding: [24, 24], maxZoom: 13 });
+    else if (routeBounds.length > 1) map.fitBounds(routeBounds, { padding: [24, 24], maxZoom: 8 });
     else map.setView([20.5937, 78.9629], 5);
     requestAnimationFrame(() => map.invalidateSize());
   } else {
     const note = document.createElement('p');
     note.className = 'map-unavailable-note';
-    note.textContent = 'Map pins are unavailable because the place provider did not return usable coordinates. Place links are still shown below.';
-    section.append(note);
+    note.textContent = 'Map pins are unavailable because the provider did not return usable coordinates. No locations have been guessed.';
+    mapSection.append(note);
   }
 
-  const grid = document.createElement('div');
-  grid.className = 'place-card-grid';
-  places.forEach((place) => {
-    const card = document.createElement('article');
-    card.className = 'place-card';
-    if (place.image_url && /^https?:\/\//i.test(place.image_url)) {
-      const image = document.createElement('img');
-      image.className = 'place-card-image';
-      image.src = place.image_url;
-      image.alt = place.name ? 'Photo of ' + place.name : 'Place photo';
-      image.loading = 'lazy';
-      image.referrerPolicy = 'no-referrer';
-      image.onerror = () => image.remove();
-      card.append(image);
-    } else {
-      const placeholder = document.createElement('div');
-      placeholder.className = 'place-card-no-image';
-      placeholder.textContent = 'Photo not provided by source';
-      card.append(placeholder);
-    }
-    const body = document.createElement('div');
-    body.className = 'place-card-body';
-    const name = document.createElement('h4');
-    name.textContent = place.name || 'Place';
-    body.append(name);
-    const meta = [place.category, place.address];
-    if (place.rating !== null && place.rating !== undefined) meta.push('Rating ' + place.rating);
-    if (place.reviews !== null && place.reviews !== undefined) meta.push(String(place.reviews) + ' reviews');
-    const details = document.createElement('p');
-    details.className = 'place-card-meta';
-    details.textContent = meta.filter(Boolean).join(' · ');
-    body.append(details);
-    const links = document.createElement('div');
-    links.className = 'place-card-links';
-    if (place.directions_url && /^https?:\/\//i.test(place.directions_url)) {
-      const directions = document.createElement('a');
-      directions.href = place.directions_url;
-      directions.target = '_blank';
-      directions.rel = 'noopener noreferrer';
-      directions.textContent = 'Directions ↗';
-      links.append(directions);
-    }
-    if (place.website && /^https?:\/\//i.test(place.website)) {
-      const website = document.createElement('a');
-      website.href = place.website;
-      website.target = '_blank';
-      website.rel = 'noopener noreferrer';
-      website.textContent = 'Website ↗';
-      links.append(website);
-    }
-    body.append(links);
-    const source = document.createElement('small');
-    source.className = 'place-card-source';
-    source.textContent = 'Source: ' + (place.source || 'Provider listing') + (place.cached === true ? ' · cached listing' : '');
-    body.append(source);
-    card.append(body);
-    grid.append(card);
-  });
-  section.append(grid);
-  container.append(section);
+  const attractions = places.filter((place) => place.category === 'attraction');
+  if (attractions.length) {
+    const gallery = document.createElement('section');
+    gallery.className = 'place-results destination-gallery-results';
+    const heading = document.createElement('h3');
+    heading.textContent = 'Provider photo gallery';
+    gallery.append(heading);
+    const grid = document.createElement('div');
+    grid.className = 'place-card-grid';
+    attractions.forEach((place) => grid.append(createPlaceCard(place)));
+    gallery.append(grid);
+    insertReportSection(container, gallery, /^2\./);
+  }
+
+  const foodPlaces = places.filter((place) => ['restaurant', 'cafe'].includes(place.category));
+  if (foodPlaces.length) {
+    const food = document.createElement('section');
+    food.className = 'place-results restaurant-results';
+    const heading = document.createElement('h3');
+    heading.textContent = 'Restaurant and cafe options';
+    food.append(heading);
+    const grid = document.createElement('div');
+    grid.className = 'place-card-grid';
+    foodPlaces.forEach((place) => grid.append(createPlaceCard(place)));
+    food.append(grid);
+    insertReportSection(container, food, /^6\./);
+  }
+
+  insertReportSection(container, mapSection, /^7\./);
 }
 
 
-function addMessage(role, text, loading = false, hotels = [], places = [], route = null) {
+function mergeHotelMapPins(places, hotels) {
+  const hotelPins = (Array.isArray(hotels) ? hotels : [])
+    .filter((hotel) => Number.isFinite(Number(hotel.latitude)) && Number.isFinite(Number(hotel.longitude)))
+    .map((hotel) => ({ ...hotel, category: 'hotel' }));
+  return [...(Array.isArray(places) ? places : []), ...hotelPins];
+}
+
+function addMessage(role, text, loading = false, hotels = [], places = [], route = null, budgetSummary = null) {
   const row = document.createElement('div');
   row.className = `message ${role}${loading ? ' loading' : ''}`;
   if (role === 'assistant') row.innerHTML = iconMarkup();
@@ -263,7 +487,9 @@ function addMessage(role, text, loading = false, hotels = [], places = [], route
   }
   row.append(content);
   if (role === 'assistant' && hotels.length) renderHotelCards(content, hotels);
-  if (role === 'assistant' && (places.length || (route && route.geometry))) renderPlaceCards(content, places, route);
+  const mapPlaces = mergeHotelMapPins(places, hotels);
+  if (role === 'assistant' && (mapPlaces.length || (route && route.geometry))) renderPlaceCards(content, mapPlaces, route);
+  if (role === 'assistant' && budgetSummary) renderBudgetCard(content, budgetSummary);
   messageList.append(row);
   messageList.scrollTo({ top: messageList.scrollHeight, behavior: 'smooth' });
   return { row, content };
@@ -272,7 +498,7 @@ function addMessage(role, text, loading = false, hotels = [], places = [], route
 function renderMessages() {
   messageList.replaceChildren();
   welcome.hidden = activeChat.messages.length > 0;
-  activeChat.messages.forEach(({ role, text, hotels = [], places = [], route = null }) => addMessage(role, text, false, hotels, places, route));
+  activeChat.messages.forEach(({ role, text, hotels = [], places = [], route = null, budgetSummary = null }) => addMessage(role, text, false, hotels, places, route, budgetSummary));
   renderChatList();
 }
 
@@ -316,6 +542,7 @@ async function sendMessage(message) {
   let hotelCards = [];
   let placeCards = [];
   let roadRoute = null;
+  let budgetSummary = null;
 
   try {
     const response = await fetch('/chat/stream', {
@@ -358,8 +585,11 @@ async function sendMessage(message) {
         hotelCards = Array.isArray(event.hotel_cards) ? event.hotel_cards : [];
         placeCards = Array.isArray(event.place_cards) ? event.place_cards : [];
         roadRoute = event.road_route || null;
+        budgetSummary = event.budget_summary || null;
         if (hotelCards.length) renderHotelCards(assistant.content, hotelCards);
-        if (placeCards.length || (roadRoute && roadRoute.geometry)) renderPlaceCards(assistant.content, placeCards, roadRoute);
+        const mapPlaces = mergeHotelMapPins(placeCards, hotelCards);
+        if (mapPlaces.length || (roadRoute && roadRoute.geometry)) renderPlaceCards(assistant.content, mapPlaces, roadRoute);
+        if (budgetSummary) renderBudgetCard(assistant.content, budgetSummary);
         completed = true;
       }
     };
@@ -376,7 +606,7 @@ async function sendMessage(message) {
     if (buffer.trim()) handleEvent(buffer);
 
     if (!answer) throw new Error('The assistant returned an empty response. Check server logs.');
-    chat.messages.push({ role: 'assistant', text: answer, hotels: hotelCards, places: placeCards, route: roadRoute });
+    chat.messages.push({ role: 'assistant', text: answer, hotels: hotelCards, places: placeCards, route: roadRoute, budgetSummary });
   } catch (error) {
     const errorText = error.message || 'Could not reach the assistant. Please try again.';
     const finalText = answer ? answer + '\n\n' + errorText : errorText;

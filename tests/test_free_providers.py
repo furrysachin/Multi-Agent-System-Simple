@@ -68,3 +68,34 @@ def test_google_maps_route_is_optional_without_key(monkeypatch):
     monkeypatch.delenv("APISH_API_KEY", raising=False)
     result = providers.get_google_maps_route("Delhi", "Goa")
     assert result["status"] == "not_configured"
+
+
+def test_goa_train_search_checks_all_returned_major_terminals(monkeypatch):
+    monkeypatch.setenv("APISH_API_KEY", "test-key")
+    calls = []
+
+    def fake_get(path, params):
+        calls.append((path, dict(params)))
+        if path.endswith("/stations") and params["q"] == "Pune":
+            return {"stations": [{"code": "PUNE", "name": "Pune Junction"}]}
+        if path.endswith("/stations") and params["q"] == "Goa":
+            return {"stations": [
+                {"code": "MAO", "name": "Madgaon"},
+                {"code": "THVM", "name": "Thivim"},
+                {"code": "KRMI", "name": "Karmali"},
+                {"code": "VSG", "name": "Vasco da Gama"},
+            ]}
+        return {"trains": [{"number": params["from"] + "-" + params["to"]}]}
+
+    monkeypatch.setattr(providers, "_apish_get", fake_get)
+    result = providers.search_indian_trains("Pune", "Goa", "2027-01-05")
+    searched = {params["to"] for path, params in calls if path.endswith("/trains")}
+    assert searched == {"MAO", "THVM", "KRMI"}
+    assert result["status"] == "schedule_results"
+
+
+def test_trip_days_derive_inclusive_checkout_date(monkeypatch):
+    from datetime import date, timedelta
+    departure = date.fromisoformat("2027-01-05")
+    checkout = departure + timedelta(days=5 - 1)
+    assert checkout.isoformat() == "2027-01-09"

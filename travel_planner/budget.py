@@ -3,6 +3,30 @@ from collections import defaultdict
 from travel_planner.schemas import BudgetSummary, CostLine
 
 REQUIRED_CATEGORIES = ("outbound_transport", "return_transport", "stay", "food", "local_transport", "activities")
+_ENVELOPE_WEIGHTS = (
+    ("Transport (round trip)", 0.28),
+    ("Accommodation", 0.32),
+    ("Food", 0.18),
+    ("Local transport", 0.12),
+    ("Activities", 0.06),
+    ("Emergency buffer", 0.04),
+)
+
+
+def planning_envelopes(total_budget: float, currency: str = "INR") -> dict[str, float]:
+    """Split a group budget into adjustable planning targets, never provider quotes."""
+    if total_budget <= 0:
+        raise ValueError("total_budget must be positive")
+    if not currency or not currency.strip():
+        raise ValueError("currency is required")
+    remaining = round(float(total_budget), 2)
+    result = {}
+    for index, (label, weight) in enumerate(_ENVELOPE_WEIGHTS):
+        amount = remaining if index == len(_ENVELOPE_WEIGHTS) - 1 else round(float(total_budget) * weight, 2)
+        result[label] = amount
+        remaining = round(remaining - amount, 2)
+    return result
+
 
 def summarize_budget(items: list[CostLine], travelers: int, currency: str, total_budget: float | None = None) -> BudgetSummary:
     if travelers < 1:

@@ -237,3 +237,130 @@ textarea::placeholder { color: #a1a7a1; }
   outline-offset: 3px;
   border-radius: 3px;
 }
+
+
+/* Budget dashboard: targets are visibly separated from verified provider costs. */
+.budget-summary-card {
+  margin-top: 22px;
+  padding: 18px;
+  border: 1px solid var(--border, #d9ded9);
+  border-radius: 14px;
+  background: var(--surface, #fff);
+}
+.budget-summary-card h3 { margin: 0 0 10px; }
+.budget-summary-total { margin: 0 0 6px; font-weight: 800; font-size: 1.08rem; }
+.budget-summary-status { margin: 0 0 8px; color: var(--muted, #66716a); }
+.budget-summary-card > small { display: block; margin-bottom: 14px; color: var(--muted, #66716a); }
+.budget-envelope-row { margin-top: 11px; }
+.budget-envelope-meta { display: flex; justify-content: space-between; gap: 12px; font-size: .9rem; margin-bottom: 5px; }
+.budget-envelope-meta strong { white-space: nowrap; }
+.budget-envelope-track { height: 7px; overflow: hidden; border-radius: 99px; background: var(--border, #e5e9e5); }
+.budget-envelope-fill { height: 100%; border-radius: inherit; background: #438565; }
+
+
+/* Premium report media and section placement */
+.message.assistant .message-content .report-photo {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  margin: 12px 0;
+  border: 1px solid #e7ece7;
+  border-radius: 13px;
+  object-fit: cover;
+  cursor: zoom-in;
+  box-shadow: 0 5px 18px #1d30200d;
+}
+.message.assistant .message-content h1:first-child + p { color: #78847b; }
+.message.assistant .message-content h2 {
+  scroll-margin-top: 16px;
+  padding-top: 8px;
+}
+.photo-unavailable {
+  display: inline-flex;
+  margin: 8px 0;
+  padding: 8px 11px;
+  border: 1px dashed #d7dfd8;
+  border-radius: 8px;
+  color: #778179;
+  background: #f7f9f7;
+  font-size: 11px;
+}
+.image-preview-dialog {
+  width: min(94vw, 1100px);
+  max-width: none;
+  max-height: 94vh;
+  padding: 42px 12px 12px;
+  border: 0;
+  border-radius: 14px;
+  background: #111713;
+  overflow: visible;
+}
+.image-preview-dialog::backdrop { background: #0c130fdd; }
+.image-preview-dialog img {
+  display: block;
+  max-width: calc(94vw - 24px);
+  max-height: calc(90vh - 55px);
+  margin: auto;
+  object-fit: contain;
+}
+.image-preview-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 7px 12px;
+  border: 1px solid #ffffff44;
+  border-radius: 8px;
+  color: #fff;
+  background: #ffffff18;
+  cursor: pointer;
+}
+@media (max-width: 560px) {
+  .message.assistant .message-content .report-photo { max-height: 240px; }
+}
+
+
+/* Dedicated transport and weather cards in the fixed report layout. */
+.message.assistant .message-content .report-hero-photo {
+  width: 100%;
+  max-height: 410px;
+  aspect-ratio: 16 / 9;
+  margin: 14px 0 18px;
+  border-radius: 16px;
+  object-fit: cover;
+}
+.transport-option-card {
+  margin: 12px 0 16px;
+  padding: 14px;
+  border: 1px solid #e5ebe5;
+  border-radius: 13px;
+  background: linear-gradient(145deg, #ffffff, #f8faf8);
+  box-shadow: 0 4px 15px #20362909;
+}
+.transport-option-card h3 {
+  margin: 0 0 9px !important;
+  padding: 0 0 8px;
+  border-bottom: 1px solid #e8ede8;
+  font: 700 14px 'Manrope', sans-serif;
+}
+.transport-option-card p { margin: 6px 0 !important; }
+.transport-option-card table { margin: 8px 0 0 !important; }
+.weather-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0 16px;
+}
+.weather-card {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #e5ebe5;
+  border-radius: 12px;
+  background: #f8faf8;
+}
+.weather-card p { margin: 5px 0 !important; font-size: 11px; }
+.weather-card p span { display: block; color: #7e8980; font-size: 10px; }
+.weather-card p strong { color: #293a30; font-size: 13px; }
+@media (max-width: 560px) {
+  .weather-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .transport-option-card { padding: 11px; }
+}

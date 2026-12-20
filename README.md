@@ -35,6 +35,9 @@ The graph uses parallel research branches to reduce wall-clock time and one fina
 - SSE status events followed by incremental final-answer tokens.
 - Trip/source/cost/budget Pydantic contracts.
 - Deterministic budget normalization for per-person vs group costs. Remaining budget is not shown when required categories are missing.
+- Inclusive date-range validation: dates determine calendar days/nights; conflicting typed duration is disclosed.
+- Adjustable budget envelopes are labeled as planning targets, never as provider quotes.
+- Accommodation research requests exact guest count, check-in/check-out, occupancy, full-stay price and taxes; Goa rail research checks relevant station alternatives.
 - Source URL allow-listing/deduplication and unsupported-price warning utility.
 - Offline regression tests and a travel golden dataset.
 - Provider-neutral hotel booking contract that requires explicit confirmation, offer recheck, idempotency and read-after-write verification. It fails closed without an authorized supplier adapter.
@@ -147,6 +150,8 @@ python -m evals.run_evaluation
 ```
 
 The tests validate deterministic code paths only. They do not prove live provider credentials, provider quotas, current prices, booking, deployment or production load behavior.
+
+Date ranges are inclusive: 5 January through 10 January is 6 calendar days and 5 nights. When a typed duration conflicts with supplied dates, the report discloses the mismatch and uses the dates as the schedule source of truth. Budget envelopes are adjustable planning targets only; they are never counted as sourced costs or used to calculate remaining budget.
 
 The API response includes end-to-end `latency_ms`, provider call/credit totals where returned, and LLM token usage when the model gateway exposes it. LLM dollar cost is deliberately left unavailable unless the gateway supplies a verified price; do not infer cost from token counts alone.
 

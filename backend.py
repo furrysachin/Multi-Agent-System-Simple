@@ -22,7 +22,7 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from tools.tavily_tool import tavily_search
 from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
-from travel_planner.budget import summarize_budget
+from travel_planner.budget import summarize_budget, planning_envelopes
 from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices, evidence_to_text, compact_writer_input, describe_writer_error, extract_writer_text, writer_model_candidates, build_research_fallback
 from travel_planner.providers import collect_free_travel_context
@@ -90,6 +90,7 @@ class TravelState(TypedDict, total=False):
     food_results: str
     sightseeing_results: str
     budget_results: str
+    budget_summary: dict
     live_provider_context: dict
     final_answer: str
     verification_warnings: list[str]
@@ -109,16 +110,33 @@ def request_analyzer(state: TravelState):
     return_date = trip_dates[1] if len(trip_dates) > 1 else None
     checkout_date = return_date
     nights = None
+    declared_days = trip_days
+    duration_warning = None
+    date_range_valid = True
     if departure_date and return_date:
         try:
-            nights = max(0, (date.fromisoformat(return_date) - date.fromisoformat(departure_date)).days)
-            if trip_days is None:
-                trip_days = nights + 1
+            nights = (date.fromisoformat(return_date) - date.fromisoformat(departure_date)).days
+            if nights <= 0:
+                date_range_valid = False
+                duration_warning = "Return date must be after departure date; date-specific transport and stay searches are withheld."
+                trip_days = None
+                nights = None
+            else:
+                calendar_days = nights + 1
+                if declared_days is not None and declared_days != calendar_days:
+                    duration_warning = (
+                        f"User wrote {declared_days} days, but {departure_date} to {return_date} "
+                        f"spans {calendar_days} calendar days and {nights} nights. "
+                        "Use the inclusive date range as the schedule source of truth."
+                    )
+                trip_days = calendar_days
         except ValueError:
+            date_range_valid = False
+            duration_warning = "The supplied travel date range is invalid."
             nights = None
     if not checkout_date and departure_date and trip_days:
         try:
-            checkout_date = (date.fromisoformat(departure_date) + timedelta(days=max(1, trip_days))).isoformat()
+            checkout_date = (date.fromisoformat(departure_date) + timedelta(days=max(0, trip_days - 1))).isoformat()
             nights = max(0, (date.fromisoformat(checkout_date) - date.fromisoformat(departure_date)).days)
         except ValueError:
             checkout_date = None
@@ -137,17 +155,24 @@ def request_analyzer(state: TravelState):
         "budget_amount": float(budget_match.group(2).replace(",", "")) if budget_match else None,
         "budget_currency": budget_match.group(1) if budget_match else None,
         "days": trip_days,
+        "declared_days": declared_days,
         "nights": nights,
+        "date_range_valid": date_range_valid,
+        "duration_warning": duration_warning,
         "dates": (f"{departure_date} to {return_date}" if return_date else departure_date) or "not supplied",
     }
     return {"request_context": context}
 
 def flight_agent(state: TravelState):
+    if state.get("request_context", {}).get("date_range_valid") is False:
+        return {"flight_results": "Flight search skipped: invalid departure/return date range."}
     return {"flight_results": search_flights(state["user_query"])}
 
 def free_provider_agent(state: TravelState):
     """Collect best-effort weather, fares, hotel offers, train schedules, local places, route estimates and optional Amadeus TEST offers."""
     context = state.get("request_context", {})
+    if context.get("date_range_valid") is False:
+        return {"live_provider_context": {"status": "skipped", "reason": "Invalid departure/return date range."}}
     origin_city = context.get("origin_city")
     destination_city = context.get("destination_city")
     departure_date = context.get("departure_date")
@@ -202,11 +227,31 @@ def budget_agent(state: TravelState):
         currency=currency,
         total_budget=budget,
     )
-    return {"budget_results": (
-        f"User-stated budget: {budget} {currency}." if budget is not None else "No total budget supplied."
-    ) + f" Travelers assumed: {context.get('travelers', 1)}. "
-      + "No provider-verified cost lines are available yet; do not calculate a remaining balance. "
-      + "Missing cost categories: " + ", ".join(summary.missing_categories) + "."}
+    envelope = planning_envelopes(budget, currency) if budget is not None else {}
+    envelope_text = (
+        " Planning envelopes (targets only, NOT provider quotes): "
+        + "; ".join(f"{label}: {currency} {amount:,.0f}" for label, amount in envelope.items())
+        + ". Revise these targets when verified fares and stay prices arrive."
+        if envelope else ""
+    )
+    return {
+        "budget_results": (
+            f"User-stated total group budget: {budget} {currency}." if budget is not None else "No total budget supplied."
+        ) + f" Travelers: {context.get('travelers', 1)}. "
+          + "No provider-verified cost lines are available yet; do not calculate a remaining balance. "
+          + "Missing cost categories: " + ", ".join(summary.missing_categories) + "."
+          + envelope_text,
+        "budget_summary": {
+            "total_budget": budget,
+            "currency": currency,
+            "travelers": context.get("travelers", 1),
+            "envelopes": envelope,
+            "verified_group_total": summary.group_total,
+            "remaining": summary.remaining,
+            "complete": summary.complete,
+            "missing_categories": summary.missing_categories,
+        },
+    }
 
 def final_agent(state: TravelState):
     history = state.get("messages", [])
@@ -229,8 +274,12 @@ BUDGET ENGINE: {compact_writer_input(state.get('budget_results', ''), 600)}
 FREE PROVIDER DATA (prioritized, compact provider fields; statuses and limitations retained where possible): {compact_writer_input(state.get('live_provider_context', {}), 3000)}
 
 Rules:
-- Use the user's actual origin, destination, dates, party size and budget. Ask one essential follow-up only if a route cannot be identified; otherwise state assumptions.
+- Use the user's actual origin, destination, dates, party size and budget. Inclusive date range is authoritative: departure through return date counts as calendar days; nights equal the date difference. If a stated duration conflicts with dates, disclose it and use the date range for the day-by-day schedule. Never omit the return date.
+- If request_context.duration_warning exists, include it prominently in Trip Snapshot. If date_range_valid is false, disclose that date-specific searches were skipped and request corrected dates.
 - Produce a day-by-day itinerary with sensible nearby-area grouping, transfer time considerations, food/cafe suggestions, check-in/check-out timing guidance, and a return journey plan.
+- Match the day count to the inclusive dates. If the request says 5 days but dates cover 6 dates, show 6 dated itinerary days and explain 5 nights. If only a 5-day duration and start date are supplied, derive checkout as start date + 4 days (4 nights), not +5 days.
+- Hotel research must match the party size and full date range. Do not multiply nightly prices into a total unless occupancy, currency, taxes and exact nights are known.
+- For Goa, Baga and Calangute are North Goa. Never describe them as South Goa; group destinations by their actual region.
 - Clearly distinguish flight status from airfare. AviationStack is NOT a ticket-pricing or seat-availability API.
 - Tavily snippets are web research, NOT live hotel rooms, restaurant availability, train seats or confirmed prices.
 - Open-Meteo weather is a forecast with a limited horizon; do not present it as certainty.
@@ -239,30 +288,39 @@ Rules:
 - API.SH Skyscanner flight and hotel results are public displayed offers. State the retrieval/cached metadata and displayed currency; prices and availability can change and nothing is booked.\n- API.SH Google Maps place results can support cafe/restaurant/attraction recommendations; preserve provider names, addresses, ratings, review counts and URLs where present. Do not claim current open status unless explicitly returned.\n- Google Maps/OSRM route values are estimates for the specified mode; never describe a driving route as public transit.\n- API.SH Indian Rail results are public schedules/indicative fares only, not seat availability, PNR or booking.\n- BusPlease results are live provider-listed bus departures, operator, bus type, departure/arrival times, fares, seats-left counts, boarding/drop points and booking links. State that availability and fares can change; the traveller must recheck on the provider seat page. This application only searches and never books or pays.\n- Amadeus TEST offers are cached/limited test data, NOT live production fares or bookable inventory. Label them TEST and never mix them with public live search results.\n- Open-Meteo weather is a forecast with a limited horizon; do not present it as certainty.\n- OSRM is a driving estimate between city-centre coordinates, NOT public transport or a guaranteed ETA.\n- OpenTripMap results are POI discovery only; no live opening hours, admission prices or availability.\n- Amadeus TEST offers are cached/limited test data, NOT live production fares or bookable inventory. Label them TEST and never mix them with live prices.
 - Do not invent fares, timetables, prices, ratings, opening hours, room availability or URLs. Quote only evidence actually present and label its source and retrieval status.
 - Never claim a reservation or ticket is booked. Provide official/provider links where available.
-- Budget calculations must be based only on numeric, comparable, sourced costs. Separate group total from per-person amounts. If required categories are missing, say so and do not fabricate a remaining balance.
+- Budget calculations must be based only on numeric, comparable, sourced costs. Separate group total from per-person amounts. If required categories are missing, say so and do not fabricate a remaining balance. You may show budget engine planning envelopes as adjustable targets only, never as quotes or actual costs.
 - Mention outbound AND return transport. Explain that train/flight fare APIs need provider credentials or approved access if not configured.
-- FORMAT THE FINAL ANSWER AS A WELL-STRUCTURED TRAVEL REPORT. Use this exact section order and clear Markdown headings:
-  # [Origin] → [Destination] | [Trip length] | [Travelers] | [Budget]
-  ## 1. Trip Snapshot & Assumptions
-  Give a compact table: route/airport codes, dates, duration/nights, travelers, budget, stay preference. Mark every inferred value as "Assumption"; mark missing details as "Not provided".
-  ## 2. Transport Options
-  Compare outbound and return options in a compact table (mode, provider/route, duration, fare, availability, evidence/status). Clearly recommend the practical option and explain why. Never invent missing fares or live availability.
-  ## 3. Budget Breakdown
-  Use a table with item, per-person cost, group total, basis/source, and status. Keep currencies and units consistent. Show arithmetic only for comparable numeric evidence. If costs are missing, label them "Not available" and state why a total/remaining balance cannot be calculated. If the user gives a total budget, propose clearly labeled spending caps, not fake quotes.
-  ## 4. Hotel Shortlist
-  Recommend 2–4 suitable properties only when actual provider/research evidence names them. Table columns: hotel, area, rating (only if sourced), nightly price, total stay estimate, source/status, and why it fits. If no named properties or live rates were found, give area recommendations separately and say hotel inventory was not verified. Never call an area recommendation a hotel.
-  ## 5. Day-by-Day Itinerary
-  Create one subsection per day (### Day 1 — date — area/theme). Include morning, afternoon, evening, sensible nearby-area grouping, realistic transfer notes, and meal suggestions only when supported. Make arrival and departure days light. Don't schedule attractions on known closure days; if dates are unknown, flag opening days for verification.
-  ## 6. Where to Stay / Area Guide
-  Briefly compare the best base areas, convenience and trade-offs. Avoid repeating the hotel shortlist.
-  ## 7. Booking Checklist
-  Use actionable checkboxes, prioritizing transport, hotel, entry/visa rules, timed tickets, local transport and documents as relevant.
-  ## 8. Contingencies & Important Notes
-  Cover weather/season, delays, closures, budget pressure and provider limitations only when relevant.
-  ## 9. Sources & Data Confidence
-  Link sources when URLs are supplied. For each major data type, state whether it is live provider data, cached/public listing, web research, estimate, assumption, or unavailable. State explicitly that no booking was made.
-  ## 10. One Important Follow-up
-  Ask only one highest-value missing question. Do not ask again for information already present in the current request or recent conversation.
+- FORMAT THE FINAL ANSWER AS A PREMIUM, PHOTO-RICH TRAVEL REPORT. This is a mandatory fixed output contract for every new trip-planning request. Use the exact section order and headings below; do not omit sections. For a small follow-up/revision, answer directly without restarting the full report.
+  # [Origin] → [Destination]
+  Add a compact subtitle with travel dates, traveller count and nights/days. Start with a destination hero photo using Markdown image syntax only when a real provider-supplied image URL exists in the evidence. Never invent image URLs or use unrelated stock photos.
+  ## 1. Trip Overview
+  Show route, dates, calendar days, nights, travellers, total budget and trip status in a compact snapshot. Put duration/date conflicts and assumptions here.
+  ## 2. Destination Photo Gallery
+  The client inserts provider-backed attraction photo cards into this section. Do not emit duplicate Markdown images or repeat image URLs here. Add concise captions/context in text. If no photo URLs are supplied, say photos were not returned by the source.
+  ## 3. Transport Options
+  For every available mode, use an explicit subheading exactly as applicable: "### Flight", "### Train", "### Bus", or "### Car / Road". The client decorates these subheadings and their details as separate visual transport cards. Each card must show route, provider, departure/arrival, duration, group fare, class/baggage where supplied, availability status and a real booking/provider URL. Cover outbound and return. Mark unsupported fields "Not available / Not verified". Do not invent fares, schedules or seats.
+  ## 4. Hotel Cards with Photos
+  The client inserts provider-backed hotel cards and their matching photos into this section. Do not emit duplicate Markdown images. Show 2–4 properties when available; each card must include property name, area, rating/reviews only if sourced, exact guest/date match, check-in/check-out, total stay price and tax status, amenities/cancellation only if sourced, and booking link. If date-specific room price or occupancy is missing, show "Not verified" instead of a price. Do not reuse one hotel photo for every property.
+  ## 5. Day-wise Itinerary with Photos
+  Create one subsection for every inclusive calendar date: "### Day N — date — area/theme". Include morning, afternoon and evening, attractions, transfer distance/time, opening hours/entry fees only when sourced, meal suggestions only when supported, and realistic arrival/return-day pacing. Add a relevant provider-supplied photo for each day when available; do not repeat photos. Correctly group locations by region.
+  ## 6. Restaurants & Food
+  The client inserts provider-backed restaurant/cafe cards and their matching photos into this section. Do not emit duplicate Markdown images. Include name, cuisine, address/area, rating/reviews, hours, menu/price for two and website/directions links only when provider evidence contains them. Label menu estimates vs verified prices. If no restaurant photos are available, state so.
+  ## 7. Interactive Travel Map
+  Include a clear map section for the client-side interactive map. The map must use actual provider coordinates for hotels, attractions, restaurants, airport/railway/bus terminals and route geometry when available. Use map pins, popups, route lines, distance and ETA only when returned by a supported route provider. Never invent coordinates. If coordinates are missing, clearly explain that map pins are unavailable.
+  ## 8. Weather Cards
+  Show a compact Markdown table with one row per trip date and columns for date, condition, minimum/maximum temperature and precipitation chance when supplied; the client converts these rows into visual weather cards. Include only dates inside the provider forecast horizon. For dates outside the forecast horizon, say "Forecast not available"; historical climate guidance must be explicitly labelled as historical, never as a forecast.
+  ## 9. Budget Dashboard
+  Show the user budget prominently, category-wise transport/stay/food/local transport/activities/emergency allocation, verified actual cost separately, source/status for each amount, and a visual progress/breakdown. Use planning envelopes only as adjustable targets, not provider quotes. Calculate remaining balance or shortfall only when all required numeric costs are verified and comparable. Keep group and per-person totals distinct.
+  ## 10. Final Recommendation
+  Recommend the best evidence-supported transport, stay area/property, sightseeing sequence and total expected spend. Explicitly state whether the trip fits the budget, is likely over budget, or cannot yet be verified. List the most important missing verification.
+  ## 11. Booking Checklist
+  Use actionable Markdown checkboxes for outbound/return transport, hotel, local transport, timed tickets/activities, documents and final provider rechecks. State clearly that the application does not book, hold seats or take payments.
+- PHOTO AND VISUAL EVIDENCE RULES:
+  - Markdown images must use only exact HTTP(S) photo URLs returned in supplied provider evidence. Use the actual matching photo for the matching destination/place/hotel/restaurant. Never make up image URLs, use random images, or attach a photo to a place it does not depict.
+  - Prefer distinct photos for hero, gallery, hotel cards, itinerary and restaurants. Do not duplicate an image merely to fill a layout.
+  - If an image is unavailable, render a clear "Photo not provided by source" note; never let a broken URL appear as a fake image.
+  - Keep the report in the exact numbered order above. The client renders provider-backed hotel/place cards, an interactive Leaflet map and a budget dashboard alongside the written report. Do not claim a map/photo/card exists unless the client received the required provider data.
+  - Transport, hotel and restaurant cards must contain only source-backed links. Never invent a booking URL.
 - Keep each section concise, specific and non-repetitive. Prefer readable tables for comparisons and short bullets for actions. Avoid giant paragraphs, repeated caveats, generic filler, or dumping raw provider JSON.
 - Make the report progressive: write the title and Trip Snapshot first, then complete each numbered section in order. Use descriptive headings and finish each section before starting the next. The client streams the generated answer incrementally, so do not put all caveats or the actual itinerary at the very end.
 - For a request that is only asking to revise an existing itinerary or answer a small follow-up, respond directly and do not force the full report template.
@@ -466,6 +524,19 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
             price = f"{payload.get('currency', 'INR')} {price_value}" if price_value is not None else None
         rating_value = hotel.get("rating") or hotel.get("stars")
         area = pick("area", "address", "location", "neighborhood")
+        gps = hotel.get("gps_coordinates") or hotel.get("coordinates") or hotel.get("location") or {}
+        if isinstance(gps, dict):
+            latitude = gps.get("latitude", gps.get("lat"))
+            longitude = gps.get("longitude", gps.get("lng", gps.get("lon")))
+        else:
+            latitude = hotel.get("latitude", hotel.get("lat"))
+            longitude = hotel.get("longitude", hotel.get("lng", hotel.get("lon")))
+        try:
+            latitude, longitude = float(latitude), float(longitude)
+            if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+                latitude = longitude = None
+        except (TypeError, ValueError):
+            latitude = longitude = None
         rating = f"Rating {rating_value}" if rating_value is not None else None
         reviews = hotel.get("reviews") or hotel.get("review_count")
         if rating and reviews:
@@ -473,6 +544,7 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
         cards.append({
             "name": name, "image_url": image_url, "booking_url": booking_url,
             "price": price, "rating": rating, "area": area,
+            "latitude": latitude, "longitude": longitude,
         })
         if len(cards) >= 8:
             break
@@ -483,7 +555,7 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
 def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
     """Normalize only provider-returned Google Maps places; never invent coordinates or photos."""
     cards: list[dict] = []
-    for category in ("attractions", "cafes", "restaurants"):
+    for category in ("attractions", "cafes", "restaurants", "airports", "railway_stations"):
         payload = provider_context.get(category) or {}
         if payload.get("status") != "place_results":
             continue
@@ -543,6 +615,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     """Yield stage updates, LLM token chunks and final usage metrics over SSE."""
     started_at = time.perf_counter()
     provider_context: dict = {}
+    budget_summary: dict = {}
     llm_usage: dict = {}
     llm_calls = 0
     user_input = user_input.strip()
@@ -576,6 +649,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
             for node, node_update in chunk.items():
                 if node == "free_provider_agent":
                     provider_context = node_update.get("live_provider_context", {})
+                if node == "budget_agent":
+                    budget_summary = node_update.get("budget_summary", {})
                 agent_statuses.update(node_update.get("agent_statuses") or {})
                 if node == "final_agent":
                     llm_usage = node_update.get("llm_usage", {})
@@ -608,8 +683,17 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "thread_id": thread_id,
         "hotel_cards": _hotel_cards_from_provider_context(provider_context),
         "place_cards": _place_cards_from_provider_context(provider_context),
-        "map_points": [{"name": p["name"], "latitude": p["latitude"], "longitude": p["longitude"], "category": p["category"], "directions_url": p["directions_url"]} for p in _place_cards_from_provider_context(provider_context) if p.get("latitude") is not None and p.get("longitude") is not None],
+        "map_points": [
+            {"name": p["name"], "latitude": p["latitude"], "longitude": p["longitude"],
+             "category": p.get("category", "place"), "directions_url": p.get("directions_url")}
+            for p in (
+                _place_cards_from_provider_context(provider_context)
+                + _hotel_cards_from_provider_context(provider_context)
+            )
+            if p.get("latitude") is not None and p.get("longitude") is not None
+        ],
         "road_route": provider_context.get("road_route", {}),
+        "budget_summary": budget_summary,
         "agent_statuses": agent_statuses,
         "metrics": {
             **provider_usage,
