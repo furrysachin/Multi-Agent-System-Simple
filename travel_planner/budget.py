@@ -97,6 +97,43 @@ def _best_hotel_line(payload: dict) -> CostLine | None:
     )
 
 
+def _best_public_flight_line(payload: dict) -> CostLine | None:
+    """Retain the lowest displayed flight itinerary without guessing fare scope."""
+    if not isinstance(payload, dict) or payload.get("status") != "public_fare_results":
+        return None
+    candidates = []
+    for itinerary in payload.get("flights") or []:
+        if not isinstance(itinerary, dict):
+            continue
+        amount = _positive_number(itinerary.get("price"))
+        if amount is None:
+            continue
+        offers = itinerary.get("offers") or []
+        source_url = next(
+            (offer.get("url") for offer in offers
+             if isinstance(offer, dict) and isinstance(offer.get("url"), str)),
+            None,
+        ) if isinstance(offers, list) else None
+        candidates.append((amount, itinerary, source_url))
+    if not candidates:
+        return None
+    amount, itinerary, source_url = min(candidates, key=lambda item: item[0])
+    return CostLine(
+        category="round_trip_transport" if payload.get("return_date") else "outbound_transport",
+        description=(
+            "Lowest displayed Skyscanner itinerary; returned price scope is not "
+            "assumed to be per-person or group total"
+        ),
+        amount=amount,
+        currency=str(payload.get("currency") or "INR").upper(),
+        scope="unknown",
+        evidence="provider_quote",
+        source_url=source_url,
+        provider="API.SH Skyscanner Flights",
+        retrieved_at=payload.get("retrieved_at"),
+    )
+
+
 def extract_provider_cost_lines(provider_context: dict[str, Any] | None) -> list[CostLine]:
     """Extract conservative, non-duplicated costs from supported structured provider fields."""
     context = provider_context if isinstance(provider_context, dict) else {}
@@ -108,6 +145,9 @@ def extract_provider_cost_lines(provider_context: dict[str, Any] | None) -> list
         line = _best_bus_line(context.get(key), category)
         if line:
             lines.append(line)
+    flight_line = _best_public_flight_line(context.get("public_flight_fares"))
+    if flight_line:
+        lines.append(flight_line)
     hotel_line = _best_hotel_line(context.get("public_hotel_offers"))
     if hotel_line:
         lines.append(hotel_line)
