@@ -402,6 +402,13 @@ function renderPlaceCards(container, places, route = null) {
 }
 
 
+function mergeHotelMapPins(places, hotels) {
+  const hotelPins = (Array.isArray(hotels) ? hotels : [])
+    .filter((hotel) => Number.isFinite(Number(hotel.latitude)) && Number.isFinite(Number(hotel.longitude)))
+    .map((hotel) => ({ ...hotel, category: 'hotel' }));
+  return [...(Array.isArray(places) ? places : []), ...hotelPins];
+}
+
 function addMessage(role, text, loading = false, hotels = [], places = [], route = null, budgetSummary = null) {
   const row = document.createElement('div');
   row.className = `message ${role}${loading ? ' loading' : ''}`;
@@ -418,7 +425,8 @@ function addMessage(role, text, loading = false, hotels = [], places = [], route
   }
   row.append(content);
   if (role === 'assistant' && hotels.length) renderHotelCards(content, hotels);
-  if (role === 'assistant' && (places.length || (route && route.geometry))) renderPlaceCards(content, places, route);
+  const mapPlaces = mergeHotelMapPins(places, hotels);
+  if (role === 'assistant' && (mapPlaces.length || (route && route.geometry))) renderPlaceCards(content, mapPlaces, route);
   if (role === 'assistant' && budgetSummary) renderBudgetCard(content, budgetSummary);
   messageList.append(row);
   messageList.scrollTo({ top: messageList.scrollHeight, behavior: 'smooth' });
@@ -517,7 +525,8 @@ async function sendMessage(message) {
         roadRoute = event.road_route || null;
         budgetSummary = event.budget_summary || null;
         if (hotelCards.length) renderHotelCards(assistant.content, hotelCards);
-        if (placeCards.length || (roadRoute && roadRoute.geometry)) renderPlaceCards(assistant.content, placeCards, roadRoute);
+        const mapPlaces = mergeHotelMapPins(placeCards, hotelCards);
+        if (mapPlaces.length || (roadRoute && roadRoute.geometry)) renderPlaceCards(assistant.content, mapPlaces, roadRoute);
         if (budgetSummary) renderBudgetCard(assistant.content, budgetSummary);
         completed = true;
       }
