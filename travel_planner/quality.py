@@ -273,6 +273,12 @@ def build_research_fallback(state: dict) -> str:
         f"- Duration: {duration}; nights: {nights if nights is not None else 'Not provided'}",
         f"- Travelers: {travelers}",
         f"- Budget: {budget_text}",
+    ]
+    if context.get("duration_warning"):
+        lines.extend(["", f"> **Date/duration validation:** {context['duration_warning']}"])
+    if context.get("date_range_valid") is False:
+        lines.extend(["", "> **Invalid date range:** date-specific transport and stay recommendations are withheld until corrected."])
+    lines.extend([
         "",
         "## 2. Transport Options",
         "",
@@ -287,7 +293,7 @@ def build_research_fallback(state: dict) -> str:
         if value:
             lines.extend(["", f"**{label}**", compact_writer_input(value, limit)])
 
-    lines.extend(["", "## 3. Budget Breakdown", "", "No trip total or remaining balance is calculated without comparable, sourced costs for the required categories."])
+    lines.extend(["", "## 3. Budget Breakdown", "", "No trip total or remaining balance is calculated without comparable, sourced costs for the required categories. Budget envelopes are adjustable planning targets only, not provider quotes."])
     if state.get("budget_results"):
         lines.extend(["", compact_writer_input(state["budget_results"], 1200)])
     lines.extend(["", "## 4. Hotel Shortlist", ""])
@@ -339,9 +345,14 @@ def build_research_fallback(state: dict) -> str:
         lines.extend(["", "**Collected sightseeing research**", compact_writer_input(state["sightseeing_results"], 3000)])
     if state.get("food_results"):
         lines.extend(["", "**Collected food research**", compact_writer_input(state["food_results"], 2000)])
+    area_guidance = (
+        "Geography check: Baga and Calangute are in North Goa, not South Goa. Keep North Goa and South Goa activities on separate area-based days."
+        if "goa" in str(destination).casefold()
+        else "Compare named areas by distance to the itinerary and departure point."
+    )
     lines.extend([
         "", "## 6. Where to Stay / Area Guide", "",
-        "Compare the named accommodation research above by distance to the itinerary and departure point. Search snippets are not confirmed rooms or rates.",
+        area_guidance + " Search snippets are not confirmed rooms or rates.",
         "", "## 7. Booking Checklist", "",
         "- [ ] Verify outbound and return transport fares, schedules and availability with the provider.",
         "- [ ] Confirm hotel dates, taxes, cancellation terms and room availability.",

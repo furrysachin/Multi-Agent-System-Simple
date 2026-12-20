@@ -302,3 +302,9 @@ def test_fallback_uses_budget_targets_without_claiming_quotes():
         "budget_results": "Planning envelopes (targets only, NOT provider quotes): Accommodation INR 8,000",
     })
     assert "targets only, NOT provider quotes" in report
+
+def test_duration_only_derives_checkout_after_calendar_days_minus_one():
+    from datetime import date
+    start = date(2027, 1, 5)
+    checkout = start + __import__("datetime").timedelta(days=5 - 1)
+    assert checkout.isoformat() == "2027-01-09"

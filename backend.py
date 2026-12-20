@@ -135,7 +135,7 @@ def request_analyzer(state: TravelState):
             nights = None
     if not checkout_date and departure_date and trip_days:
         try:
-            checkout_date = (date.fromisoformat(departure_date) + timedelta(days=max(1, trip_days))).isoformat()
+            checkout_date = (date.fromisoformat(departure_date) + timedelta(days=max(0, trip_days - 1))).isoformat()
             nights = max(0, (date.fromisoformat(checkout_date) - date.fromisoformat(departure_date)).days)
         except ValueError:
             checkout_date = None
@@ -264,6 +264,9 @@ Rules:
 - Use the user's actual origin, destination, dates, party size and budget. Inclusive date range is authoritative: departure through return date counts as calendar days; nights equal the date difference. If a stated duration conflicts with dates, disclose it and use the date range for the day-by-day schedule. Never omit the return date.
 - If request_context.duration_warning exists, include it prominently in Trip Snapshot. If date_range_valid is false, disclose that date-specific searches were skipped and request corrected dates.
 - Produce a day-by-day itinerary with sensible nearby-area grouping, transfer time considerations, food/cafe suggestions, check-in/check-out timing guidance, and a return journey plan.
+- Match the day count to the inclusive dates. If the request says 5 days but dates cover 6 dates, show 6 dated itinerary days and explain 5 nights. If only a 5-day duration and start date are supplied, derive checkout as start date + 4 days (4 nights), not +5 days.
+- Hotel research must match the party size and full date range. Do not multiply nightly prices into a total unless occupancy, currency, taxes and exact nights are known.
+- For Goa, Baga and Calangute are North Goa. Never describe them as South Goa; group destinations by their actual region.
 - Clearly distinguish flight status from airfare. AviationStack is NOT a ticket-pricing or seat-availability API.
 - Tavily snippets are web research, NOT live hotel rooms, restaurant availability, train seats or confirmed prices.
 - Open-Meteo weather is a forecast with a limited horizon; do not present it as certainty.
