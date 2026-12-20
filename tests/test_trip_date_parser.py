@@ -63,3 +63,37 @@ def test_extracts_duration_from_goa_to_delhi_chat_request():
     from travel_planner.date_parser import extract_trip_days
 
     assert extract_trip_days("5 din ka goa to delhi trip") == 5
+
+
+
+def test_extracts_goa_to_delhi_route_from_hinglish_request():
+    from travel_planner.date_parser import extract_city_route
+    from tools.flight_tool import parse_route
+
+    query = "5 din ka goa to delhi trip"
+    assert extract_city_route(query) == ("goa", "delhi")
+    assert parse_route(query) == ("GOI", "DEL")
+
+
+def test_flight_status_results_exclude_mismatched_route(monkeypatch):
+    from tools import flight_tool
+
+    class FakeResponse:
+        def json(self):
+            return {
+                "data": [
+                    {
+                        "departure": {"iata": "ZZE", "airport": "Zangilan"},
+                        "arrival": {"iata": "DEL", "airport": "Delhi"},
+                        "airline": {"name": "Wrong route"},
+                    }
+                ]
+            }
+
+    monkeypatch.setattr(flight_tool, "API_KEY", "test-key")
+    monkeypatch.setattr(flight_tool.requests, "get", lambda *args, **kwargs: FakeResponse())
+
+    result = flight_tool.search_flights("5 din ka goa to delhi trip")
+    assert "GOI to DEL" in result
+    assert "none matched the requested route" in result
+    assert "ZZE" not in result
