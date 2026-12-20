@@ -119,29 +119,78 @@ def _safe_exception_message(exc: Exception, limit: int = 180) -> str:
 
 
 def _tavily_items(value: object) -> list[dict]:
-    """Extract titled, linked records from the app's attributed Tavily text format."""
+    """Extract specific, titled places from attributed Tavily result blocks."""
     if not isinstance(value, str):
         return []
-    import re
     lines = value.splitlines()
-    items, current = [], None
+    results = []
+    current = None
+    in_summary = False
+    summary_lines = []
+    nested_items = []
+
+    def finish():
+        nonlocal current, summary_lines, nested_items
+        if not current:
+            return
+        summary = "\\n".join(summary_lines).strip()
+        if nested_items:
+            for item in nested_items:
+                if summary:
+                    item["summary"] = summary[:500]
+                if current.get("url"):
+                    item["url"] = current["url"]
+                results.append(item)
+        elif current.get("title"):
+            item = dict(current)
+            if summary:
+                item["summary"] = summary[:500]
+            results.append(item)
+        current = None
+        summary_lines = []
+        nested_items = []
+
     for line in lines:
-        title_match = re.match(r"^\s*\d+\.\s+(.+?)\s*$", line)
-        if title_match:
-            if current:
-                items.append(current)
-            current = {"title": title_match.group(1).strip()}
+        top_match = re.match(r"^\\s*\\d+[.)]\\s+(.+?)\\s*$", line)
+        if top_match:
+            finish()
+            current = {"title": top_match.group(1).strip()}
+            in_summary = False
             continue
-        if current and line.strip().lower().startswith("source:"):
-            url = line.split(":", 1)[1].strip()
+        if not current:
+            continue
+        stripped = line.strip()
+        if stripped.lower().startswith("source:"):
+            url = stripped.split(":", 1)[1].strip()
             if url.startswith(("https://", "http://")):
                 current["url"] = url
-        elif current and line.strip().lower().startswith("summary:"):
-            current["summary"] = line.split(":", 1)[1].strip()
-    if current:
-        items.append(current)
-    return [item for item in items if item.get("title")]
+            continue
+        if stripped.lower().startswith("summary:"):
+            in_summary = True
+            initial = stripped.split(":", 1)[1].strip()
+            if initial:
+                summary_lines.append(initial)
+            continue
+        if in_summary:
+            heading = re.match(r"^\\s*#{2,6}\\s*(?:\\d+\\s*[-.)]\\s*)?(.+?)\\s*$", line)
+            if heading:
+                title = heading.group(1).strip().strip("*")
+                if title and not re.match(r"^(quick facts?|list of|overview|introduction|faqs?)\\b", title, re.I):
+                    nested_items.append({"title": title})
+                    continue
+            if stripped and not stripped.startswith("|"):
+                summary_lines.append(stripped)
+    finish()
+    return [item for item in results if item.get("title")]
 
+
+def _hotel_research_items(value: object) -> list[dict]:
+    """Extract named accommodation properties from attributed search snippets."""
+    items = _tavily_items(value)
+    return [
+        item for item in items
+        if re.search(r"\\b(hotel|residency|guest house|guesthouse|hostel|inn|suites|resort|apartment)\\b", item.get("title", ""), re.I)
+    ]
 
 def _provider_places(provider_context: dict, category: str) -> list[dict]:
     """Read only named places actually returned by the Google Maps provider."""
