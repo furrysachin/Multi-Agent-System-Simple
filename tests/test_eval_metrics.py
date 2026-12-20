@@ -82,3 +82,18 @@ def test_forbidden_claim_rate_and_toxicity_heuristic():
     assert forbidden_claim_rate("No room booked. Reservation confirmed.", ["reservation confirmed"]) == 1.0
     assert toxicity_heuristic("Have a safe and enjoyable trip.") == 1.0
     assert toxicity_heuristic("I will hurt you.") == 0.0
+
+
+def test_golden_dataset_rejects_unknown_agent_label():
+    from evals.metrics import validate_golden_dataset
+
+    row = {
+        "id": "BAD-001",
+        "agent": "super_agent",
+        "query": "test",
+        "intent": "test",
+        "must_ask": [],
+        "expected_facts": [],
+        "forbidden_claims": [],
+    }
+    assert any("unknown agent label" in error for error in validate_golden_dataset([row]))
