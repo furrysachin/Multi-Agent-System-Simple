@@ -5,6 +5,7 @@ import airportsdata
 import pycountry
 import requests
 from dotenv import load_dotenv
+from travel_planner.date_parser import extract_city_route
 
 load_dotenv()
 
@@ -363,18 +364,6 @@ def parse_route(query: str):
         arr = codes[1].upper()
         return dep, arr
 
-    # Pattern: X to Y (common natural-language trip request, e.g. "Mumbai to Delhi 7 din")
-    match = re.search(
-        r"\b([A-Za-z][A-Za-z .'-]*?)\s+\bto\s+([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:\d|on\b|for\b|with\b|return\b|round\b|budget\b|under\b|including\b)|[,?.!]|$)",
-        q_lower,
-    )
-    if match and not re.search(r"\bfrom\b", q_lower):
-        origin_text, dest_text = match.groups()
-        dep_iata = resolve_location_to_iata(origin_text)
-        arr_iata = resolve_location_to_iata(dest_text)
-        if dep_iata or arr_iata:
-            return dep_iata, arr_iata
-
     # Pattern: from X to Y
     match = re.search(
         r"\bfrom\s+(.+?)\s+\bto\s+(.+?)(?:\s+(?:on|for|under|including|with|in|at)\b|[.!?]|$)",
@@ -404,6 +393,15 @@ def parse_route(query: str):
         arr_iata = resolve_location_to_iata(dest_text)
 
         return dep_iata, arr_iata
+
+    # Parse explicit "from X to Y" and anchored natural forms such as
+    # "5 din ka Goa to Delhi" only after the reverse "to Y from X" form.
+    city_route = extract_city_route(q)
+    if city_route:
+        dep_iata = resolve_location_to_iata(city_route[0])
+        arr_iata = resolve_location_to_iata(city_route[1])
+        if dep_iata and arr_iata:
+            return dep_iata, arr_iata
 
     # Pattern: flights from X
     match = re.search(r"\bfrom\s+(.+?)(?:[.!?]|$)", q_lower)
@@ -530,6 +528,20 @@ def search_flights(query: str, limit: int = 10):
 
     flight_data = data.get("data", [])
 
+    # Some flight-status providers return broad or stale records even when route
+    # filters are supplied. Never pass a mismatched route into the travel report.
+    if dep_iata or arr_iata:
+        matching_flights = []
+        for flight in flight_data:
+            departure = (flight.get("departure") or {}).get("iata")
+            arrival = (flight.get("arrival") or {}).get("iata")
+            if dep_iata and str(departure or "").upper() != dep_iata:
+                continue
+            if arr_iata and str(arrival or "").upper() != arr_iata:
+                continue
+            matching_flights.append(flight)
+        flight_data = matching_flights
+
     if not flight_data:
         route_text = ""
 
@@ -540,8 +552,12 @@ def search_flights(query: str, limit: int = 10):
         elif arr_iata:
             route_text = f" to {arr_iata}"
 
+        mismatch_note = (
+            " The provider returned records, but none matched the requested route; mismatched records were excluded."
+            if data.get("data") else ""
+        )
         return (
-            f"No live flight data found{route_text}.\n\n"
+            f"No live flight data found{route_text}.{mismatch_note}\n\n"
             "Note: AviationStack provides live/status flight data, not ticket prices. "
             "For actual fare prices, use a flight-pricing API such as Amadeus."
         )

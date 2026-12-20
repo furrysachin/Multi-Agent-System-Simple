@@ -141,3 +141,41 @@ def test_writer_error_diagnostic_does_not_expose_arbitrary_runtime_message():
     diagnostic = describe_writer_error(RuntimeError("sensitive prompt content"))
     assert "sensitive prompt content" not in diagnostic
     assert diagnostic == "RuntimeError"
+
+def test_writer_value_error_diagnostic_is_actionable_and_redacts_credentials():
+    from travel_planner.quality import describe_writer_error
+
+    diagnostic = describe_writer_error(
+        ValueError("Unsupported model parameter; api_key=secret123 Bearer token123")
+    )
+    assert "ValueError" in diagnostic
+    assert "Unsupported model parameter" in diagnostic
+    assert "secret123" not in diagnostic
+    assert "token123" not in diagnostic
+    assert "[REDACTED]" in diagnostic
+
+
+def test_research_fallback_contains_days_and_preserves_collected_evidence():
+    from travel_planner.quality import build_research_fallback
+
+    report = build_research_fallback({
+        "request_context": {
+            "origin_city": "Goa",
+            "destination_city": "Delhi",
+            "days": 5,
+            "travelers": 2,
+            "budget_amount": None,
+            "dates": "Not provided",
+        },
+        "transport_results": "Provider transport evidence",
+        "sightseeing_results": "Verified sightseeing research snippet",
+        "accommodation_results": "Hotel research snippet",
+    })
+    assert "# Goa → Delhi | 5 days" in report
+    assert "### Day 1" in report
+    assert "### Day 5" in report
+    assert "Provider transport evidence" in report
+    assert "Verified sightseeing research snippet" in report
+    assert "Hotel research snippet" in report
+    assert "No ticket or hotel has been booked." in report
+    assert "₹" not in report
