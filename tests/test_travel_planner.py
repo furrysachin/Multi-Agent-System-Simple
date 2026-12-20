@@ -68,3 +68,21 @@ def test_research_agent_prompts_enforce_single_responsibility():
     assert "invented dish or menu prices" in queries["food"]
     assert "hotel rates" in queries["transport"]
     assert "restaurant menus" in queries["sightseeing"]
+
+
+# Regression coverage for the Goa (India) / GOA (Genoa, Italy) homonym.
+def test_natural_language_pune_to_goa_resolves_indian_airports():
+    from tools.flight_tool import parse_route
+    from travel_planner.date_parser import extract_city_route
+
+    query = "Plan a 5-day trip from Pune to Goa for 2 people with budget ₹25,000"
+    assert extract_city_route(query) == ("Pune", "Goa")
+    assert parse_route(query) == ("PNQ", "GOI")
+
+
+def test_goa_airport_code_is_not_used_for_explicit_goa_india_destination():
+    from tools.flight_tool import parse_route
+
+    # Uppercase destination wording must still select Goa's Indian airport,
+    # never GOA (Genoa, Italy).
+    assert parse_route("Flights from Pune to GOA in India") == ("PNQ", "GOI")
