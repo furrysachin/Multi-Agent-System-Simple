@@ -273,7 +273,10 @@ Rules:
             SystemMessage(content="You are a careful travel operations planner. Ground every factual claim in supplied evidence; never fabricate live inventory or prices."),
             HumanMessage(content=prompt),
         ]
-        stream_writer = get_stream_writer()
+        try:
+            stream_writer = get_stream_writer()
+        except RuntimeError:
+            stream_writer = lambda event: None
         response, writer_fallback, writer_attempts = _invoke_writer(
             writer_messages,
             on_token=lambda token: stream_writer({"type": "token", "content": token}),
