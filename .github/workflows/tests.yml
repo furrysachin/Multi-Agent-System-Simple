@@ -28,6 +28,8 @@ jobs:
         run: node --check static/app.js
       - name: Run regression tests
         run: pytest -q
+      - name: Validate travel golden datasets and metric harness
+        run: python -m evals.run_evaluation
       - name: Validate Docker Compose configuration
         run: |
           cp .env.example .env
