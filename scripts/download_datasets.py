@@ -34,9 +34,10 @@ for category, config in manifest.items():
     slugs = [config.get("kaggle"), *(config.get("additional_kaggle") or [])]
     slugs = [slug for slug in slugs if slug]
     if not slugs:
-        print(f"SKIP {category}: no public dataset configured")
+        if not github_files:
+            print(f"SKIP {category}: no public dataset configured")
         continue
-    target = ROOT / "data" / "raw" / category
+    target = DATA_ROOT / "raw" / category
     target.mkdir(parents=True, exist_ok=True)
     category_failed = False
     for slug in slugs:
