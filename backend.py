@@ -880,11 +880,16 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "budget_agent": "Initial budget validation",
         "budget_reconcile_agent": "Provider-backed budget reconciliation",
     }
+    provider_stage = {"flight_agent", "free_provider_agent", "budget_agent"}
+    specialist_stage = set(stage_names) - provider_stage
     for agent, label in stage_names.items():
+        is_provider_stage = agent in provider_stage
         yield {
             "type": "status", "stage": "research", "agent": agent,
-            "status": "running", "content": label + " started in parallel.",
+            "status": "running" if is_provider_stage else "queued",
+            "content": label + (" started in parallel." if is_provider_stage else " queued until provider results are ready."),
         }
+    specialists_started = False
     for mode, chunk in travel_graph.stream(_initial_state(user_input), config=config, stream_mode=["messages", "updates", "custom"]):
         if mode == "custom" and isinstance(chunk, dict):
             if chunk.get("type") == "token" and chunk.get("content"):
@@ -911,9 +916,16 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                 if node == "verification_agent" and node_update.get("final_answer"):
                     # Send only the final answer after deterministic verification has removed unsupported lines.
                     yield {"type": "token", "content": node_update["final_answer"]}
+            if provider_stage.issubset(completed) and not specialists_started:
+                specialists_started = True
+                for specialist in specialist_stage:
+                    yield {
+                        "type": "status", "stage": "research", "agent": specialist,
+                        "status": "running", "content": stage_names[specialist] + " started from structured provider results.",
+                    }
             required = set(stage_names)
             if required.issubset(completed):
-                yield {"type": "status", "stage": "writing", "content": "Research complete. Writing and verifying your trip plan…"}
+                yield {"type": "status", "stage": "writing", "content": "Provider results normalized. Writing and verifying your trip plan…"}
     provider_usage = summarize_provider_usage(provider_context)
     yield {
         "type": "done",
