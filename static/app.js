@@ -449,7 +449,7 @@ function renderPlaceCards(container, places, route = null) {
     mapWrap.append(mapNode);
     mapSection.append(mapWrap);
     const map = window.L.map(mapNode, { scrollWheelZoom: false });
-    window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
       maxZoom: 19
     }).addTo(map);
@@ -464,6 +464,22 @@ function renderPlaceCards(container, places, route = null) {
         routeBounds.push(...latLngs);
       }
     }
+    const placeRouteBounds = [];
+    mapped.forEach((place) => {
+      const coordinates = place.route_geometry && place.route_geometry.coordinates;
+      if (!Array.isArray(coordinates) || coordinates.length < 2) return;
+      const latLngs = coordinates.map((point) => [Number(point[1]), Number(point[0])])
+        .filter((point) => Number.isFinite(point[0]) && Number.isFinite(point[1]));
+      if (latLngs.length < 2) return;
+      const line = window.L.polyline(latLngs, { color: '#3978a5', weight: 3, opacity: 0.72 }).addTo(map);
+      const origin = place.route_geometry_origin || 'provider-resolved airport';
+      const distance = place.route_geometry_distance_km !== null && place.route_geometry_distance_km !== undefined
+        ? ' · ' + place.route_geometry_distance_km + ' km' : '';
+      const duration = place.route_geometry_duration_minutes !== null && place.route_geometry_duration_minutes !== undefined
+        ? ' · ' + place.route_geometry_duration_minutes + ' min' : '';
+      line.bindPopup('OSRM driving route from ' + origin + distance + duration);
+      placeRouteBounds.push(...latLngs);
+    });
     mapped.forEach((place, index) => {
       const latLng = [Number(place.latitude), Number(place.longitude)];
       const marker = window.L.circleMarker(latLng, {
@@ -489,8 +505,9 @@ function renderPlaceCards(container, places, route = null) {
     });
     // Keep the map focused on destination pins; a long intercity route must not zoom
     // local Goa attractions into an unreadable strip.
-    if (localBounds.length === 1) map.setView(localBounds[0], 13);
-    else if (localBounds.length > 1) map.fitBounds(localBounds, { padding: [24, 24], maxZoom: 13 });
+    const destinationBounds = [...localBounds, ...placeRouteBounds];
+    if (destinationBounds.length === 1) map.setView(destinationBounds[0], 13);
+    else if (destinationBounds.length > 1) map.fitBounds(destinationBounds, { padding: [24, 24], maxZoom: 13 });
     else if (routeBounds.length > 1) map.fitBounds(routeBounds, { padding: [24, 24], maxZoom: 8 });
     else map.setView([20.5937, 78.9629], 5);
     requestAnimationFrame(() => map.invalidateSize());
@@ -502,13 +519,14 @@ function renderPlaceCards(container, places, route = null) {
   }
 
   const routedPlaces = places.filter((place) =>
-    place.route_from_reference && place.route_from_reference.status === 'route_estimate'
+    (place.route_from_reference && place.route_from_reference.status === 'route_estimate') ||
+    (place.route_geometry && Array.isArray(place.route_geometry.coordinates))
   );
   if (routedPlaces.length) {
     const routeNote = document.createElement('p');
     routeNote.className = 'map-route-note';
     const reference = routedPlaces[0].route_from_reference.origin || 'the provider-resolved reference point';
-    routeNote.textContent = `Google Maps ${routedPlaces[0].route_from_reference.mode || 'driving'} estimates are measured from ${reference}; they are not hotel-origin routes. Open a pin for its point-to-point distance and duration.`;
+    routeNote.textContent = 'Map lines use OSRM road geometry from ' + reference + '; Google Maps point-to-point distance/time estimates are shown on matching pins when returned. These are airport-reference routes, not hotel-origin routes.';
     mapSection.append(routeNote);
   }
 
