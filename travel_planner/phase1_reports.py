@@ -36,8 +36,8 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
         "# Untouched test evaluation", "",
         "WAPE is stored as a fraction in JSON; multiply by 100 for percent. Lower MAE/RMSE/WAPE are better; higher R² is better.", "",
         "The committed pre-change baseline used a different split design and earlier cleaner output. Do not claim a model improvement by directly subtracting its metrics from this run. Compare candidate models and the median baseline within the same current split; a strict before/after comparison requires rerunning the old model on the exact same frozen train/validation/test partitions.", "",
-        "| Category | Selected model | Train rows | Validation rows | Test rows | MAE | RMSE | R² | Median AE | WAPE | Baseline MAE |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Category | Selected model | Train rows | Validation rows | Test rows | Test outliers | MAE | RMSE | R² | Median AE | WAPE | Baseline MAE |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
 
     for category in ("flights", "trains", "buses", "hotels", "food", "sightseeing"):
@@ -89,14 +89,15 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
             evaluation_lines.append(
                 f"| {category} | {row.get('selected_model', 'see JSON')} | "
                 f"{metrics.get('train_rows', '—')} | {metrics.get('validation_rows', '—')} | "
-                f"{metrics.get('test_rows', '—')} | {_fmt(metrics.get('mae'))} | "
+                f"{metrics.get('test_rows', '—')} | {metrics.get('test_outliers_evaluated', 0)} | "
+                f"{_fmt(metrics.get('mae'))} | "
                 f"{_fmt(metrics.get('rmse'))} | {_fmt(metrics.get('r2'), 4)} | "
                 f"{_fmt(metrics.get('median_absolute_error'))} | "
                 f"{_fmt(metrics.get('wape'), 4)} | {_fmt(metrics.get('baseline_median_mae'))} |"
             )
         else:
             evaluation_lines.append(
-                f"| {category} | NOT TRAINABLE | — | — | — | — | — | — | — | — | — |"
+                f"| {category} | NOT TRAINABLE | — | — | — | — | — | — | — | — | — | — |"
             )
 
     evaluation_lines.extend(["", "## Residual and price-band analysis", ""])
@@ -278,7 +279,8 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
         "# Leakage audit", "",
         "The current training implementation uses a three-way split. The encoder used for candidate evaluation is fitted on training rows only. Model selection uses validation metrics. The selected model is refit on train + validation, and final metrics are calculated on the held-out test rows.", "",
         "Time-dependent flight, train and bus categories use a chronological split when at least 80% of eligible target rows have valid dates and at least eight unique dates exist. Other cases use a group-disjoint entity split. Split method, cutoffs/group counts, random seed and split sizes are stored in each category's training_metadata.", "",
-        "Train fare snapshots are retained by timestamp rather than collapsed to the latest route/class row. This enables time-aware evaluation when the source has enough distinct timestamps.", "",
+        "Train fare snapshots are retained by timestamp rather than collapsed to the latest route/class row. This enables time-aware evaluation when the source has enough distinct timestamps.",
+        "Flagged price outliers are excluded from fitting, but valid positive outlier rows remain in validation and test evaluation; their counts are included in category metrics.", "",
         "Limitations: chronological split quality depends on source date semantics and coverage. Categories without reliable dates fall back to entity-group splits. No external station-name crosswalk is assumed; strict route filtering fails closed rather than returning a lexical route mismatch.", "",
     ]
     for category, row in categories.items():
