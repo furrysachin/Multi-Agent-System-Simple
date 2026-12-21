@@ -166,6 +166,11 @@ def _photo_url(value: Any) -> str | None:
             candidate = _valid_http_url(value.get(key))
             if candidate:
                 return candidate
+    if isinstance(value, list):
+        for item in value:
+            candidate = _photo_url(item)
+            if candidate:
+                return candidate
     return None
 
 
