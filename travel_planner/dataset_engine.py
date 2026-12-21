@@ -704,12 +704,25 @@ def _load_model(category):
         raise ValueError("Model artifact category does not match the requested category.")
     if bundle.get("vectorizer") is None or bundle.get("ranker") is None:
         raise ValueError("Model artifact is missing its retrieval components.")
-    metadata = bundle.get("metadata") or {}
-    if metadata and (
-        metadata.get("schema_version") != 1
-        or metadata.get("category") != category
-    ):
-        raise ValueError("Model artifact metadata schema is incompatible.")
+    metadata = bundle.get("metadata")
+    if not isinstance(metadata, dict) or metadata.get("schema_version") != 1:
+        raise ValueError("Model artifact is missing a supported metadata schema.")
+    if metadata.get("category") != category:
+        raise ValueError("Model artifact metadata category is incompatible.")
+    fingerprint = metadata.get("dataset_fingerprint_sha256")
+    processed_path = PROCESSED / f"{category}.parquet"
+    if not fingerprint or not processed_path.exists():
+        raise ValueError("Model artifact dataset fingerprint is missing.")
+    actual_fingerprint = hashlib.sha256(processed_path.read_bytes()).hexdigest()
+    if actual_fingerprint != fingerprint:
+        raise ValueError("Model artifact was trained against a different dataset version.")
+    price_model = bundle.get("price_model")
+    if price_model:
+        feature_columns = price_model.get("feature_columns") or []
+        if metadata.get("feature_schema") != feature_columns:
+            raise ValueError("Price model feature schema does not match artifact metadata.")
+        if price_model.get("metadata", {}).get("dataset_fingerprint_sha256") != fingerprint:
+            raise ValueError("Price model dataset fingerprint does not match retrieval data.")
     return bundle
 
 
@@ -720,8 +733,43 @@ def recommend(category, query, city=None, budget=None, limit=8, origin=None, des
     data_path=PROCESSED/f"{category}.parquet"
     if not path.exists() or not data_path.exists():
         return {"status":"dataset_missing","category":category,"items":[]}
-    bundle=_load_model(category)
-    frame=_load_processed(category)
+    try:
+        bundle = _load_model(category)
+        frame = _load_processed(category)
+    except (OSError, EOFError, ValueError, KeyError, ImportError) as exc:
+        return {
+            "status": "artifact_incompatible",
+            "category": category,
+            "items": [],
+            "reason": type(exc).__name__,
+        }
+    if len(frame) != int(bundle.get("rows", -1)):
+        return {
+            "status": "artifact_incompatible",
+            "category": category,
+            "items": [],
+            "reason": "dataset_row_count_mismatch",
+        }
+    price_model_schema = bundle.get("price_model")
+    if price_model_schema:
+        missing_features = [
+            column for column in price_model_schema.get("feature_columns", [])
+            if column not in frame.columns
+        ]
+        if missing_features:
+            return {
+                "status": "artifact_incompatible",
+                "category": category,
+                "items": [],
+                "reason": "price_feature_schema_mismatch",
+            }
+    if bundle["ranker"]._fit_X.shape[0] != len(frame):
+        return {
+            "status": "artifact_incompatible",
+            "category": category,
+            "items": [],
+            "reason": "retrieval_index_row_count_mismatch",
+        }
     text=" ".join(x for x in (query,city or "") if x).casefold()
     vector=bundle["vectorizer"].transform([text])
     if vector.nnz == 0:
