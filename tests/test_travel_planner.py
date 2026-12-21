@@ -422,7 +422,7 @@ def test_flight_route_parser_does_not_swap_partial_arrow_route():
     from tools.flight_tool import parse_route
 
     assert parse_route("Pune → Goa") == ("PNQ", "GOI")
-    assert parse_route("Pune → Zangilan") == ("PNQ", None)
+    assert parse_route("Pune → Zangilan") == ("PNQ", "ZZE")
     assert parse_route("Plan a 5-day trip from Pune to Goa 5 Jan 2027 to 10 Jan 2027") == ("PNQ", "GOI")
 
 
