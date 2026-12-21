@@ -41,6 +41,19 @@ def find_unsupported_route_claims(
         route for route in route_payload.get("routes", [])
         if isinstance(route, dict) and route.get("status") == "route_estimate"
     ]
+    for place in (provider_context.get("attractions") or {}).get("places", []):
+        if not isinstance(place, dict) or not place.get("route_geometry"):
+            continue
+        place_name = str(place.get("name") or place.get("title") or "").strip()
+        if not place_name:
+            continue
+        routes.append({
+            "place_name": place_name,
+            "distance": f"{place.get('route_geometry_distance_km')} km" if place.get("route_geometry_distance_km") is not None else None,
+            "duration": f"{place.get('route_geometry_duration_minutes')} min" if place.get("route_geometry_duration_minutes") is not None else None,
+            "status": "route_estimate",
+            "provider": place.get("route_geometry_provider") or "OSRM",
+        })
     warnings = []
     evidence_text = sightseeing_evidence if isinstance(sightseeing_evidence, str) else str(sightseeing_evidence or "")
     for claim in ROUTE_CLAIM_PATTERN.finditer(answer or ""):
