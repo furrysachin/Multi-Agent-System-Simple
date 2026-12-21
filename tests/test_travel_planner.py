@@ -426,11 +426,11 @@ def test_flight_route_parser_does_not_swap_partial_arrow_route():
     assert parse_route("Plan a 5-day trip from Pune to Goa 5 Jan 2027 to 10 Jan 2027") == ("PNQ", "GOI")
 
 
-def test_provider_amount_parses_formatted_currency_strings():
-    from travel_planner.budget import _provider_amount
+def test_legacy_live_provider_budget_parser_is_removed():
+    import travel_planner.budget as budget
 
-    assert _provider_amount("₹1,250.50") == 1250.50
-    assert _provider_amount("INR 8,000") == 8000
+    assert not hasattr(budget, "_provider_amount")
+    assert not hasattr(budget, "reconcile_provider_costs")
 
 
 def test_report_sanitizer_removes_raw_payloads_missing_fields_and_naked_urls():
