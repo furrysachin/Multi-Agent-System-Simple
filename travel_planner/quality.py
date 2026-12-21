@@ -45,6 +45,11 @@ def find_unsupported_route_claims(
     evidence_text = sightseeing_evidence if isinstance(sightseeing_evidence, str) else str(sightseeing_evidence or "")
     for claim in ROUTE_CLAIM_PATTERN.finditer(answer or ""):
         nearby = (answer[max(0, claim.start() - 140):min(len(answer), claim.end() + 140)]).casefold()
+        if _route_unit_kind(claim.group("unit")) == "duration" and not re.search(
+            r"\\b(drive|driving|walk|walking|ride|route|transfer|away|from|travel|journey)\\b",
+            nearby,
+        ):
+            continue
         supported = False
         for route in routes:
             place_name = str(route.get("place_name") or "").strip()
