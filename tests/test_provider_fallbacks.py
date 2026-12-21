@@ -105,3 +105,12 @@ def test_fallback_without_dates_never_prints_none_or_not_provided():
     assert "None" not in report
     assert "not provided" not in report.casefold()
     assert "not available" not in report.casefold()
+
+
+def test_source_labels_hide_api_gateway_names():
+    from travel_planner.quality import _friendly_source_name
+
+    assert _friendly_source_name("Booking.com via API.SH") == "Booking.com"
+    assert _friendly_source_name("API.SH Google Maps Places") == "Google Maps"
+    assert _friendly_source_name("API.SH Skyscanner Flights") == "Skyscanner"
+    assert _friendly_source_name("IndiaRestros") == "IndiaRestros"
