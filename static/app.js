@@ -523,7 +523,16 @@ function createPlaceCard(place) {
   const source = /google maps/i.test(sourceText) ? 'Google Maps' :
     /indiarestros/i.test(sourceText) ? 'IndiaRestros' :
     /booking\.com/i.test(sourceText) ? 'Booking.com' : '';
-  const meta = [place.category, place.cuisine || place.category_detail, place.address || place.location, place.city, source ? 'Source: ' + source : null];
+  const meta = [
+    place.category,
+    place.cuisine || place.category_detail,
+    place.address || place.location,
+    place.city,
+    place.duration ? 'Visit time: ' + place.duration + ' hours' : null,
+    place.best_time_to_visit ? 'Best time: ' + place.best_time_to_visit : null,
+    place.weekly_off ? 'Weekly off: ' + place.weekly_off : null,
+    source ? 'Source: ' + source : null
+  ];
   if (place.price !== null && place.price !== undefined) meta.push('Historical dataset value: ₹' + Number(place.price).toLocaleString());
   if (place.estimated_price !== null && place.estimated_price !== undefined) meta.push('Model estimate (not live): ₹' + Number(place.estimated_price).toLocaleString());
   if (place.rating !== null && place.rating !== undefined) meta.push('Rating ' + place.rating);
