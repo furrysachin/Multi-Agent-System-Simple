@@ -1,6 +1,6 @@
 # Dataset-Only AI Travel Planner
 
-A Python + FastAPI + LangGraph travel planner that uses downloaded Indian travel datasets and FreeModel for language reasoning. The runtime does **not** call hotel, flight, train, bus, restaurant, attraction, cab, map, routing, weather, or web-search APIs.
+A Python + FastAPI + LangGraph travel planner that uses downloaded Indian travel datasets and FreeModel for language reasoning. The runtime does **not** call hotel, flight, train, bus, restaurant, attraction, map, routing, weather, or web-search APIs.
 
 ## Architecture
 
@@ -11,7 +11,6 @@ flowchart TD
     A --> F[Flight Agent]
     A --> T[Train Agent]
     A --> B[Bus Agent]
-    A --> C[Cab Agent]
     A --> R[Restaurant and Food Agent]
     A --> S[Sightseeing Agent]
     H --> M[Local trained models and cleaned datasets]
@@ -36,7 +35,6 @@ flowchart TD
 | Buses | Indian intercity redBus fare snapshot | Operator, route, bus type, schedule fields, historical fare range and seat-map snapshot | 8 corridors and 13 departure dates only; no current inventory |
 | Food | Indian restaurant listings | Restaurant, locality, cuisine, coordinates, rating and cost-for-two when present | Historical listing/menu values only |
 | Sightseeing | Indian places-to-visit dataset | Place names/reviews and coordinates only if present | Entry fee/opening hours are not assumed |
-| Cabs | Indian cab fare sample | Historical sample fare patterns where city coverage exists | No live cab quote or dispatch |
 
 Dataset sources and caveats are listed in `data/dataset_manifest.json`. Initial public sources:
 - Hotels: [Goibibo Indian Hotels (4,000 records)](https://www.kaggle.com/datasets/PromptCloudHQ/hotels-on-goibibo) and [OYO Hotel Dataset](https://www.kaggle.com/datasets/jiscecseaiml/oyo-hotel-dataset) and [Google Indian Hotel Data 2023](https://www.kaggle.com/datasets/alvinmanojalex/google-indian-hotel-data).
@@ -45,7 +43,6 @@ Dataset sources and caveats are listed in `data/dataset_manifest.json`. Initial 
 - Buses: [India intercity redBus fare snapshot (GitHub)](https://github.com/deeepak-17/intercity-bus-fare-timing-analytics) (31,838 cleaned listings from 8 corridors, scraped 25 Sep 2026; academic-use source, not live inventory).
 - Food: [Zomato restaurant dataset](https://www.kaggle.com/datasets/shrutimehta/zomato-restaurants-data).
 - Sightseeing: [Indian places-to-visit reviews](https://www.kaggle.com/datasets/ritvik1909/indian-places-to-visit-reviews-data), [all-India destination guide](https://www.kaggle.com/datasets/saketk511/travel-dataset-guide-to-indias-must-see-places), and [Maharashtra/Mumbai/Pune tourist places with Featured Image URLs and coordinates](https://github.com/reyandabreo/Tourist-places-dataset).
-- Cabs: [Indian city cab fare sample](https://www.kaggle.com/datasets/jessiasusanjohn/cab-fares-surge-pricing-in-cities-india).
 
 Dataset names/slugs can change or be removed by their owners; the downloader records failures rather than silently substituting unrelated data. Check each dataset's license and terms before redistribution or commercial use. The application never invents missing image URLs, coordinates, ratings, fares or links.
 
@@ -133,6 +130,6 @@ Open http://127.0.0.1:8000.
 
 ## Dataset values versus live facts
 
-The planner is deliberately dataset-only at this stage. A historical fare is not a current fare. A hotel row is not a date-specific room offer. A timetable is not live running status. A cab fare sample is not a current quote. Every numeric dataset price must be labeled as a historical dataset value. Images, links and coordinates are rendered only when they actually exist in the downloaded source.
+The planner is deliberately dataset-only at this stage. A historical fare is not a current fare. A hotel row is not a date-specific room offer. A timetable is not live running status. Every numeric dataset price must be labeled as a historical dataset value. Images, links and coordinates are rendered only when they actually exist in the downloaded source.
 
 No booking, payment, reservation or live availability check is performed.
