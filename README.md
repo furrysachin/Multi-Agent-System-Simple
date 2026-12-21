@@ -52,9 +52,9 @@ Dataset names/slugs can change or be removed by their owners; the downloader rec
 2. Normalize source columns into a common schema.
 3. Remove rows with no usable entity name and deduplicate by name + city + locality.
 4. Parse numeric price/rating/coordinate fields; invalid ratings and out-of-India coordinates become missing.
-5. Flag extreme price outliers using a conservative IQR rule; do not impute fake prices or ratings.
+5. Preserve source prices, flag statistical outliers for audit, and exclude flagged values from supervised price-model fitting; never impute fake ratings or live fares.
 6. Save cleaned data to Parquet and train a separate TF-IDF + cosine-neighbour recommender for every category.
-7. Train a separate Random Forest price-estimation model only when a category has enough valid historical price observations. It is not a live quote.
+7. Evaluate price models on a grouped holdout where enough distinct entities exist, compare MAE with a training-median baseline, and expose an estimate only when holdout MAE is at most 35% of the holdout median. It is never a live quote.
 
 Model artifacts are local under `models/travel/`; cleaned datasets are under `data/processed/`. Large raw data and trained artifacts are intentionally not committed to Git.
 
@@ -85,7 +85,7 @@ To store the datasets away from the system drive:
 .\scripts\setup_dataset_pipeline.ps1 -DataDir "E:\TravelData"
 ```
 
-The script installs dependencies, downloads all configured datasets, cleans them, trains the seven category models, and leaves `TRAVEL_DATA_DIR` set in that PowerShell session. Keep the same window open when starting FastAPI.
+The script installs dependencies, downloads the six supported category datasets, cleans them, trains their local recommenders and eligible historical-price models, and leaves `TRAVEL_DATA_DIR` set in that PowerShell session. Keep the same window open when starting FastAPI.
 
 ### Dataset acquisition (one-time, not used by the running app)
 
