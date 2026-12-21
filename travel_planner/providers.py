@@ -554,7 +554,6 @@ def collect_free_travel_context(origin: str | None, destination: str,
     rail_destination = "Goa" if destination_iata == "GOI" else destination
     bookingcom_destination = "Dabolim, Goa" if destination_iata == "GOI" else destination
     jobs = {
-        "public_flight_fares": lambda: search_public_flight_fares(origin_iata, destination_iata, departure_date, effective_return_date, travelers),
         "public_hotel_offers": lambda: search_public_hotel_offers(destination, departure_date, effective_return_date, travelers),
         "bookingcom_hotels": lambda: search_bookingcom_hotels(bookingcom_destination, departure_date, effective_return_date, travelers, 1, "INR", 12, 4),
         "bookingcom_attractions": lambda: search_bookingcom_attractions("Goa" if destination_iata == "GOI" else destination, limit=20),
