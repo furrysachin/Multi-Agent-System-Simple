@@ -429,21 +429,24 @@ def clean_frame(frame,category):
     # not the ISO-3166 numeric code; do not apply that assumption globally.
     if category == "food":
         india_codes.add("1")
+    before_country_filter = len(out)
     if "country" in out:
         country_values = out["country"].astype(str).str.strip().str.casefold()
         has_country = country_values.ne("") & country_values.ne("nan")
-        if has_country.any():
-            country_mask = country_values.isin({"india", "in", "ind"})
-            if "country_code" in out:
-                country_codes = out["country_code"].astype(str).str.strip().str.casefold()
-                country_mask = country_mask | (~has_country & country_codes.isin(india_codes))
-            out = out[country_mask]
-        elif "country_code" in out:
+        country_is_india = country_values.isin({"india", "in", "ind"})
+        country_mask = ~has_country | country_is_india
+        if "country_code" in out:
             country_codes = out["country_code"].astype(str).str.strip().str.casefold()
-            out = out[country_codes.isin(india_codes)]
+            has_country_code = country_codes.ne("") & country_codes.ne("nan")
+            code_is_india = country_codes.isin(india_codes)
+            country_mask = country_mask & (~has_country_code | code_is_india)
+            country_mask = country_mask | (~has_country & has_country_code & code_is_india)
+        out = out[country_mask]
     elif "country_code" in out:
         country_codes = out["country_code"].astype(str).str.strip().str.casefold()
-        out = out[country_codes.isin(india_codes)]
+        has_country_code = country_codes.ne("") & country_codes.ne("nan")
+        out = out[(~has_country_code) | country_codes.isin(india_codes)]
+    country_filter_removed = before_country_filter - len(out)
     for url_field in ("image_url","booking_url","map_url"):
         out[url_field]=out[url_field].where(out[url_field].str.match(r"^https?://",case=False,na=False),"")
     start=len(out); out["name"]=out["name"].str.replace(r"\s+"," ",regex=True)
@@ -647,6 +650,7 @@ def clean_frame(frame,category):
         "input_rows":raw_input_rows,
         "output_rows":len(out),
         "missing_names_removed":missing_names,
+        "country_filter_removed":country_filter_removed,
         "duplicates_removed":before-len(out),
         "missing_prices":int(out.price.isna().sum()),
         "missing_ratings":int(out.rating.isna().sum()),
