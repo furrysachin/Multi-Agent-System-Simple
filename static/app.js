@@ -132,6 +132,8 @@ function normalizeReportMarkdown(markdown) {
     // Photos belong to structured provider cards, never free-form model Markdown.
     .replace(/!\[[^\]]*\]\((?:<[^>]+>|[^)]+)\)/g, '')
     .replace(/<img\b[^>]*>/gi, '')
+    .replace(/\[([^\]]+)\]\((?:<[^>]+>|[^)]+)\)/g, '$1')
+    .replace(/https?:\/\/[^\s)]+/gi, '')
     .replace(/\\&/g, '&')
     .replace(/&#x20;/gi, '%20')
     .replace(/<br\s*\/?>/gi, ' · ');
@@ -221,90 +223,66 @@ function insertReportSection(container, section, headingPattern) {
 
 function renderBudgetCard(container, summary) {
   if (container.querySelector('.budget-summary-card')) return;
-  if (!summary || !summary.total_budget || !summary.envelopes || typeof summary.envelopes !== 'object') return;
+  if (!summary || !Number.isFinite(Number(summary.total_budget)) || Number(summary.total_budget) <= 0) return;
   const section = document.createElement('section');
   section.className = 'budget-summary-card';
   const heading = document.createElement('h3');
-  heading.textContent = 'Budget planner';
+  heading.textContent = 'Trip budget';
   section.append(heading);
 
   const formatMoney = (value) => new Intl.NumberFormat('en-IN', {
     maximumFractionDigits: 0
   }).format(Number(value) || 0);
-  const total = document.createElement('p');
-  total.className = 'budget-summary-total';
-  total.textContent = 'Group budget: ' + summary.currency + ' ' + formatMoney(summary.total_budget);
-  section.append(total);
+  const currency = summary.currency || 'INR';
   const travelers = Math.max(1, Number(summary.travelers) || 1);
-  const targetPerPerson = document.createElement('p');
-  targetPerPerson.className = 'budget-summary-status';
-  targetPerPerson.textContent = 'Group budget per person (target): ' + summary.currency + ' ' +
+
+  const group = document.createElement('p');
+  group.className = 'budget-summary-total';
+  group.textContent = 'Group budget: ' + currency + ' ' + formatMoney(summary.total_budget);
+  section.append(group);
+
+  const perPersonTarget = document.createElement('p');
+  perPersonTarget.className = 'budget-summary-status';
+  perPersonTarget.textContent = 'Budget per person: ' + currency + ' ' +
     formatMoney(Number(summary.total_budget) / travelers);
-  section.append(targetPerPerson);
+  section.append(perPersonTarget);
 
-  const status = document.createElement('p');
-  status.className = 'budget-summary-status';
-  if (summary.verified_group_total !== null && summary.verified_group_total !== undefined) {
-    status.textContent = 'Provider-backed subtotal: ' + summary.currency + ' ' + formatMoney(summary.verified_group_total) +
-      (summary.complete && Number.isFinite(Number(summary.remaining))
-        ? ' · Remaining: ' + summary.currency + ' ' + formatMoney(summary.remaining)
-        : ' · Partial only; missing categories prevent a remaining-balance calculation.');
-  } else {
-    status.textContent = 'No comparable provider costs were returned. Remaining budget is intentionally hidden.';
+  if (Number.isFinite(Number(summary.verified_group_total))) {
+    const verified = document.createElement('p');
+    verified.className = 'budget-summary-status';
+    verified.textContent = 'Provider-backed trip subtotal: ' + currency + ' ' +
+      formatMoney(summary.verified_group_total);
+    section.append(verified);
   }
-  section.append(status);
-  if (summary.verified_per_person !== null && summary.verified_per_person !== undefined) {
-    const perPerson = document.createElement('p');
-    perPerson.className = 'budget-summary-status';
-    perPerson.textContent = 'Provider-backed per person: ' + summary.currency + ' ' + formatMoney(summary.verified_per_person);
-    section.append(perPerson);
+  if (Number.isFinite(Number(summary.verified_per_person))) {
+    const verifiedPerson = document.createElement('p');
+    verifiedPerson.className = 'budget-summary-status';
+    verifiedPerson.textContent = 'Provider-backed per person: ' + currency + ' ' +
+      formatMoney(summary.verified_per_person);
+    section.append(verifiedPerson);
   }
-
+  if (summary.complete === true && Number.isFinite(Number(summary.remaining))) {
+    const remaining = document.createElement('p');
+    remaining.className = 'budget-summary-status';
+    remaining.textContent = 'Remaining budget: ' + currency + ' ' + formatMoney(summary.remaining);
+    section.append(remaining);
+  }
   if (Array.isArray(summary.items) && summary.items.length) {
     const costs = document.createElement('ul');
     costs.className = 'budget-provider-costs';
     summary.items.forEach((item) => {
+      if (!item || !Number.isFinite(Number(item.amount))) return;
       const line = document.createElement('li');
-      const amount = Number(item.amount) || 0;
-      const groupAmount = item.scope === 'per_person' ? amount * (Number(summary.travelers) || 1) : amount;
-      line.textContent = item.category + ': ' + summary.currency + ' ' + formatMoney(groupAmount) +
-        ' group total (' + item.evidence + ')';
+      const groupAmount = item.scope === 'per_person'
+        ? Number(item.amount) * travelers : Number(item.amount);
+      line.textContent = item.category + ': ' + currency + ' ' + formatMoney(groupAmount);
       costs.append(line);
     });
-    section.append(costs);
+    if (costs.childElementCount) section.append(costs);
   }
-  if (Array.isArray(summary.missing_categories) && summary.missing_categories.length) {
-    const missing = document.createElement('small');
-    missing.textContent = 'Not yet sourced: ' + summary.missing_categories.join(', ');
-    section.append(missing);
-  }
-
-  const note = document.createElement('small');
-  note.textContent = 'Planning targets only — not provider quotes or confirmed prices.';
-  section.append(note);
-
-  Object.entries(summary.envelopes).forEach(([label, amount]) => {
-    const row = document.createElement('div');
-    row.className = 'budget-envelope-row';
-    const meta = document.createElement('div');
-    meta.className = 'budget-envelope-meta';
-    const name = document.createElement('span');
-    name.textContent = label;
-    const value = document.createElement('strong');
-    value.textContent = summary.currency + ' ' + formatMoney(amount);
-    meta.append(name, value);
-    const track = document.createElement('div');
-    track.className = 'budget-envelope-track';
-    const fill = document.createElement('div');
-    fill.className = 'budget-envelope-fill';
-    const percent = Math.max(0, Math.min(100, Number(amount) / Number(summary.total_budget) * 100));
-    fill.style.width = percent + '%';
-    track.append(fill);
-    row.append(meta, track);
-    section.append(row);
-  });
   insertReportSection(container, section, /^10\./);
 }
+
 
 function renderHotelCards(container, hotels) {
   if (container.querySelector('.hotel-results')) return;
@@ -335,14 +313,14 @@ function renderHotelCards(container, hotels) {
       image.onerror = () => {
         const placeholder = document.createElement('div');
         placeholder.className = 'hotel-card-no-image';
-        placeholder.textContent = 'Photo not provided by source';
+        placeholder.setAttribute('aria-label', 'Photo placeholder');
         image.replaceWith(placeholder);
       };
       card.append(image);
     } else {
       const placeholder = document.createElement('div');
       placeholder.className = 'hotel-card-no-image';
-      placeholder.textContent = 'Photo not provided by source';
+      placeholder.setAttribute('aria-label', 'Photo placeholder');
       card.append(placeholder);
     }
     const body = document.createElement('div');
@@ -358,11 +336,6 @@ function renderHotelCards(container, hotels) {
       link.rel = 'noopener noreferrer';
       link.textContent = 'View hotel / booking site ↗';
       body.append(link);
-    } else {
-      const noLink = document.createElement('span');
-      noLink.className = 'hotel-no-link';
-      noLink.textContent = 'Booking link not provided';
-      body.append(noLink);
     }
     const rateStatus = hotel.room_rate_status === 'available' ? 'Exact-date room rate returned' :
       hotel.room_rate_status === 'sold_out' ? 'Sold out for selected dates' :
@@ -407,7 +380,7 @@ function createPlaceCard(place) {
     image.onerror = () => {
       const fallback = document.createElement('div');
       fallback.className = 'place-card-no-image';
-      fallback.textContent = 'Photo not provided by source';
+      fallback.setAttribute('aria-label', 'Photo placeholder');
       image.replaceWith(fallback);
     };
     card.append(image);
@@ -490,7 +463,7 @@ function createPlaceCard(place) {
     const list = document.createElement('ul');
     place.menu_items.slice(0, 6).forEach((item) => {
       const line = document.createElement('li');
-      const amount = item.price !== null && item.price !== undefined ? ' — ₹' + item.price : ' — price not listed';
+      const amount = item.price !== null && item.price !== undefined ? ' — ₹' + item.price : '';
       const veg = item.veg === true ? ' · Veg' : item.veg === false ? ' · Non-veg' : '';
       line.textContent = String(item.name || 'Menu item') + amount + veg;
       list.append(line);
@@ -510,10 +483,6 @@ function createPlaceCard(place) {
     links.append(sourceLink);
   }
   body.append(links);
-  const source = document.createElement('small');
-  source.className = 'place-card-source';
-  source.textContent = 'Source: ' + (place.source || 'Provider listing') + (place.cached === true ? ' · cached listing' : '');
-  body.append(source);
   card.append(body);
   return card;
 }
