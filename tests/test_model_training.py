@@ -137,3 +137,37 @@ def test_flagged_price_outliers_remain_in_test_evaluation():
     assert result["training_metadata"]["outlier_policy"]["validation_and_test"].startswith(
         "Flagged but otherwise valid"
     )
+
+
+
+def test_chronological_split_balances_rows_without_splitting_same_date():
+    dates = (
+        ["2026-01-01"] * 90
+        + [
+            date
+            for day in range(2, 11)
+            for date in [f"2026-01-{day:02d}"] * 5
+        ]
+    )
+    frame = pd.DataFrame({
+        "name": [f"Service {index}" for index in range(len(dates))],
+        "city": ["Pune"] * len(dates),
+        "origin": ["Pune"] * len(dates),
+        "destination": ["Goa"] * len(dates),
+        "departure_date": dates,
+        "price": np.arange(len(dates), dtype=float) + 100,
+    })
+
+    train_idx, validation_idx, test_idx, split = _split_indices(frame, "buses")
+
+    assert split["method"] == "chronological"
+    assert split["split_strategy"] == "chronological_date_groups_balanced_by_cumulative_row_count"
+    assert 0.65 <= len(train_idx) / len(frame) <= 0.75
+    assert 0.10 <= len(validation_idx) / len(frame) <= 0.20
+    assert 0.10 <= len(test_idx) / len(frame) <= 0.20
+    train_dates = set(frame.iloc[train_idx]["departure_date"])
+    validation_dates = set(frame.iloc[validation_idx]["departure_date"])
+    test_dates = set(frame.iloc[test_idx]["departure_date"])
+    assert train_dates.isdisjoint(validation_dates)
+    assert train_dates.isdisjoint(test_dates)
+    assert validation_dates.isdisjoint(test_dates)
