@@ -79,7 +79,9 @@ def invoke_freemodel_writer(messages, *, api_key: str, base_url: str,
                 request_count += 1
                 response = post(endpoint, headers=headers, json={
                     "model": model_name, "messages": chat_messages,
-                    "temperature": 0, "max_tokens": 2048, "stream": bool(on_token),
+                    "temperature": 0,
+                    "max_tokens": max(1024, min(int(__import__("os").getenv("FREEMODEL_WRITER_MAX_TOKENS", "4096")), 8192)),
+                    "stream": bool(on_token),
                 }, timeout=(10, timeout), stream=bool(on_token))
                 status_code = int(getattr(response, "status_code", 200))
                 if status_code >= 400:
