@@ -56,7 +56,6 @@ class TravelState(TypedDict, total=False):
     accommodation_results: object
     train_results: object
     bus_results: object
-    cab_results: object
     transport_results: object
     food_results: object
     sightseeing_results: object
@@ -179,7 +178,6 @@ def free_provider_agent(state: TravelState):
         "buses": recommend_dataset("buses", f"{origin} {destination} {query}", limit=8),
         "food": recommend_dataset("food", query, city=destination, limit=10),
         "sightseeing": recommend_dataset("sightseeing", query, city=destination, limit=12),
-        "cabs": recommend_dataset("cabs", f"{origin} {destination} {query}", limit=6),
     }
     return {"live_provider_context": {"mode": "offline_datasets_only", "datasets": datasets}}
 
@@ -200,18 +198,12 @@ def bus_agent(state: TravelState):
     return {"bus_results": datasets.get("buses", {})}
 
 
-def cab_agent(state: TravelState):
-    datasets = state.get("live_provider_context", {}).get("datasets", {})
-    return {"cab_results": datasets.get("cabs", {})}
-
-
 def transport_agent(state: TravelState):
-    """Aggregate the independent flight, train, bus and cab specialist agents."""
+    """Aggregate the independent flight, train and bus specialist agents."""
     return {"transport_results": {
         "flights": state.get("flight_results", {}),
         "trains": state.get("train_results", {}),
         "buses": state.get("bus_results", {}),
-        "cabs": state.get("cab_results", {}),
     }}
 
 
@@ -425,7 +417,7 @@ OUTPUT CONTRACT:
   ## 11. Sources and Verification
 - State dates, inclusive calendar days, nights, traveller count and the user-provided budget accurately.
 - Write a useful dated itinerary for every calendar day. Use only named attractions and restaurants in the evidence. Where evidence has no named stop, use practical time blocks such as arrival, check-in, rest, meal break and transfer buffer; do not invent venues.
-- Mention only transport options actually present in the structured evidence. Separate outbound from return. For a round-trip flight itinerary, its first leg is outbound and its second leg is return; never split one round-trip fare into invented per-leg prices. Include a dataset source URL only when the row contains a valid source link. Flight, train, bus and cab rows are historical dataset examples only. Never imply current schedules, fares, seat availability or bookability.
+- Mention only transport options actually present in the structured evidence. Separate outbound from return. For a round-trip flight itinerary, its first leg is outbound and its second leg is return; never split one round-trip fare into invented per-leg prices. Include a dataset source URL only when the row contains a valid source link. Flight, train and bus rows are historical dataset examples only. Never imply current schedules, fares, seat availability or bookability.
 - Mention only hotels present in the evidence. Do not call a listing an available room unless the evidence explicitly says so. Hotel prices are historical dataset observations, not exact-date room quotes; do not multiply them into a current stay total.
 - Mention only places present in the evidence. Ratings, ticket prices and restaurant prices must be copied only when present in matching dataset rows. Do not invent image URLs, coordinates, opening hours or distances.
 - Use only numeric prices present in local dataset rows and label them as historical dataset values. Never claim they are current. Do not create estimates, allocations, averages, totals or remaining budget from missing categories. The budget evidence contains one selected transport plan; never add alternative flight, train and bus options together. Show the user-provided group budget and per-person budget if supplied. If a hotel line says its total is before taxes/fees, preserve that qualification. Never calculate a trip total or remaining balance from historical samples. Show a remaining balance only when the budget evidence marks it complete.
@@ -532,7 +524,6 @@ workflow.add_node("free_provider_agent", safe_agent_node("dataset_loader", free_
 workflow.add_node("accommodation_agent", accommodation_agent)
 workflow.add_node("train_agent", train_agent)
 workflow.add_node("bus_agent", bus_agent)
-workflow.add_node("cab_agent", cab_agent)
 workflow.add_node("transport_agent", transport_agent)
 workflow.add_node("food_agent", food_agent)
 workflow.add_node("sightseeing_agent", sightseeing_agent)
@@ -543,9 +534,9 @@ workflow.add_node("verification_agent", verification_agent)
 workflow.add_edge(START, "request_analyzer")
 for specialist in ["flight_agent", "free_provider_agent", "budget_agent"]:
     workflow.add_edge("request_analyzer", specialist)
-for specialist in ["accommodation_agent", "train_agent", "bus_agent", "cab_agent", "food_agent", "sightseeing_agent"]:
+for specialist in ["accommodation_agent", "train_agent", "bus_agent", "food_agent", "sightseeing_agent"]:
     workflow.add_edge(["flight_agent", "free_provider_agent", "budget_agent"], specialist)
-workflow.add_edge(["flight_agent", "train_agent", "bus_agent", "cab_agent"], "transport_agent")
+workflow.add_edge(["flight_agent", "train_agent", "bus_agent"], "transport_agent")
 workflow.add_edge(["accommodation_agent", "transport_agent", "food_agent", "sightseeing_agent"], "budget_reconcile_agent")
 workflow.add_edge("budget_reconcile_agent", "final_agent")
 workflow.add_edge("final_agent", "verification_agent")
@@ -898,11 +889,10 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     agent_statuses: dict = {}
     stage_names = {
         "flight_agent": "Flight fare research",
-        "free_provider_agent": "Loading local hotel, train, bus, food, sightseeing and cab datasets",
+        "free_provider_agent": "Loading local hotel, train, bus, food and sightseeing datasets",
         "accommodation_agent": "Hotel dataset recommendations",
         "train_agent": "Indian train dataset recommendations",
         "bus_agent": "Intercity bus dataset recommendations",
-        "cab_agent": "Cab fare dataset recommendations",
         "transport_agent": "Combining offline transport options",
         "food_agent": "Dataset-backed restaurants and cafes",
         "sightseeing_agent": "Dataset-backed sightseeing options",
@@ -910,7 +900,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "budget_reconcile_agent": "Historical dataset price labelling",
     }
     provider_stage = {"flight_agent", "free_provider_agent", "budget_agent"}
-    specialist_stage = {"accommodation_agent", "train_agent", "bus_agent", "cab_agent", "food_agent", "sightseeing_agent", "transport_agent"}
+    specialist_stage = {"accommodation_agent", "train_agent", "bus_agent", "food_agent", "sightseeing_agent", "transport_agent"}
     reconcile_stage = {"budget_reconcile_agent"}
     for agent, label in stage_names.items():
         is_provider_stage = agent in provider_stage
