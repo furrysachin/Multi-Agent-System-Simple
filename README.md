@@ -32,8 +32,8 @@ flowchart TD
 |---|---|---|---|
 | Hotels | Indian hotel listings | Property, city, locality, historical price/rating, source image/link when present | No exact-date room inventory |
 | Flights | Indian historical flight fares | Airline, route, time/duration/stops and historical fare where present | No current timetable, fare or seat inventory |
-| Trains | Indian train schedules and fare snapshots | Train/station/route and historical fare fields | No live running status or seat availability |
-| Buses | Indian city-bus sample | Dataset-listed bus routes/fare observations | Historical fare/timetable coverage is limited to the dataset's routes and scrape dates |
+| Trains | Indian Railways schedules, fare components and availability snapshots | Train/station/route, class, historical fare and availability snapshot | No live running status or current seat availability |
+| Buses | Indian intercity redBus fare snapshot | Operator, route, bus type, schedule fields, historical fare range and seat-map snapshot | 8 corridors and 13 departure dates only; no current inventory |
 | Food | Indian restaurant listings | Restaurant, locality, cuisine, coordinates, rating and cost-for-two when present | Historical listing/menu values only |
 | Sightseeing | Indian places-to-visit dataset | Place names/reviews and coordinates only if present | Entry fee/opening hours are not assumed |
 | Cabs | Indian cab fare sample | Historical sample fare patterns where city coverage exists | No live cab quote or dispatch |
