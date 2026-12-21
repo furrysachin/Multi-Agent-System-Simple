@@ -8,10 +8,18 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from travel_planner.dataset_engine import train_all  # noqa: E402
+from travel_planner.dataset_engine import RAW, CATEGORIES, train_all  # noqa: E402
 from travel_planner.phase1_reports import write_phase1_reports  # noqa: E402
 
 DATA_ROOT = Path(os.getenv("TRAVEL_DATA_DIR", str(ROOT / "data"))).expanduser().resolve()
+for category in CATEGORIES:
+    category_dir = RAW / category
+    files = [path for path in category_dir.rglob("*") if path.is_file()] if category_dir.exists() else []
+    extensions = sorted({path.suffix.lower() or "<no-extension>" for path in files})
+    print(
+        f"RAW_PREFLIGHT {category}: exists={category_dir.exists()} "
+        f"files={len(files)} extensions={extensions}"
+    )
 results = train_all()
 out = DATA_ROOT / "training_report.json"
 out.parent.mkdir(parents=True, exist_ok=True)
