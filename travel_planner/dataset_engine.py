@@ -347,6 +347,24 @@ def clean_frame(frame,category):
     for extra in extras.get(category,[]):
         key=re.sub(r"[^a-z0-9]+","_",extra).strip("_")
         if key in lookup and extra not in out: out[extra]=frame[lookup[key]]
+    if category == "hotels":
+        site_count = (
+            pd.to_numeric(out["site_review_count"], errors="coerce")
+            if "site_review_count" in out
+            else pd.Series(np.nan, index=out.index)
+        )
+        oyo_count = (
+            pd.to_numeric(out["oyo_review_count_source"], errors="coerce")
+            if "oyo_review_count_source" in out
+            else pd.Series(np.nan, index=out.index)
+        )
+        out["review_count"] = site_count.combine_first(oyo_count)
+        out["review_count_source"] = np.select(
+            [site_count.notna(), oyo_count.notna()],
+            ["site_review_count", "oyo_review_count_source"],
+            default="",
+        )
+
     # Resolve the all-India guide's explicit fields directly from the raw
     # source columns. This avoids alias collisions with generic rating/count
     # fields when multiple sightseeing datasets are concatenated.
