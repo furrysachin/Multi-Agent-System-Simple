@@ -47,7 +47,10 @@ def test_provider_budget_uses_tax_inclusive_hotel_and_live_bus_fares():
     assert result.remaining is None
     assert result.complete is False
     assert set(result.missing_categories) == {"food", "local_transport", "activities"}
-    assert result.items[0].amount == 1120
+    hotel_line = next(item for item in result.items if item.category == "stay")
+    transport_line = next(item for item in result.items if item.category == "round_trip_transport")
+    assert hotel_line.amount == 1120
+    assert transport_line.amount == 2700
     assert result.items[0].source_url == "https://example.com/hotel-a"
 
 
