@@ -10,13 +10,19 @@ def sanitize_report_text(answer: str) -> str:
         return ""
     answer = re.sub(r"(?s)\x60\x60\x60.*?\x60\x60\x60", "", answer)
     answer = re.sub(r"(?is)<img\b[^>]*>", "", answer)
-    answer = re.sub(r"(?i)\b(?:not available|not provided|not supplied|not returned|not verified|unavailable|unknown|not configured|not requested|no results found)\b[^.\n]*[.]?", "", answer)
-    answer = re.sub(r"(?<!\]\()https?://[^\s)]+", "", answer)
+    missing_data = re.compile(
+        r"\b(?:not available|not provided|not supplied|not returned|not verified|"
+        r"not confirmed|unavailable|unknown|not configured|not requested|"
+        r"no results found|no fares found|no hotels found)\b",
+        re.I,
+    )
     cleaned = []
     for line in answer.splitlines():
         stripped = line.strip()
         if not stripped:
             cleaned.append("")
+            continue
+        if missing_data.search(stripped):
             continue
         if stripped.startswith(("{", "}", "[{", "\x60\x60\x60")):
             continue
@@ -24,7 +30,9 @@ def sanitize_report_text(answer: str) -> str:
             continue
         if "raw json" in stripped.casefold() or "api payload" in stripped.casefold():
             continue
-        cleaned.append(line)
+        line = re.sub(r"(?<!\]\()https?://[^\s)]+", "", line)
+        if line.strip(" .:·-—"):
+            cleaned.append(line)
     return re.sub(r"\n{3,}", "\n\n", "\n".join(cleaned)).strip()
 
 
