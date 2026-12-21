@@ -573,9 +573,9 @@ def clean_frame(frame,category):
         "normalized": normalized_cities,
         "original": out["city"].fillna("").astype(str),
     }).groupby("normalized")["original"].nunique()
-    city_collision_keys = set(
-        city_variant_counts[(city_variant_counts > 1) & city_variant_counts.index.to_series().ne("")].index
-    )
+    city_collision_keys = {
+        key for key, count in city_variant_counts.items() if key and count > 1
+    }
     city_collision_rows = int(normalized_cities.isin(city_collision_keys).sum())
 
     missing_by_column = {}
