@@ -24,7 +24,8 @@ ALIASES={
 "location":["address","locality","location","area","destination","station_name","source_station","destination_station","pickup_location"],
 "price":["price","fare","ticket_price","cost","approx_cost_for_two","average_cost_for_two","price_per_night","hotel_price","avg_price","fare_amount","fare_inr","fare_min","fare_max","total_fare","base_fare","amount"],
 "rating":["rating","aggregate_rating","review_scores_rating","site_review_rating","star_rating","hotel_rating","hotel_star_rating"],
-"latitude":["latitude","lat"],"longitude":["longitude","lon","lng"],\n"map_url":["map_url","bing_maps_url","maps_url"],
+"latitude":["latitude","lat"],"longitude":["longitude","lon","lng"],
+"map_url":["map_url","bing_maps_url","maps_url"],
 "image_url":["image_url","imageurl","image_link","featured_image","image","photo","photo_url","thumbnail","picture"],
 "booking_url":["booking_url","url","website","link","pageurl","property_url","property_page_url"],
 "category":["category","type","cuisine","cuisines","amenities","hotel_facilities","bus_type","description","hotel_description","features","transport_type","class","train_class","class_name"],
@@ -36,14 +37,26 @@ def _map_columns(columns):
     return {target:normalized[key] for target,choices in ALIASES.items() for key in [next((re.sub(r"[^a-z0-9]+","_",v).strip("_") for v in choices if re.sub(r"[^a-z0-9]+","_",v).strip("_") in normalized),None)] if key}
 def load_raw(category):
     folder=RAW/category
-    files=[*folder.glob("*.csv"),*folder.glob("*.parquet"),*folder.glob("*.json")]
+    files=[*folder.glob("*.csv"),*folder.glob("*.parquet"),*folder.glob("*.json"),*folder.glob("*.xlsx")]
     frames=[]
     for path in files:
         try:
-            if path.suffix==".csv": frames.append(pd.read_csv(path,low_memory=False))
-            elif path.suffix==".parquet": frames.append(pd.read_parquet(path))
-            else: frames.append(pd.read_json(path))
-        except (ValueError,OSError,UnicodeDecodeError): continue
+            if path.suffix==".csv":
+                frame=pd.read_csv(path,low_memory=False)
+            elif path.suffix==".parquet":
+                frame=pd.read_parquet(path)
+            elif path.suffix==".xlsx":
+                frame=pd.read_excel(path)
+                if category=="sightseeing" and not any(str(column).strip().casefold() in {"city","city_name"} for column in frame.columns):
+                    stem=path.stem.casefold()
+                    if "pune" in stem: frame["city"]="Pune"
+                    elif "mumbai" in stem: frame["city"]="Mumbai"
+                    elif "maharashtra" in stem: frame["city"]="Maharashtra"
+            else:
+                frame=pd.read_json(path)
+            frames.append(frame)
+        except (ValueError,OSError,UnicodeDecodeError,ImportError):
+            continue
     return pd.concat(frames,ignore_index=True) if frames else pd.DataFrame()
 def clean_frame(frame,category):
     if frame.empty: return pd.DataFrame(),{"input_rows":0,"output_rows":0}
@@ -97,7 +110,7 @@ def clean_frame(frame,category):
     before=len(out); key=(out.name.str.casefold()+"|"+out.city.str.casefold()+"|"+out.location.str.casefold()+"|"+out.get("origin",pd.Series("",index=out.index)).fillna("").astype(str).str.casefold()+"|"+out.get("destination",pd.Series("",index=out.index)).fillna("").astype(str).str.casefold()+"|"+out.get("train_number",pd.Series("",index=out.index)).fillna("").astype(str)+"|"+out.get("flight_number",pd.Series("",index=out.index)).fillna("").astype(str)+"|"+out.get("category_detail",pd.Series("",index=out.index)).fillna("").astype(str))
     out=out.loc[~key.duplicated()].copy()
     out["category_name"]=category; out["price_label"]="Historical dataset value — not a live quote"
-    search_fields=[c for c in ("name","city","location","locality","state","province","map_url","category","category_detail","hotel_facilities","room_type","property_type","hotel_description","cuisines","bus_type","fare_min","fare_max","via","service_id","origin","destination","operator","train_number","flight_number","departure_time","arrival_time","duration","stops","flight","days_left","departure_date","journey_date","train_type","classes","entry_fee","vehicle_type","pickup_location","drop_location","surge_multiplier") if c in out]
+    search_fields=[c for c in ("name","city","location","locality","state","province","category","category_detail","hotel_facilities","room_type","property_type","hotel_description","cuisines","bus_type","fare_min","fare_max","via","service_id","origin","destination","operator","train_number","flight_number","departure_time","arrival_time","duration","stops","flight","days_left","departure_date","journey_date","train_type","classes","entry_fee","vehicle_type","pickup_location","drop_location","surge_multiplier") if c in out]
     out["search_text"]=out[search_fields].fillna("").astype(str).agg(" ".join,axis=1).str.casefold().str.strip()
     return out.reset_index(drop=True),{"input_rows":start,"output_rows":len(out),"missing_names_removed":missing_names,"duplicates_removed":before-len(out),"missing_prices":int(out.price.isna().sum()),"missing_ratings":int(out.rating.isna().sum()),"missing_coordinates":int((out.latitude.isna()|out.longitude.isna()).sum())}
 def train_category(category):
