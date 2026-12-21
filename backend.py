@@ -465,7 +465,10 @@ def final_agent(state: TravelState):
     provider = state.get("live_provider_context", {})
     hotel_cards = _hotel_cards_from_provider_context(provider)
     place_cards = _place_cards_from_provider_context(provider)
-    flight_cards = build_flight_cards(state.get("flight_results"))
+    flight_payload = state.get("flight_results") or {}
+    if isinstance(flight_payload, dict) and flight_payload.get("requested_adults") not in (None, flight_payload.get("adults")):
+        flight_payload = {}
+    flight_cards = build_flight_cards(flight_payload)
     map_points = [
         card for card in (place_cards + hotel_cards)
         if card.get("latitude") is not None and card.get("longitude") is not None
@@ -479,7 +482,7 @@ def final_agent(state: TravelState):
                 "budget_currency", "duration_warning",
             ) if context.get(key) is not None
         },
-        "flight_fares": _writer_safe_transport(state.get("flight_results"), ("flights", "itineraries")),
+        "flight_fares": _writer_safe_transport(flight_payload, ("flights", "itineraries")),
         "buses_outbound": _writer_safe_transport(provider.get("busplease_buses"), ("buses",)),
         "buses_return": _writer_safe_transport(provider.get("busplease_return_buses"), ("buses",)),
         "trains_outbound": _writer_safe_transport(provider.get("indian_trains"), ("trains",)),
@@ -490,7 +493,7 @@ def final_agent(state: TravelState):
         )[:18]],
         "weather": _writer_safe_transport(provider.get("weather"), ("daily", "forecast")),
         "road_route": _writer_safe_transport(provider.get("road_route"), ("routes",)),
-        "sources": _writer_source_names(provider, state.get("flight_results")),
+        "sources": _writer_source_names(provider, flight_payload),
         "presentation": {
             "flight_card_count": len(flight_cards),
             "hotel_card_count": len(hotel_cards),
