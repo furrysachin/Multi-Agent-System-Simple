@@ -79,3 +79,46 @@ def test_menu_endpoint_preserves_source_and_menu_date(monkeypatch):
     assert result["status"] == "menu_results"
     assert result["source"] == "Published menu"
     assert result["menu_date"] == "2026-10-15"
+
+
+
+def test_restaurant_search_fetches_exact_menu_for_first_four_venues(monkeypatch):
+    calls = []
+
+    def fake_get(url, params=None, headers=None, timeout=None):
+        calls.append(url)
+        if url.endswith("/restaurants"):
+            return FakeResponse({"results": [{
+                "id": "IRR-1234567890",
+                "name": "Dabolim Cafe",
+                "url": "https://indiarestros.com/r/dabolim-cafe",
+                "address": "Dabolim, Goa",
+            }]})
+        if url.endswith("/restaurants/IRR-1234567890"):
+            return FakeResponse({
+                "id": "IRR-1234567890",
+                "name": "Dabolim Cafe",
+                "lat": 15.38,
+                "lon": 73.84,
+            })
+        if url.endswith("/restaurants/IRR-1234567890/menu"):
+            return FakeResponse({
+                "sections": [{
+                    "name": "Mains",
+                    "items": [{"name": "Fish Thali", "price": 320, "veg": False}],
+                }],
+                "source": "Restaurant published menu",
+                "date": "2026-12-01",
+            })
+        raise AssertionError("Unexpected API endpoint: " + url)
+
+    monkeypatch.setattr(indiarestros.requests, "get", fake_get)
+    result = indiarestros.search_restaurants("Dabolim, Goa")
+
+    place = result["places"][0]
+    assert place["latitude"] == 15.38
+    assert place["longitude"] == 73.84
+    assert place["menu_items"][0]["name"] == "Fish Thali"
+    assert place["menu_items"][0]["price"] == 320
+    assert place["menu_updated"] == "2026-12-01"
+    assert len(calls) == 3
