@@ -295,6 +295,7 @@ def budget_reconcile_agent(state: TravelState):
         total_budget=context.get("budget_amount"),
         flight_results=state.get("flight_results"),
         return_date=context.get("return_date"),
+        return_required=context.get("return_date_basis") != "one_way",
     )
     lines = [
         f"User-stated group budget: {summary.currency} {context.get('budget_amount'):,.2f}." if isinstance(context.get("budget_amount"), (int, float)) else "No total group budget supplied.",
