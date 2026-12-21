@@ -92,6 +92,8 @@ def request_analyzer(state: TravelState):
     trip_dates = extract_trip_dates(query)
     departure_date = trip_dates[0] if trip_dates else None
     return_date = trip_dates[1] if len(trip_dates) > 1 else None
+    explicit_return_date = bool(return_date)
+    one_way_request = bool(re.search(r"\\b(?:one[- ]way|single[- ]journey)\\b", query, re.I)) and not explicit_return_date
     checkout_date = return_date
     nights = None
     declared_days = trip_days
@@ -122,6 +124,8 @@ def request_analyzer(state: TravelState):
         try:
             checkout_date = (date.fromisoformat(departure_date) + timedelta(days=max(0, trip_days - 1))).isoformat()
             nights = max(0, (date.fromisoformat(checkout_date) - date.fromisoformat(departure_date)).days)
+            if not one_way_request:
+                return_date = checkout_date
         except ValueError:
             checkout_date = None
     # Explicit city names are the route source of truth; IATA lookup is an enrichment.
@@ -148,7 +152,7 @@ def request_analyzer(state: TravelState):
         "departure_date": departure_date,
         "return_date": return_date,
         "checkout_date": checkout_date,
-        "return_date_basis": "user_provided" if return_date else ("derived_from_trip_days" if checkout_date else "not_available"),
+        "return_date_basis": "user_provided" if explicit_return_date else ("one_way" if one_way_request else ("derived_from_trip_days" if return_date else "not_requested")),
         "travelers": traveler_count or 1,
         "budget_amount": float(budget_match.group(2).replace(",", "")) if budget_match else None,
         "budget_currency": ({"₹": "INR", "INR": "INR", "$": "USD", "USD": "USD", "€": "EUR", "EUR": "EUR", "¥": "JPY"}.get(budget_match.group(1).upper(), "INR") if budget_match else None),
