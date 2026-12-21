@@ -98,7 +98,11 @@ def reconcile_provider_costs(
     bus_return_payload = provider_context.get("busplease_return_buses") or {}
     train_out_payload = provider_context.get("indian_trains") or {}
     train_return_payload = provider_context.get("indian_return_trains") or {}
-    return_required = bool(return_required or return_date or flight_payload.get("return_date"))
+    return_required = bool(
+        return_required or return_date or flight_payload.get("return_date")
+        or bus_return_payload.get("status") == "bus_results"
+        or train_return_payload.get("status") == "schedule_results"
+    )
 
     round_trip_candidates: list[tuple[float, CostLine]] = []
     leg_candidates: dict[str, list[tuple[float, CostLine]]] = {
