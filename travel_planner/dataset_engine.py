@@ -20,6 +20,9 @@ ROOT=Path(__file__).resolve().parents[1]
 DATA_ROOT=Path(os.getenv("TRAVEL_DATA_DIR", str(ROOT/"data"))).expanduser().resolve()
 RAW=DATA_ROOT/"raw"; PROCESSED=DATA_ROOT/"processed"; MODELS=DATA_ROOT/"models"/"travel"
 CATEGORIES=("hotels","flights","trains","buses","food","sightseeing")
+# Remove conversational filler without deleting travel intent words such as "near",
+# "from", "to", "under", "budget", station codes, cabin classes or transport terms.
+TRAVEL_STOP_WORDS=("a","an","and","are","as","at","be","by","can","could","do","for","find","from","give","i","in","is","it","me","my","of","on","or","please","show","some","the","there","to","want","with","would")
 ALIASES={
 "name":["name","hotel_name","property_name","restaurant_name","train_name","trainname","place_name","place","attraction","bus_name","operator","bus_type","route_name","route","airline","cab_type","vehicle_type","service_type","title"],
 "city":["city","city_y","destination_city","source_city","location_city","place","state"],
@@ -496,7 +499,7 @@ def train_category(category):
     if frame.empty: return {"category":category,"status":"no_dataset","cleaning":stats}
     PROCESSED.mkdir(parents=True,exist_ok=True); MODELS.mkdir(parents=True,exist_ok=True)
     frame.to_parquet(PROCESSED/f"{category}.parquet",index=False)
-    vectorizer=TfidfVectorizer(ngram_range=(1,2),max_features=20000,dtype=np.float32,sublinear_tf=True)
+    vectorizer=TfidfVectorizer(ngram_range=(1,2),max_features=30000,dtype=np.float32,sublinear_tf=True,stop_words=list(TRAVEL_STOP_WORDS))
     matrix=vectorizer.fit_transform(frame.search_text.fillna("").tolist())
     ranker=NearestNeighbors(metric="cosine",algorithm="brute").fit(matrix)
     price_rows=frame.dropna(subset=["price"])
@@ -653,7 +656,10 @@ def recommend(category,query,city=None,budget=None,limit=8):
         if row_price is None and price_model:
             metrics=price_model.get("evaluation",{})
             relative_error=metrics.get("mae_pct_of_median")
-            if relative_error is not None and relative_error <= 0.35 and metrics.get("beats_median_baseline"):
+            wape = metrics.get("wape")
+            if (relative_error is not None and relative_error <= 0.35
+                    and wape is not None and wape <= 0.35
+                    and metrics.get("beats_median_baseline")):
                 features=pd.DataFrame([{
                     column: row.get(column, "")
                     for column in price_model["feature_columns"]
