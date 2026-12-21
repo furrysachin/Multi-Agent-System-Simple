@@ -461,3 +461,39 @@ def test_oyo_rating_field_is_preserved_as_review_count_not_guest_rating(tmp_path
     assert pd.isna(cleaned.iloc[0]["rating"])
     assert cleaned.iloc[0]["review_count"] == 624
     assert cleaned.iloc[0]["price"] == 1800
+
+
+
+def test_engineered_calendar_features_are_persisted_for_runtime_price_inference(tmp_path, monkeypatch):
+    raw = tmp_path / "raw"
+    processed = tmp_path / "processed"
+    models = tmp_path / "models"
+    (raw / "flights").mkdir(parents=True)
+    pd.DataFrame([
+        {
+            "flight_number": f"6E{100 + index}",
+            "airline": "IndiGo",
+            "origin": "Pune",
+            "destination": "Goa",
+            "departure_date": date.isoformat(),
+            "price": 3000 + index * 20,
+            "stops": 0,
+            "duration": "1h 10m",
+        }
+        for index, date in enumerate(pd.date_range("2026-01-01", periods=120))
+    ]).to_csv(raw / "flights" / "sample.csv", index=False)
+    monkeypatch.setattr(dataset_engine, "RAW", raw)
+    monkeypatch.setattr(dataset_engine, "PROCESSED", processed)
+    monkeypatch.setattr(dataset_engine, "MODELS", models)
+
+    trained = dataset_engine.train_category("flights")
+    persisted = pd.read_parquet(processed / "flights.parquet")
+    dataset_engine._load_model.cache_clear()
+    dataset_engine._load_processed.cache_clear()
+    result = dataset_engine.recommend(
+        "flights", "IndiGo Pune Goa", origin="Pune", destination="Goa", limit=5
+    )
+
+    assert trained["price_model_status"] == "TRAINED"
+    assert {"travel_month", "travel_day_of_week", "travel_season"}.issubset(persisted.columns)
+    assert result["status"] != "artifact_incompatible"
