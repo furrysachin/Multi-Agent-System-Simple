@@ -20,7 +20,7 @@ def resolve_location_to_iata(location: str | None) -> str | None:
     if not location:
         return None
     value = str(location).strip()
-    if re.fullmatch(r"[A-Za-z]{3}", value):
+    if value.isupper() and re.fullmatch(r"[A-Za-z]{3}", value):
         return value.upper()
     key = re.sub(r"\s+", " ", value).strip().casefold()
     if key in _COMMON:
