@@ -214,6 +214,22 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
 
     cleaning_lines.extend([
         "",
+        "## Target price distributions (cleaned values)",
+        "",
+        "| Category | Valid target rows | Zero values | Min | P25 | Median | P75 | P95 | Max |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ])
+    for category in ("flights", "trains", "buses", "hotels", "food", "sightseeing"):
+        distribution = ((categories.get(category) or {}).get("cleaning") or {}).get("price_distribution") or {}
+        cleaning_lines.append(
+            f"| {category} | {distribution.get('count', 0)} | {distribution.get('zero_count', 0)} | "
+            f"{_fmt(distribution.get('min'))} | {_fmt(distribution.get('p25'))} | "
+            f"{_fmt(distribution.get('median'))} | {_fmt(distribution.get('p75'))} | "
+            f"{_fmt(distribution.get('p95'))} | {_fmt(distribution.get('max'))} |"
+        )
+
+    cleaning_lines.extend([
+        "",
         "## Normalized spelling collision candidates (reported, not auto-merged)",
         "",
         "| Category | Name collision groups | Name rows involved | City collision groups | City rows involved |",
