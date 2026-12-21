@@ -110,6 +110,12 @@ _ANYWHERE_ROUTE_PATTERN = re.compile(
     r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including|from|trip|travel|banao|plan|se|tak)\b|\s+\d|\s+(?:dates?|travellers?|travelers?|people|persons|adults?|departure|starting)\b|\s*[,?.!]|$)",
     re.IGNORECASE,
 )
+_REVERSE_ROUTE_PATTERN = re.compile(
+    r"\bto\s+([A-Za-z][A-Za-z .'-]*?)\s+from\s+"
+    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including|trip|travel|banao|plan)\b|\s+\d|\s*[,?.!]|$)",
+    re.IGNORECASE,
+)
+
 
 
 def extract_city_route(query: str) -> tuple[str, str] | None:
@@ -120,6 +126,11 @@ def extract_city_route(query: str) -> tuple[str, str] | None:
         match = _ARROW_NATURAL_ROUTE_PATTERN.search(query)
     if not match:
         match = _ROUTE_PATTERN.search(query)
+    if not match:
+        match = _REVERSE_ROUTE_PATTERN.search(query)
+        if match:
+            destination, origin = (part.strip(" ,.") for part in match.groups())
+            return (origin, destination) if origin and destination else None
     if not match:
         match = _NATURAL_ROUTE_PATTERN.search(query)
     if not match:
