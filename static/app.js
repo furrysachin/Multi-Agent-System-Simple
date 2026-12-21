@@ -289,110 +289,101 @@ function renderFlightCards(container, flights) {
   const section = document.createElement('section');
   section.className = 'flight-results place-results';
   const heading = document.createElement('h3');
-  heading.textContent = 'Flight options';
+  heading.textContent = 'Flight dataset matches';
   section.append(heading);
   const grid = document.createElement('div');
   grid.className = 'place-card-grid';
-
-  const locationText = (location) => {
-    if (!location) return '';
-    const name = location.name || location.city || '';
-    const code = location.code || '';
-    return name && code && !String(name).includes('(' + code + ')')
-      ? String(name) + ' (' + code + ')' : String(name || code);
-  };
-  const timeText = (value) => {
-    if (!value) return '';
-    const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleString();
-  };
-  const durationText = (minutes) => {
-    if (!Number.isFinite(Number(minutes))) return '';
-    const hours = Math.floor(Number(minutes) / 60);
-    const mins = Number(minutes) % 60;
-    return hours ? hours + 'h ' + mins + 'm' : mins + 'm';
-  };
-
   flights.slice(0, 6).forEach((flight, index) => {
     const card = document.createElement('article');
     card.className = 'transport-option-card flight-option-card';
     const title = document.createElement('h4');
-    title.textContent = 'Flight option ' + (index + 1);
+    title.textContent = flight.name || flight.airline || flight.flight_number || ('Flight record ' + (index + 1));
     card.append(title);
-
-    const price = document.createElement('p');
-    price.className = 'flight-card-price';
-    price.textContent = (flight.legs && flight.legs.length > 1 ? 'Round trip: ' : 'One way: ') +
-      (flight.price_formatted || ((flight.currency || 'INR') + ' ' + Number(flight.price || 0).toLocaleString()));
-    card.append(price);
-
-    if (flight.adults) {
-      const passengers = document.createElement('p');
-      passengers.textContent = 'Passengers: ' + flight.adults + ' adult(s)';
-      card.append(passengers);
+    const route = [flight.origin || flight.source_city, flight.destination || flight.destination_city].filter(Boolean).join(' → ');
+    if (route) {
+      const routeLine = document.createElement('p');
+      routeLine.textContent = route;
+      card.append(routeLine);
     }
-
-    (Array.isArray(flight.legs) ? flight.legs : []).forEach((leg, legIndex) => {
-      const legBox = document.createElement('div');
-      legBox.className = 'flight-leg';
-      const label = document.createElement('strong');
-      label.textContent = leg.direction || (legIndex === 0 ? 'Outbound' : 'Return');
-      const route = document.createElement('p');
-      route.textContent = [locationText(leg.origin), locationText(leg.destination)].filter(Boolean).join(' → ');
-      legBox.append(label, route);
-      const timing = [timeText(leg.departure), timeText(leg.arrival)].filter(Boolean).join(' · ');
-      if (timing) {
-        const time = document.createElement('p');
-        time.textContent = timing;
-        legBox.append(time);
-      }
-      const details = [];
-      if (Array.isArray(leg.airlines) && leg.airlines.length) details.push(leg.airlines.join(', '));
-      if (Array.isArray(leg.flight_numbers) && leg.flight_numbers.length) details.push(leg.flight_numbers.join(', '));
-      const duration = durationText(leg.duration_minutes);
-      if (duration) details.push(duration);
-      if (Number.isFinite(Number(leg.stops))) details.push(Number(leg.stops) === 0 ? 'Direct' : Number(leg.stops) + ' stop(s)');
-      if (details.length) {
-        const meta = document.createElement('p');
-        meta.textContent = details.join(' · ');
-        legBox.append(meta);
-      }
-      card.append(legBox);
-    });
-
-    const offers = Array.isArray(flight.offers) ? flight.offers : [];
-    if (offers.length) {
-      const offerList = document.createElement('div');
-      offerList.className = 'flight-booking-offers';
-      offers.forEach((offer) => {
-        if (!offer || typeof offer.url !== 'string' || !/^https:\/\//i.test(offer.url)) return;
-        const row = document.createElement('div');
-        row.className = 'flight-booking-offer';
-        const site = document.createElement('span');
-        site.textContent = Array.isArray(offer.booking_sites) && offer.booking_sites.length
-          ? offer.booking_sites.join(', ') : 'Booking option';
-        const fare = document.createElement('span');
-        fare.textContent = offer.price_formatted ||
-          (offer.price != null ? (flight.currency || 'INR') + ' ' + Number(offer.price).toLocaleString() : '');
-        row.append(site, fare);
-        if (Number.isFinite(Number(offer.quote_age_minutes))) {
-          const age = document.createElement('small');
-          age.textContent = 'Quote age: ' + Math.round(Number(offer.quote_age_minutes)) + ' min';
-          row.append(age);
-        }
-        const link = document.createElement('a');
-        link.href = offer.url;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.textContent = 'View fare';
-        row.append(link);
-        offerList.append(row);
-      });
-      if (offerList.childElementCount) card.append(offerList);
+    const details = [
+      flight.flight_number ? 'Flight: ' + flight.flight_number : null,
+      flight.departure_time ? 'Departure: ' + flight.departure_time : null,
+      flight.arrival_time ? 'Arrival: ' + flight.arrival_time : null,
+      flight.duration ? 'Duration: ' + flight.duration : null,
+      flight.stops !== null && flight.stops !== undefined ? 'Stops: ' + flight.stops : null,
+      flight.class ? 'Class: ' + flight.class : null,
+      flight.price !== null && flight.price !== undefined ? 'Historical dataset fare: ' + (flight.currency || 'INR') + ' ' + Number(flight.price).toLocaleString() : null,
+      flight.rating ? 'Rating: ' + flight.rating : null
+    ].filter(Boolean);
+    if (details.length) {
+      const meta = document.createElement('p');
+      meta.className = 'hotel-card-meta';
+      meta.textContent = details.join(' · ');
+      card.append(meta);
     }
+    const notice = document.createElement('small');
+    notice.textContent = 'Historical dataset record — not a live fare or availability result.';
+    card.append(notice);
     grid.append(card);
   });
   section.append(grid);
+  insertReportSection(container, section, /^3\./);
+}
+
+
+function renderDatasetTransportCards(container, transport) {
+  if (!transport || typeof transport !== 'object' || container.querySelector('.dataset-transport-results')) return;
+  const categories = [
+    ['trains', 'Train dataset matches'],
+    ['buses', 'Bus dataset matches'],
+    ['cabs', 'Cab dataset matches']
+  ];
+  const entries = categories.flatMap(([key, title]) => {
+    const payload = transport[key] || {};
+    return Array.isArray(payload.items) && payload.items.length ? [{ key, title, items: payload.items }] : [];
+  });
+  if (!entries.length) return;
+  const section = document.createElement('section');
+  section.className = 'place-results dataset-transport-results';
+  entries.forEach(({ title, items }) => {
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    section.append(heading);
+    const grid = document.createElement('div');
+    grid.className = 'place-card-grid';
+    items.slice(0, 6).forEach((item) => {
+      const card = document.createElement('article');
+      card.className = 'transport-option-card';
+      const name = document.createElement('h4');
+      name.textContent = item.name || item.train_name || item.operator || item.bus_name || item.cab_type || 'Dataset record';
+      card.append(name);
+      const route = [item.origin || item.source_city || item.source_station, item.destination || item.destination_city || item.destination_station].filter(Boolean).join(' → ');
+      if (route) {
+        const routeLine = document.createElement('p');
+        routeLine.textContent = route;
+        card.append(routeLine);
+      }
+      const details = [
+        item.train_number ? 'Train no. ' + item.train_number : null,
+        item.operator ? 'Operator: ' + item.operator : null,
+        item.departure_time ? 'Departure: ' + item.departure_time : null,
+        item.arrival_time ? 'Arrival: ' + item.arrival_time : null,
+        item.duration ? 'Duration: ' + item.duration : null,
+        item.price !== null && item.price !== undefined ? 'Historical dataset fare: ₹' + Number(item.price).toLocaleString() : null
+      ].filter(Boolean);
+      if (details.length) {
+        const meta = document.createElement('p');
+        meta.className = 'hotel-card-meta';
+        meta.textContent = details.join(' · ');
+        card.append(meta);
+      }
+      const note = document.createElement('small');
+      note.textContent = 'Historical dataset record — not live schedule, fare, seat availability or cab quote.';
+      card.append(note);
+      grid.append(card);
+    });
+    section.append(grid);
+  });
   insertReportSection(container, section, /^3\./);
 }
 
@@ -936,6 +927,7 @@ async function sendMessage(message) {
         flightCards = Array.isArray(event.flight_cards) ? event.flight_cards : [];
         hotelCards = Array.isArray(event.hotel_cards) ? event.hotel_cards : [];
         if (flightCards.length) renderFlightCards(assistant.content, flightCards);
+        if (event.transport_cards) renderDatasetTransportCards(assistant.content, event.transport_cards);
         placeCards = Array.isArray(event.place_cards) ? event.place_cards : [];
         roadRoute = event.road_route || null;
         budgetSummary = event.budget_summary || null;
