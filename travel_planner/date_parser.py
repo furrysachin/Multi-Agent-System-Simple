@@ -162,7 +162,7 @@ def extract_traveler_count(query: str) -> int | None:
     if not match:
         return None
     count = int(match.group(1))
-    return count if 1 <= count <= 20 else None
+    return count if 1 <= count <= 100 else None
 
 
 def extract_trip_days(query: str) -> int | None:
