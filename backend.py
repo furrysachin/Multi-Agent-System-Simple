@@ -489,7 +489,13 @@ def verification_agent(state: TravelState):
     )
     warnings = price_warnings + [f"Unsupported distance/time claim: {item}" for item in route_warnings]
     if warnings:
-        final_answer += "\n\n**Verification note:** The following price or route claim(s) could not be matched to evidence and should be treated as unverified: " + ", ".join(warnings) + "."
+        # Remove the affected sentence/line instead of showing a warning or retaining an unsupported claim.
+        for warning in warnings:
+            marker = warning.split(": ", 1)[-1].casefold()
+            final_answer = "\n".join(
+                line for line in final_answer.splitlines()
+                if marker not in line.casefold()
+            )
     return {"verification_warnings": warnings, "final_answer": final_answer}
 
 workflow = StateGraph(TravelState)
