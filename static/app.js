@@ -520,6 +520,12 @@ function createPlaceCard(place) {
   name.textContent = place.name || 'Place';
   body.append(name);
   const sourceText = String(place.source || '');
+  if (place.is_popular === true) {
+    const popular = document.createElement('span');
+    popular.className = 'place-popular-evidence';
+    popular.textContent = 'Popular · high rating and review volume';
+    body.append(popular);
+  }
   const source = /google maps/i.test(sourceText) ? 'Google Maps' :
     /indiarestros/i.test(sourceText) ? 'IndiaRestros' :
     /booking\.com/i.test(sourceText) ? 'Booking.com' : '';
@@ -536,7 +542,8 @@ function createPlaceCard(place) {
   if (place.price !== null && place.price !== undefined) meta.push('Historical dataset value: ₹' + Number(place.price).toLocaleString());
   if (place.estimated_price !== null && place.estimated_price !== undefined) meta.push('Model estimate (not live): ₹' + Number(place.estimated_price).toLocaleString());
   if (place.rating !== null && place.rating !== undefined) meta.push('Rating ' + place.rating);
-  if (place.reviews !== null && place.reviews !== undefined) meta.push(String(place.reviews) + ' reviews');
+  if (place.review_count !== null && place.review_count !== undefined) meta.push(Number(place.review_count).toLocaleString() + ' reviews');
+  else if (place.reviews !== null && place.reviews !== undefined) meta.push(String(place.reviews) + ' reviews');
   if (place.open_status) meta.push(String(place.open_status));
   const details = document.createElement('p');
   details.className = 'place-card-meta';
@@ -725,6 +732,11 @@ function renderPlaceCards(container, places, route = null) {
       const type = document.createElement('div');
       type.textContent = place.category || 'Place';
       popup.append(title, type);
+      if (place.is_popular === true) {
+        const popular = document.createElement('div');
+        popular.textContent = 'Popular · strong rating and review evidence';
+        popup.append(popular);
+      }
       if (place.route_from_reference && place.route_from_reference.status === 'route_estimate') {
         const route = place.route_from_reference;
         const routeDetails = [route.distance, route.duration].filter(Boolean).join(' · ');
