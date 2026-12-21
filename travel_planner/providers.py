@@ -377,6 +377,21 @@ def search_public_flight_fares(origin_iata: str | None, destination_iata: str | 
         params["return_date"] = return_date
     data = _apish_get("/skyscanner/v1/flights", params)
     flights = data.get("itineraries") or []
+    site_names = {
+        str(site.get("id")): str(site.get("name"))
+        for site in (data.get("filter_stats") or {}).get("booking_sites") or []
+        if isinstance(site, dict) and site.get("id") and site.get("name")
+    }
+    for itinerary in flights:
+        if not isinstance(itinerary, dict):
+            continue
+        for offer in itinerary.get("offers") or []:
+            if not isinstance(offer, dict):
+                continue
+            offer["booking_sites"] = [
+                site_names[site] for site in (offer.get("booking_sites") or [])
+                if str(site) in site_names
+            ]
     return {"status": "public_fare_results" if flights else "no_fares_found",
             "provider": "API.SH Skyscanner Flights", "origin": origin_iata,
             "destination": destination_iata, "departure_date": departure_date,
