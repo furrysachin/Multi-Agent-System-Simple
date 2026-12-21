@@ -29,7 +29,8 @@ def planning_envelopes(total_budget: float, currency: str = "INR") -> dict[str, 
     return result
 
 
-def summarize_budget(items: list[CostLine], travelers: int, currency: str, total_budget: float | None = None) -> BudgetSummary:
+def summarize_budget(items: list[CostLine], travelers: int, currency: str, total_budget: float | None = None,
+                    return_required: bool = True) -> BudgetSummary:
     if travelers < 1:
         raise ValueError("travelers must be at least one")
     totals: dict[str, float] = defaultdict(float)
@@ -47,7 +48,10 @@ def summarize_budget(items: list[CostLine], travelers: int, currency: str, total
     covered = set(totals)
     if "round_trip_transport" in covered:
         covered.update({"outbound_transport", "return_transport"})
-    missing = sorted(set(REQUIRED_CATEGORIES) - covered | unknown)
+    required = set(REQUIRED_CATEGORIES)
+    if not return_required:
+        required.discard("return_transport")
+    missing = sorted(required - covered | unknown)
     complete = not missing
     remaining = round(total_budget - known_total, 2) if total_budget is not None and complete else None
     return BudgetSummary(
