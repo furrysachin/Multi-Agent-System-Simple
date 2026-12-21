@@ -757,7 +757,7 @@ async function sendMessage(message) {
 
   const chat = activeChat;
   const requestText = chat.pendingRequest
-    ? chat.pendingRequest + "\\nFollow-up details: " + text
+    ? chat.pendingRequest + "\nFollow-up details: " + text
     : text;
   chat.pendingRequest = null;
   welcome.hidden = true;
