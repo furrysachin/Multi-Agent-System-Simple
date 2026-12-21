@@ -657,10 +657,8 @@ function renderPlaceCards(container, places, route = null) {
     mapWrap.append(mapNode);
     mapSection.append(mapWrap);
     const map = window.L.map(mapNode, { scrollWheelZoom: false });
-    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',
-      maxZoom: 19
-    }).addTo(map);
+    mapNode.classList.add('dataset-only-map');
+    mapNode.setAttribute('data-map-mode', 'offline-dataset-coordinates');
     const localBounds = [];
     const routeBounds = [];
     if (routeCoordinates.length >= 2) {
