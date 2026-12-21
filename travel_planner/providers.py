@@ -507,6 +507,7 @@ def collect_free_travel_context(origin: str | None, destination: str,
         "effective_return_date": effective_return_date,
         "return_date_basis": "user_provided" if return_date else ("derived_from_trip_days" if effective_return_date else "not_available"),
     }
+    food_destination = "Goa" if destination_iata == "GOI" else destination
     jobs = {
         "public_flight_fares": lambda: search_public_flight_fares(origin_iata, destination_iata, departure_date, effective_return_date, travelers),
         "public_hotel_offers": lambda: search_public_hotel_offers(destination, departure_date, effective_return_date, travelers),
@@ -517,8 +518,8 @@ def collect_free_travel_context(origin: str | None, destination: str,
         "google_maps_route": lambda: get_google_maps_route(origin, destination) if origin and os.getenv("APISH_API_KEY") else {"status": "not_configured" if origin else "not_requested", "provider": "API.SH Google Maps"},
         "cafes": lambda: search_google_maps_places(destination, "cafes"),
         "restaurants": lambda: search_google_maps_places(destination, "restaurants"),
-        "indiarestros_restaurants": lambda: search_indiarestros_restaurants(destination, limit=16),
-        "indiarestros_dishes": lambda: search_indiarestros_dishes(destination, limit=40),
+        "indiarestros_restaurants": lambda: search_indiarestros_restaurants(food_destination, limit=16),
+        "indiarestros_dishes": lambda: search_indiarestros_dishes(food_destination, limit=40),
         "indiarestros_restaurants": lambda: search_indiarestros_restaurants(destination, limit=16),
         "indiarestros_dishes": lambda: search_indiarestros_dishes(destination, limit=40),
         "attractions": lambda: search_google_maps_places(destination, "tourist attractions"),
