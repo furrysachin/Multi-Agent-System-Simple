@@ -1,6 +1,6 @@
 # Agentic Travel Planner
 
-A production-oriented travel planning application built with FastAPI, LangGraph, FreeModel, Tavily and PostgreSQL. It researches a trip across specialist domains, streams progress and answer tokens, and keeps price/booking uncertainty explicit.
+A travel planning application built with FastAPI, LangGraph, FreeModel and PostgreSQL. It validates the trip request, retrieves structured provider results, normalizes each travel domain, reconciles sourced costs and renders a photo-rich report without making bookings.
 
 > **Honest status:** this is a portfolio-grade implementation under active development, not a live travel agency. Real-time airfare, train inventory, hotel availability, restaurant reservations, payments and supplier bookings require approved provider access and credentials. Search snippets are never presented as confirmed inventory.
 
@@ -9,36 +9,42 @@ A production-oriented travel planning application built with FastAPI, LangGraph,
 ```text
 User request
    |
-Request analyzer (route, dates, travelers, budget hints)
+Request analyzer + preflight (route, exact dates, travellers, budget)
    |
-   +-- Flight status agent (AviationStack; status only)
-   +-- Accommodation research agent (Tavily web research)
-   +-- Transport research agent (Tavily; provider links, not live seats)
-   +-- Food & cafe research agent (Tavily)
-   +-- Sightseeing research agent (Tavily)
-   +-- Budget agent (deterministic Python; no LLM arithmetic)
+   +-- Flight fare agent (API.SH Skyscanner)
+   +-- Provider collector (Booking.com, trains, buses, places, photos, weather, routes)
+   +-- Initial budget validation
    |
-Single FreeModel synthesis call
+Structured provider results fan out to deterministic specialists
    |
-Deterministic verification checks
+   +-- Hotel-card normalizer
+   +-- Transport normalizer
+   +-- Restaurant/cafe normalizer
+   +-- Sightseeing normalizer
    |
-Markdown response streamed over Server-Sent Events
+Provider-backed budget reconciliation
+   |
+Single FreeModel synthesis call (complete response; no partial tokens)
+   |
+Deterministic price/route verification
+   |
+Final report + matching photo cards + map + budget UI over SSE
 ```
 
-The graph uses parallel research branches to reduce wall-clock time and one final LLM call to control latency and token cost. PostgreSQL-backed LangGraph checkpoints support a stable `thread_id` across turns.
+The graph does not run date-specific searches until origin, destination and a usable travel date range are identified. Tavily snippets and flight-status feeds are not treated as live inventory or airfare. The specialist agents consume structured provider results only, so generic web articles and raw API payloads are not shown as travel options. PostgreSQL-backed LangGraph checkpoints support a stable `thread_id` across turns.
 
 ## Implemented capabilities
 
 - FreeModel OpenAI-compatible chat endpoint; model configurable by environment.
-- Parallel flight-status and web research for accommodation, transport, food and sightseeing.
+- Two-stage LangGraph orchestration: parallel provider retrieval followed by one focused normalizer per travel domain.
 - Free/low-cost provider enrichment: BusPlease public MCP bus search (live departures, fares and seats-left), Open-Meteo weather, OSRM driving estimates, optional OpenTripMap POI discovery, API.SH Skyscanner flight/hotel search, Booking.com exact-date room rates, Google Maps places/photos/routes, Indian Railways public schedules/indicative fares, and IndiaRestros keyless Indian restaurant/menu search with INR prices where available.
 - Google Maps local place cards can include provider coordinates, listing metadata, exact-place photo-gallery URLs and directions links. For Goa (GOI), the planner can request a bounded Google Maps Distance Matrix lookup from Dabolim Airport to up to eight attractions and OSRM road geometry between the exact provider coordinates; airport-reference routes are not hotel-origin routes or guaranteed future ETAs. IndiaRestros restaurant cards include published menu items, INR prices, vegetarian flags, cost-for-two, source links and restaurant detail coordinates/photos where returned; records are periodically refreshed, not live POS data. Photo and route enrichment is bounded and degrades to truthful placeholders when unavailable.
-- SSE status events followed by incremental final-answer tokens.
+- SSE progress events followed by one complete final answer after verification; failed synthesis uses a deterministic evidence-only fallback.
 - Trip/source/cost/budget Pydantic contracts.
 - Deterministic budget normalization for per-person vs group costs. Remaining budget is not shown when required categories are missing.
 - Inclusive date-range validation: dates determine calendar days/nights; conflicting typed duration is disclosed.
 - Adjustable budget envelopes are labeled as planning targets, never as provider quotes.
-- Accommodation research requests exact guest count, check-in/check-out, occupancy, full-stay price and taxes; Goa rail research checks relevant station alternatives.
+- Hotel search uses the requested destination, dates and traveller count; cards use only matching provider property photos and exact provider URLs. Goa rail research checks relevant station alternatives.
 - Source URL allow-listing/deduplication and unsupported-price warning utility.
 - Offline regression tests and a travel golden dataset.
 - Provider-neutral hotel booking contract that requires explicit confirmation, offer recheck, idempotency and read-after-write verification. It fails closed without an authorized supplier adapter.
@@ -47,7 +53,7 @@ The graph uses parallel research branches to reduce wall-clock time and one fina
 
 | Need | Current capability | What is still required |
 |---|---|---|
-| Flight schedules/status | AviationStack status feed | Fare/seat provider such as an approved Amadeus/Duffel integration |
+| Flight fares | API.SH Skyscanner public search | Displayed offers are read-only and can change; route IATA codes and travel dates are required |
 | Flight fares | API.SH Skyscanner public search; Amadeus TEST fallback | Public displayed prices are read-only and can change; Amadeus TEST is cached/limited |
 | Hotels | API.SH Skyscanner date search + Booking.com search and exact-date room-rate lookup | Booking.com room rates are queried for the requested dates, adults and rooms; taxes, availability, cancellation and meal plan are shown only when returned. Public rates can change; no in-app booking or guarantee |
 | Indian train schedules | API.SH Indian Railways adapter (station search + trains between stations) | API.SH account has 1,000 free credits/month across supported endpoints; public timetable/indicative fares only, no seats, PNR or booking |
@@ -71,8 +77,6 @@ Do not use AviationStack as an airfare provider. Do not claim a hotel room, seat
 - FastAPI + Uvicorn
 - LangGraph + LangChain
 - FreeModel through `ChatOpenAI`
-- Tavily Search
-- AviationStack flight status
 - PostgreSQL + LangGraph Postgres checkpointer
 - Pydantic, pytest, Docker
 
@@ -98,16 +102,13 @@ Edit `.env` and provide your own keys. Never commit this file or paste credentia
 
 Required for the current application:
 - `FREEMODEL_API_KEY`
-- `TAVILY_API_KEY`
 - `DATABASE_URL` pointing to a running PostgreSQL database
 
 Optional:
-- `AVIATIONSTACK_API_KEY` (flight status only)
 - `AMADEUS_CLIENT_ID` and `AMADEUS_CLIENT_SECRET` (Amadeus TEST offers only; cached/limited, not live inventory)
 - `OPENTRIPMAP_API_KEY` (POI discovery; free tier is non-commercial)
 - `APISH_API_KEY` (Indian train schedules and indicative fare data; 1,000 free credits/month)
 - `TRAVEL_ASSISTANT_USER_AGENT` (identify the app in provider requests)
-- `DEFAULT_ORIGIN_IATA` (leave empty to ask for origin)
 - LangSmith tracing variables
 
 Start PostgreSQL and create the configured database before starting the app. Then:
@@ -122,6 +123,7 @@ Open http://127.0.0.1:8000.
 
 ```text
 Plan a 5-day trip from Delhi to Goa for 3 people.
+Travel dates: 5 January 2027 to 9 January 2027.
 Total group budget ₹50,000. Include outbound and return
 transport, hotel, local travel, food, cafes and sightseeing.
 ```
