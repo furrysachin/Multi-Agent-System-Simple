@@ -173,7 +173,7 @@ def request_analyzer(state: TravelState):
         "nights": nights,
         "date_range_valid": date_range_valid,
         "duration_warning": duration_warning,
-        "dates": (f"{departure_date} to {return_date}" if return_date else departure_date) or "not supplied",
+        "dates": (f"{departure_date} to {return_date or checkout_date}" if departure_date and (return_date or checkout_date) else departure_date) or "not supplied",
         "preflight_question": preflight_question,
     }
     return {"request_context": context}
