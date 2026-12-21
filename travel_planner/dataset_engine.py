@@ -68,6 +68,11 @@ def clean_frame(frame,category):
     for field in ("price","rating","latitude","longitude"):
         if field not in out: out[field]=np.nan
         out[field]=pd.to_numeric(out[field].astype(str).str.replace(r"[^0-9.\-]","",regex=True),errors="coerce")
+    if category=="food":
+        if "country_code" in out:
+            out=out[pd.to_numeric(out["country_code"],errors="coerce").eq(1)]
+        elif "country" in out:
+            out=out[out["country"].astype(str).str.casefold().eq("india")]
     start=len(out); out["name"]=out["name"].str.replace(r"\s+"," ",regex=True)
     out=out[out.name.ne("")]; missing_names=start-len(out)
     if "seats_available" in out:
