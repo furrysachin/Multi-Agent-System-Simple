@@ -615,8 +615,9 @@ def clean_frame(frame,category):
             )
 
     invalid_dates_by_column = {}
-    for column in ("departure_date", "journey_date", "scrape_date",
-                   "fare_snapshot_at", "schedule_snapshot_at"):
+    for column in ("departure_date", "journey_date", "check_in_date", "checkin_date",
+                   "travel_date", "date", "scrape_date", "fare_snapshot_at",
+                   "schedule_snapshot_at"):
         if column in out:
             raw_values = out[column]
             present = raw_values.notna() & raw_values.astype(str).str.strip().ne("")
