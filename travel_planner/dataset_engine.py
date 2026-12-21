@@ -1,0 +1,94 @@
+"""Offline, dataset-only travel recommendation engine. No runtime travel APIs."""
+from __future__ import annotations
+import re
+from pathlib import Path
+from typing import Any
+import joblib
+import numpy as np
+import pandas as pd
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.neighbors import NearestNeighbors
+from sklearn.ensemble import RandomForestRegressor
+
+ROOT=Path(__file__).resolve().parents[1]
+RAW=ROOT/"data"/"raw"; PROCESSED=ROOT/"data"/"processed"; MODELS=ROOT/"models"/"travel"
+CATEGORIES=("hotels","flights","trains","buses","food","sightseeing","cabs")
+ALIASES={
+"name":["name","hotel_name","property_name","restaurant_name","train_name","place_name","attraction","bus_name","airline","cab_type","title"],
+"city":["city","destination_city","source_city","location_city","place","state"],
+"location":["address","locality","location","area","destination","station_name","source_station","destination_station"],
+"price":["price","fare","ticket_price","cost","approx_cost_for_two","average_cost_for_two","price_per_night","hotel_price","avg_price","amount"],
+"rating":["rating","aggregate_rating","review_scores_rating","star_rating","hotel_rating"],
+"latitude":["latitude","lat"],"longitude":["longitude","lon","lng"],
+"image_url":["image_url","image","photo","photo_url","thumbnail","picture"],
+"booking_url":["booking_url","url","website","link"],
+"category":["category","type","cuisine","amenities","description","features","transport_type","class"]}
+def _map_columns(columns):
+    normalized={re.sub(r"[^a-z0-9]+","_",str(c).strip().lower()).strip("_"):str(c) for c in columns}
+    return {target:normalized[key] for target,choices in ALIASES.items() for key in [next((re.sub(r"[^a-z0-9]+","_",v).strip("_") for v in choices if re.sub(r"[^a-z0-9]+","_",v).strip("_") in normalized),None)] if key}
+def load_raw(category):
+    folder=RAW/category
+    files=[*folder.glob("*.csv"),*folder.glob("*.parquet"),*folder.glob("*.json")]
+    frames=[]
+    for path in files:
+        try:
+            if path.suffix==".csv": frames.append(pd.read_csv(path,low_memory=False))
+            elif path.suffix==".parquet": frames.append(pd.read_parquet(path))
+            else: frames.append(pd.read_json(path))
+        except (ValueError,OSError,UnicodeDecodeError): continue
+    return pd.concat(frames,ignore_index=True) if frames else pd.DataFrame()
+def clean_frame(frame,category):
+    if frame.empty: return pd.DataFrame(),{"input_rows":0,"output_rows":0}
+    mapping=_map_columns(frame.columns); out=pd.DataFrame(index=frame.index)
+    for field,source in mapping.items(): out[field]=frame[source]
+    for field in ("name","city","location","category","image_url","booking_url"):
+        if field not in out: out[field]=""
+        out[field]=out[field].fillna("").astype(str).str.strip()
+    for field in ("price","rating","latitude","longitude"):
+        if field not in out: out[field]=np.nan
+        out[field]=pd.to_numeric(out[field].astype(str).str.replace(r"[^0-9.\\-]","",regex=True),errors="coerce")
+    start=len(out); out["name"]=out["name"].str.replace(r"\\s+"," ",regex=True)
+    out=out[out.name.ne("")]; missing_names=start-len(out)
+    out.loc[~out.rating.between(0,5),"rating"]=np.nan
+    out.loc[~out.latitude.between(6,38),"latitude"]=np.nan
+    out.loc[~out.longitude.between(68,98),"longitude"]=np.nan
+    out.loc[out.price<=0,"price"]=np.nan
+    values=out.price.dropna()
+    if len(values)>=20:
+        q1,q3=values.quantile([.25,.75]); spread=q3-q1
+        if spread>0: out.loc[(out.price<max(0,q1-3*spread))|(out.price>q3+3*spread),"price"]=np.nan
+    before=len(out); key=out.name.str.casefold()+"|"+out.city.str.casefold()+"|"+out.location.str.casefold()
+    out=out.loc[~key.duplicated()].copy()
+    out["category_name"]=category; out["price_label"]="Historical dataset value — not a live quote"
+    out["search_text"]=(out.name+" "+out.city+" "+out.location+" "+out.category).str.casefold().str.strip()
+    return out.reset_index(drop=True),{"input_rows":start,"output_rows":len(out),"missing_names_removed":missing_names,"duplicates_removed":before-len(out),"missing_prices":int(out.price.isna().sum()),"missing_ratings":int(out.rating.isna().sum()),"missing_coordinates":int((out.latitude.isna()|out.longitude.isna()).sum())}
+def train_category(category):
+    if category not in CATEGORIES: raise ValueError(f"Unknown category: {category}")
+    frame,stats=clean_frame(load_raw(category),category)
+    if frame.empty: return {"category":category,"status":"no_dataset","cleaning":stats}
+    PROCESSED.mkdir(parents=True,exist_ok=True); MODELS.mkdir(parents=True,exist_ok=True)
+    frame.to_parquet(PROCESSED/f"{category}.parquet",index=False)
+    vectorizer=TfidfVectorizer(ngram_range=(1,2),max_features=50000)
+    matrix=vectorizer.fit_transform(frame.search_text.fillna("").tolist())
+    ranker=NearestNeighbors(metric="cosine",algorithm="brute").fit(matrix)
+    price_rows=frame.dropna(subset=["price"]); price_model=None
+    if len(price_rows)>=30:
+        features=pd.get_dummies(price_rows[["city","location","category"]].fillna(""),dummy_na=True)
+        price_model={"columns":list(features.columns),"model":RandomForestRegressor(n_estimators=120,random_state=42,min_samples_leaf=2,n_jobs=-1).fit(features,price_rows.price)}
+    joblib.dump({"category":category,"vectorizer":vectorizer,"ranker":ranker,"records":frame.to_dict("records"),"rows":len(frame),"price_model":price_model},MODELS/f"{category}.joblib",compress=3)
+    return {"category":category,"status":"trained","rows":len(frame),"cleaning":stats}
+def train_all(): return [train_category(c) for c in CATEGORIES]
+def recommend(category,query,city=None,budget=None,limit=8):
+    path=MODELS/f"{category}.joblib"
+    if not path.exists(): return {"status":"dataset_missing","category":category,"items":[]}
+    bundle=joblib.load(path); text=" ".join(x for x in (query,city or "") if x).casefold()
+    vector=bundle["vectorizer"].transform([text]); n=min(max(limit*5,limit),bundle["rows"])
+    distances,indices=bundle["ranker"].kneighbors(vector,n_neighbors=n); results=[]
+    for distance,index in zip(distances[0],indices[0]):
+        row=dict(bundle["records"][int(index)])
+        if city and row.get("city") and city.casefold() not in str(row["city"]).casefold(): continue
+        if budget is not None and pd.notna(row.get("price")) and float(row["price"])>budget: continue
+        row["recommendation_score"]=round(1-float(distance),4); row["source"]="local_dataset"; row["price_type"]="historical_dataset_value"
+        results.append(row)
+        if len(results)>=limit: break
+    return {"status":"dataset_results" if results else "no_match","category":category,"items":results,"dataset_rows":bundle["rows"],"price_notice":"Historical dataset values only; not current prices, schedules, availability or booking inventory."}
