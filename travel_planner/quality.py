@@ -590,7 +590,8 @@ def build_research_fallback(state: dict) -> str:
     budget_summary = state.get("budget_summary") or {}
     verified_total = budget_summary.get("verified_group_total")
     if isinstance(verified_total, (int, float)):
-        lines.append(f"- Provider-backed trip subtotal: {currency} {verified_total:,.0f}")
+        subtotal_label = "Provider-backed trip total" if budget_summary.get("complete") else "Provider-backed partial subtotal"
+        lines.append(f"- {subtotal_label}: {currency} {verified_total:,.0f}")
     if budget_summary.get("complete") and isinstance(budget_summary.get("remaining"), (int, float)):
         lines.append(f"- Remaining budget: {currency} {budget_summary['remaining']:,.0f}")
 
