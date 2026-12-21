@@ -74,3 +74,13 @@ def test_build_flight_cards_ignores_unexpected_payloads_and_untrusted_links():
         }],
     })
     assert cards[0]["offers"] == []
+    payload = {
+        "status": "public_fare_results",
+        "adults": 9,
+        "requested_adults": 12,
+        "flights": [{
+            "price": 5000,
+            "legs": [{"origin": {"iata": "PNQ"}, "destination": {"iata": "GOI"}}],
+        }],
+    }
+    assert build_flight_cards(payload) == []
