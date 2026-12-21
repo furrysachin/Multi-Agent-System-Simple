@@ -581,9 +581,14 @@ function renderPlaceCards(container, places, route = null) {
       type.textContent = place.category || 'Place';
       popup.append(title, type);
       if (place.route_from_reference && place.route_from_reference.status === 'route_estimate') {
-        const route = document.createElement('div');
-        route.textContent = `From ${place.route_from_reference.origin || 'reference point'}: ${place.route_from_reference.distance || 'distance unavailable'} · ${place.route_from_reference.duration || 'duration unavailable'} (${place.route_from_reference.mode || 'driving'})`;
-        popup.append(route);
+        const route = place.route_from_reference;
+        const routeDetails = [route.distance, route.duration].filter(Boolean).join(' · ');
+        if (routeDetails) {
+          const routeLine = document.createElement('div');
+          routeLine.textContent = (route.origin ? 'From ' + route.origin + ': ' : '') +
+            routeDetails + ' (' + (route.mode || 'driving') + ')';
+          popup.append(routeLine);
+        }
       }
       marker.bindPopup(popup);
       marker.bindTooltip(String(index + 1));
@@ -597,11 +602,6 @@ function renderPlaceCards(container, places, route = null) {
     else if (routeBounds.length > 1) map.fitBounds(routeBounds, { padding: [24, 24], maxZoom: 8 });
     else map.setView([20.5937, 78.9629], 5);
     requestAnimationFrame(() => map.invalidateSize());
-  } else {
-    const note = document.createElement('p');
-    note.className = 'map-unavailable-note';
-    note.textContent = 'Map pins are unavailable because the provider did not return usable coordinates. No locations have been guessed.';
-    mapSection.append(note);
   }
 
   const routedPlaces = places.filter((place) =>
@@ -612,7 +612,7 @@ function renderPlaceCards(container, places, route = null) {
     const routeNote = document.createElement('p');
     routeNote.className = 'map-route-note';
     const reference = (routedPlaces[0].route_from_reference && routedPlaces[0].route_from_reference.origin) || routedPlaces[0].route_geometry_origin || 'the provider-resolved reference point';
-    routeNote.textContent = 'Map lines use OSRM road geometry from ' + reference + '; Google Maps point-to-point distance/time estimates are shown on matching pins when returned. These are airport-reference routes, not hotel-origin routes.';
+    routeNote.textContent = 'Map lines use OSRM road geometry from ' + reference + '; point-to-point distance/time estimates are shown only on matching pins when returned. The reference point is not a hotel unless explicitly identified as one.';
     mapSection.append(routeNote);
   }
 
@@ -644,7 +644,9 @@ function renderPlaceCards(container, places, route = null) {
     insertReportSection(container, food, /^6\./);
   }
 
-  insertReportSection(container, mapSection, /^7\./);
+  if (mapped.length || routeCoordinates.length >= 2) {
+    insertReportSection(container, mapSection, /^7\./);
+  }
 }
 
 
