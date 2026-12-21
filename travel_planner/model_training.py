@@ -111,8 +111,9 @@ def _split_indices(
             continue
         parsed = parse_travel_dates(frame[date_column])
         valid = parsed.notna()
-        normalized_dates = parsed.dt.normalize()
-        date_counts = normalized_dates.loc[valid].value_counts().sort_index()
+        timestamp_column = date_column in {"fare_snapshot_at", "scrape_date", "schedule_snapshot_at"}
+        split_values = parsed if timestamp_column else parsed.dt.normalize()
+        date_counts = split_values.loc[valid].value_counts().sort_index()
         unique_dates = date_counts.index.to_numpy()
         if valid.mean() < 0.80 or len(unique_dates) < 8:
             continue
@@ -127,9 +128,9 @@ def _split_indices(
 
         train_cut = unique_dates[train_position]
         validation_cut = unique_dates[validation_position]
-        train_mask = valid & (normalized_dates <= train_cut)
-        validation_mask = valid & (normalized_dates > train_cut) & (normalized_dates <= validation_cut)
-        test_mask = valid & (normalized_dates > validation_cut)
+        train_mask = valid & (split_values <= train_cut)
+        validation_mask = valid & (split_values > train_cut) & (split_values <= validation_cut)
+        test_mask = valid & (split_values > validation_cut)
         train_idx = np.flatnonzero(train_mask.to_numpy())
         validation_idx = np.flatnonzero(validation_mask.to_numpy())
         test_idx = np.flatnonzero(test_mask.to_numpy())
@@ -137,12 +138,19 @@ def _split_indices(
             return train_idx, validation_idx, test_idx, {
                 "method": "chronological",
                 "date_column": date_column,
-                "train_end": str(pd.Timestamp(train_cut).date()),
-                "validation_end": str(pd.Timestamp(validation_cut).date()),
+                "train_end": (
+                    pd.Timestamp(train_cut).isoformat() if timestamp_column
+                    else str(pd.Timestamp(train_cut).date())
+                ),
+                "validation_end": (
+                    pd.Timestamp(validation_cut).isoformat() if timestamp_column
+                    else str(pd.Timestamp(validation_cut).date())
+                ),
                 "unique_date_count": int(len(unique_dates)),
-                "train_date_count": int(normalized_dates.loc[train_mask].nunique()),
-                "validation_date_count": int(normalized_dates.loc[validation_mask].nunique()),
-                "test_date_count": int(normalized_dates.loc[test_mask].nunique()),
+                "split_granularity": "timestamp" if timestamp_column else "calendar_day",
+                "train_date_count": int(split_values.loc[train_mask].nunique()),
+                "validation_date_count": int(split_values.loc[validation_mask].nunique()),
+                "test_date_count": int(split_values.loc[test_mask].nunique()),
                 "train_rows": int(len(train_idx)),
                 "validation_rows": int(len(validation_idx)),
                 "test_rows": int(len(test_idx)),
