@@ -377,6 +377,14 @@ function renderDatasetTransportCards(container, transport) {
         meta.textContent = details.join(' · ');
         card.append(meta);
       }
+      if (item.booking_url && /^https?:\/\//i.test(item.booking_url)) {
+        const link = document.createElement('a');
+        link.href = item.booking_url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Open dataset listing ↗';
+        card.append(link);
+      }
       const note = document.createElement('small');
       note.textContent = 'Historical dataset record — not live schedule, fare, seat availability or cab quote.';
       card.append(note);
@@ -452,7 +460,9 @@ function renderHotelCards(container, hotels) {
     const retrieved = hotel.source_fetched_at && !Number.isNaN(Date.parse(hotel.source_fetched_at))
       ? 'Source updated: ' + new Date(hotel.source_fetched_at).toLocaleString() : null;
     const details = [
-      hotel.area,
+      hotel.city,
+      hotel.area || hotel.location,
+      hotel.category_detail,
       hotel.check_in && hotel.check_out ? 'Stay: ' + hotel.check_in + ' to ' + hotel.check_out : null,
       hotel.price ? (hotel.price_label || 'Displayed price') + ': ' + hotel.price + (taxLabel ? ' (' + taxLabel + ')' : '') : null,
       hotel.rating,
@@ -510,7 +520,7 @@ function createPlaceCard(place) {
   const source = /google maps/i.test(sourceText) ? 'Google Maps' :
     /indiarestros/i.test(sourceText) ? 'IndiaRestros' :
     /booking\.com/i.test(sourceText) ? 'Booking.com' : '';
-  const meta = [place.category, place.cuisine, place.address, source ? 'Source: ' + source : null];
+  const meta = [place.category, place.cuisine || place.category_detail, place.address || place.location, place.city, source ? 'Source: ' + source : null];
   if (place.rating !== null && place.rating !== undefined) meta.push('Rating ' + place.rating);
   if (place.reviews !== null && place.reviews !== undefined) meta.push(String(place.reviews) + ' reviews');
   if (place.open_status) meta.push(String(place.open_status));
@@ -540,18 +550,19 @@ function createPlaceCard(place) {
     directions.textContent = 'Directions ↗';
     links.append(directions);
   }
-  if (place.website && /^https?:\/\//i.test(place.website)) {
+  const listingUrl = place.website || place.booking_url;
+  if (listingUrl && /^https?:\/\//i.test(listingUrl)) {
     const website = document.createElement('a');
-    website.href = place.website;
+    website.href = listingUrl;
     website.target = '_blank';
     website.rel = 'noopener noreferrer';
     website.textContent = 'Website ↗';
     links.append(website);
   }
-  if (place.cost_for_two !== null && place.cost_for_two !== undefined) {
+  if (place.price !== null && place.price !== undefined) {
     const cost = document.createElement('p');
     cost.className = 'place-card-meta';
-    cost.textContent = 'Provider cost for two: ₹' + place.cost_for_two;
+    cost.textContent = (place.price_label || 'Historical dataset value') + ': ₹' + Number(place.price).toLocaleString();
     body.append(cost);
   }
   if (place.ticket_price !== null && place.ticket_price !== undefined) {
