@@ -466,11 +466,19 @@ def clean_frame(frame,category):
     # Normalize the all-India guide review count (stored in lakhs) without
     # confusing it with a raw integer count.
     if "Number of google review in lakhs" in out:
-        guide_counts = pd.to_numeric(out["Number of google review in lakhs"], errors="coerce") * 100000
+        guide_counts = (
+            pd.to_numeric(out["Number of google review in lakhs"], errors="coerce")
+            * 100000
+        )
+        # The all-India guide's count is authoritative for its own rows.
+        # Do not let a generic/empty review_count alias (often zero) mask it.
         if "review_count" not in out:
             out["review_count"] = guide_counts
         else:
-            out["review_count"] = out["review_count"].fillna(guide_counts)
+            existing_counts = pd.to_numeric(out["review_count"], errors="coerce")
+            out["review_count"] = existing_counts.where(
+                existing_counts.notna() & existing_counts.gt(0), guide_counts
+            )
     if "review_count" in out:
         out["review_count"] = pd.to_numeric(out["review_count"], errors="coerce")
         out.loc[out["review_count"] < 0, "review_count"] = np.nan
