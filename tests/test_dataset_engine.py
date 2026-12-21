@@ -167,3 +167,21 @@ def test_train_all_isolates_category_failures(monkeypatch):
     assert report[0]["status"] == "error"
     assert report[0]["error_type"] == "ValueError"
     assert all(row["status"] == "trained" for row in report[1:])
+
+def test_sightseeing_entrance_fee_and_google_rating_columns_are_mapped():
+    source = pd.DataFrame([
+        {"Name": "India Gate", "City": "Delhi", "Type": "Memorial",
+         "Entrance Fee in INR": 0, "Google review rating": 4.6,
+         "Best Time to visit": "Evening", "Weekly Off": "None"},
+        {"Name": "Humayun's Tomb", "City": "Delhi", "Type": "Tomb",
+         "Entrance Fee in INR": 30, "Google review rating": 4.5,
+         "Best Time to visit": "Afternoon", "Weekly Off": "Monday"},
+    ])
+    cleaned, report = dataset_engine.clean_frame(source, "sightseeing")
+
+    assert set(cleaned["price"]) == {0, 30}
+    assert set(cleaned["rating"]) == {4.5, 4.6}
+    assert "best_time_to_visit" in cleaned.columns
+    assert "weekly_off" in cleaned.columns
+    assert report["missing_prices"] == 0
+    assert report["missing_ratings"] == 0
