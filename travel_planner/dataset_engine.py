@@ -24,7 +24,7 @@ CATEGORIES=("hotels","flights","trains","buses","food","sightseeing")
 TRAVEL_STOP_WORDS=("a","an","and","are","as","at","be","by","can","could","do","for","find","from","give","i","in","is","it","me","my","of","on","or","please","show","some","the","there","to","want","with","would")
 ALIASES={
 "name":["name","hotel_name","property_name","restaurant_name","train_name","trainname","place_name","place","attraction","bus_name","operator","bus_type","route_name","route","airline","cab_type","vehicle_type","service_type","title"],
-"city":["city","city_y","destination_city","source_city","location_city","place"],
+"city":["city","city_y","location_city"],
 "location":["address","locality","location","area","destination","station_name","source_station","destination_station","pickup_location"],
 "price":["price","fare","ticket_price","entry_fee","entrance_fee","entrance_fee_inr","entrance_fee_in_inr","admission_fee","cost","approx_cost_for_two","average_cost_for_two","price_per_night","hotel_price","avg_price","fare_amount","fare_inr","fare_min","fare_max","total_fare","totalfare","base_fare","basefare","amount"],
 "rating":["rating","aggregate_rating","review_scores_rating","site_review_rating","google_review_rating","star_rating","hotel_rating","hotel_star_rating"],
