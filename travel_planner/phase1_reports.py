@@ -300,7 +300,8 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
         "- Explicit IATA codes are validated against the same India-only airport set; a non-Indian code such as GOA is rejected instead of being accepted as Genoa.",
         "- Flight, train and bus dataset recommendations receive explicit origin/destination constraints. Dataset route fields must match both requested endpoints after conservative normalization.",
         "- A route mismatch returns no results; it does not fall back to a semantically similar unrelated route.",
-        "- Train datasets use station codes. Without a verified city-to-station crosswalk, a city-name request may return no train rows; this is safer than inventing a match.", "",
+        "- Train datasets use station codes. Without a verified city-to-station crosswalk, a city-name request may return no train rows; this is safer than inventing a match.",
+        "- City/state spelling variants are audited and reported, but no authoritative all-India city/state alias crosswalk is claimed. Unknown aliases are not silently rewritten.", "",
         "The route tests verify Pune → Goa resolves to PNQ → GOI and that non-Indian airport codes are rejected.",
     ]
 
