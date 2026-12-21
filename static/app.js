@@ -525,7 +525,7 @@ function renderPlaceCards(container, places, route = null) {
   if (routedPlaces.length) {
     const routeNote = document.createElement('p');
     routeNote.className = 'map-route-note';
-    const reference = routedPlaces[0].route_from_reference.origin || 'the provider-resolved reference point';
+    const reference = (routedPlaces[0].route_from_reference && routedPlaces[0].route_from_reference.origin) || routedPlaces[0].route_geometry_origin || 'the provider-resolved reference point';
     routeNote.textContent = 'Map lines use OSRM road geometry from ' + reference + '; Google Maps point-to-point distance/time estimates are shown on matching pins when returned. These are airport-reference routes, not hotel-origin routes.';
     mapSection.append(routeNote);
   }
