@@ -29,7 +29,7 @@ def _audit_chunk(frame: pd.DataFrame, state: dict[str, Any]) -> None:
             missing = missing | values.astype(str).str.strip().eq("")
         state["missing_counts"][name] += int(missing.sum())
 
-    hashes = pd.util.hash_pandas_object(frame, index=False).to_numpy(dtype="uint64")
+    hashes = pd.util.hash_pandas_object(frame.astype(str), index=False).to_numpy(dtype="uint64")
     seen = state["seen_hashes"]
     for value in hashes:
         key = int(value)
@@ -82,9 +82,8 @@ def _audit_chunk(frame: pd.DataFrame, state: dict[str, Any]) -> None:
             )
 
 
-def audit_source_file(path: Path) -> dict[str, Any]:
-    path = Path(path)
-    state: dict[str, Any] = {
+def _empty_audit_state() -> dict[str, Any]:
+    return {
         "rows": 0,
         "columns": [],
         "dtypes": {},
@@ -98,11 +97,29 @@ def audit_source_file(path: Path) -> dict[str, Any]:
         "invalid_date_candidates": {},
         "currency_values": {},
     }
+
+
+def audit_source_file(path: Path) -> dict[str, Any]:
+    path = Path(path)
+    state = _empty_audit_state()
     try:
         suffix = path.suffix.casefold()
         if suffix == ".csv":
-            for chunk in pd.read_csv(path, low_memory=False, chunksize=CHUNK_SIZE):
-                _audit_chunk(chunk, state)
+            last_decode_error = None
+            for encoding in ("utf-8", "cp1252", "latin1"):
+                state = _empty_audit_state()
+                try:
+                    for chunk in pd.read_csv(
+                        path, low_memory=False, chunksize=CHUNK_SIZE, encoding=encoding
+                    ):
+                        _audit_chunk(chunk, state)
+                    last_decode_error = None
+                    break
+                except UnicodeDecodeError as exc:
+                    last_decode_error = exc
+                    state["seen_hashes"].clear()
+            if last_decode_error is not None:
+                raise last_decode_error
         elif suffix == ".xlsx":
             _audit_chunk(pd.read_excel(path), state)
         elif suffix == ".parquet":
@@ -143,7 +160,6 @@ def audit_source_file(path: Path) -> dict[str, Any]:
         }
     finally:
         state["seen_hashes"].clear()
-
 
 def audit_category_sources(category: str, raw_root: Path) -> dict[str, Any]:
     folder = Path(raw_root) / category
