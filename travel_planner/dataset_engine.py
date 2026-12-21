@@ -423,10 +423,17 @@ def clean_frame(frame,category):
         out.loc[out["review_count_source"] < 0, "review_count_source"] = np.nan
     # Enforce India-only whenever a source supplies explicit country metadata.
     # Other manifest sources are India-specific; never guess country from a city.
-    if "country_code" in out:
-        out = out[pd.to_numeric(out["country_code"], errors="coerce").eq(1)]
-    elif "country" in out:
-        out = out[out["country"].astype(str).str.strip().str.casefold().isin({"india", "in"})]
+    if "country" in out:
+        country_values = out["country"].astype(str).str.strip().str.casefold()
+        out = out[country_values.isin({"india", "in", "ind"})]
+    elif "country_code" in out:
+        country_codes = out["country_code"].astype(str).str.strip().str.casefold()
+        india_codes = {"in", "ind", "356"}
+        # Zomato's country_code is a source-specific numeric ID (1 = India),
+        # not the ISO-3166 numeric code; do not apply that assumption globally.
+        if category == "food":
+            india_codes.add("1")
+        out = out[country_codes.isin(india_codes)]
     for url_field in ("image_url","booking_url","map_url"):
         out[url_field]=out[url_field].where(out[url_field].str.match(r"^https?://",case=False,na=False),"")
     start=len(out); out["name"]=out["name"].str.replace(r"\s+"," ",regex=True)
