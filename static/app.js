@@ -336,7 +336,6 @@ function renderDatasetTransportCards(container, transport) {
   const categories = [
     ['trains', 'Train dataset matches'],
     ['buses', 'Bus dataset matches'],
-    ['cabs', 'Cab dataset matches']
   ];
   const entries = categories.flatMap(([key, title]) => {
     const payload = transport[key] || {};
@@ -355,7 +354,7 @@ function renderDatasetTransportCards(container, transport) {
       const card = document.createElement('article');
       card.className = 'transport-option-card';
       const name = document.createElement('h4');
-      name.textContent = item.name || item.train_name || item.operator || item.bus_name || item.cab_type || 'Dataset record';
+      name.textContent = item.name || item.train_name || item.operator || item.bus_name || 'Dataset record';
       card.append(name);
       const route = [item.origin || item.source_city || item.source_station, item.destination || item.destination_city || item.destination_station].filter(Boolean).join(' → ');
       if (route) {
@@ -387,7 +386,7 @@ function renderDatasetTransportCards(container, transport) {
         card.append(link);
       }
       const note = document.createElement('small');
-      note.textContent = 'Historical dataset record — not live schedule, fare, seat availability or cab quote.';
+      note.textContent = 'Historical dataset record — not live schedule, fare, seat availability.';
       card.append(note);
       grid.append(card);
     });
