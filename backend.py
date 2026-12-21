@@ -720,6 +720,18 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
     }
 
 
+def _friendly_hotel_source(value: object, default: str = "Skyscanner") -> str:
+    text = str(value or "").casefold()
+    for key, label in (
+        ("booking.com", "Booking.com"), ("bookingcom", "Booking.com"),
+        ("agoda", "Agoda"), ("expedia", "Expedia"), ("hotels.com", "Hotels.com"),
+        ("trip.com", "Trip.com"), ("skyscanner", "Skyscanner"),
+    ):
+        if key in text:
+            return label
+    return default
+
+
 def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
     """Normalize exact-date Booking.com rates and Skyscanner hotel offers into visual cards."""
     cards: list[dict] = []
@@ -854,7 +866,10 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 "check_in": payload.get("check_in"), "check_out": payload.get("check_out"),
                 "source_fetched_at": hotel.get("retrieved_at") or payload.get("source_fetched_at"),
                 "cached": payload.get("cached"),
-                "booking_provider": next((offer.get("site") for offer in offers if isinstance(offer, dict) and offer.get("url") == booking_url), None) if isinstance(offers, list) else None,
+                "booking_provider": _friendly_hotel_source(
+                    next((offer.get("site") for offer in offers if isinstance(offer, dict) and offer.get("url") == booking_url), None)
+                    if isinstance(offers, list) else None
+                ),
                 "provider": payload.get("provider") or "API.SH Skyscanner",
                 "room_rate_status": "public_displayed_offer",
             })
