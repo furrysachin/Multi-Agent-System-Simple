@@ -151,6 +151,20 @@ def extract_city_route(query: str) -> tuple[str, str] | None:
     return origin, destination
 
 
+def extract_traveler_count(query: str) -> int | None:
+    """Extract group size from common English and Hinglish traveler forms."""
+    match = re.search(
+        r"\\b(\\d{1,2})\\s*(?:people|persons|travelers?|travellers?|adults?|pax|लोग)"
+        r"(?:\\s*\\(\\s*s\\s*\\))?(?=\\s|[,|?.!]|$)",
+        query or "",
+        re.IGNORECASE,
+    )
+    if not match:
+        return None
+    count = int(match.group(1))
+    return count if 1 <= count <= 20 else None
+
+
 def extract_trip_days(query: str) -> int | None:
     """Extract an explicit trip duration, accepting forms such as '3 days' and '3-day'."""
     match = re.search(
