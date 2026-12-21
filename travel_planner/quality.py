@@ -483,9 +483,15 @@ def build_research_fallback(state: dict) -> str:
         return result
     attractions = unique(attractions)[:16]
     food = unique(food)[:12]
+    duration_label = f"{days} days" if days else "Trip plan"
+    if isinstance(nights, int):
+        duration_label += f" / {nights} nights"
+    title = f"# {origin} → {destination} | {duration_label} | {travelers} traveller(s)"
+    if isinstance(budget, (int, float)):
+        title += f" | {currency} {budget:,.0f}"
     lines = [
-        f"# {origin} → {destination}",
-        f"**{departure} to {return_date}** · {days or ''} calendar days · {nights if nights is not None else ''} nights · {travelers} traveller(s)",
+        title,
+        f"**{departure} to {return_date}** · {travelers} traveller(s)",
         "",
         "## 1. Trip Overview",
         "",
@@ -503,7 +509,7 @@ def build_research_fallback(state: dict) -> str:
             f"- Budget per person: {currency} {budget / travelers:,.0f}",
         ])
     if context.get("duration_warning"):
-        lines.extend(["", f"> {context['duration_warning']}"])
+        lines.extend(["", f"> **Date/duration validation:** {context['duration_warning']}"])
 
     lines.extend(["", "## 2. Destination Highlights", ""])
     lines.extend("- " + _render_research_item(item) for item in attractions[:6])
@@ -548,7 +554,7 @@ def build_research_fallback(state: dict) -> str:
                 day_date = date.fromisoformat(departure) + timedelta(days=day_number - 1)
             except (TypeError, ValueError):
                 day_date = None
-            label = f"### Day {day_number}"
+            label = f"### Day {day_number} — {destination}"
             if day_date:
                 label += f" — {day_date.isoformat()}"
             lines.extend([label, ""])
