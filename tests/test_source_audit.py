@@ -46,3 +46,25 @@ def test_category_source_audit_reports_each_raw_file(tmp_path):
     assert result["raw_source_file_rows_total"] == 2
     assert result["primary_fare_source_rows"] == 2
     assert result["files"][0]["exact_duplicate_hash_rows"] == 1
+
+
+
+def test_source_audit_handles_nested_json_and_non_utf8_csv(tmp_path):
+    json_path = tmp_path / "nested.json"
+    json_path.write_text(
+        '[{"name":"Place A","tags":["museum","heritage"]},'
+        '{"name":"Place B","tags":["beach"]}]',
+        encoding="utf-8",
+    )
+    csv_path = tmp_path / "legacy.csv"
+    pd.DataFrame([{"name": "Café", "fare": 100}]).to_csv(
+        csv_path, index=False, encoding="latin1"
+    )
+
+    json_result = audit_source_file(json_path)
+    csv_result = audit_source_file(csv_path)
+
+    assert json_result["status"] == "audited"
+    assert json_result["rows"] == 2
+    assert csv_result["status"] == "audited"
+    assert csv_result["rows"] == 1
