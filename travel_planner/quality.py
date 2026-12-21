@@ -483,6 +483,7 @@ def _display_provider_value(value: object) -> str:
         parts = []
         for key in ("name", "display_name", "iata", "code", "airport", "station", "city",
                     "time", "scheduled", "local", "departure_time", "arrival_time",
+                    "legs", "segments", "outbound", "return", "itinerary",
                     "amount", "value", "currency", "formatted", "text", "terminal"):
             if value.get(key) not in (None, ""):
                 rendered = _display_provider_value(value[key])
@@ -524,6 +525,8 @@ def _transport_fallback_lines(label: str, payload: object, list_keys: tuple[str,
             ("departure_time", "Departs"), ("arrival_time", "Arrives"),
             ("departure", "Departs"), ("arrival", "Arrives"),
             ("duration", "Duration"), ("bus_type", "Type"),
+            ("legs", "Legs"), ("segments", "Segments"),
+            ("outbound", "Outbound"), ("return", "Return"),
             ("fare", "Fare"), ("price", "Price"), ("seats_left", "Seats"),
         ):
             rendered = _display_provider_value(row.get(field))
