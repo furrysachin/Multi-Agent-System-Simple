@@ -67,13 +67,13 @@ pip install -r requirements-dataset.txt
 
 ### Dataset acquisition (one-time, not used by the running app)
 
-Install/configure Kaggle CLI credentials locally, then:
+Install the dataset extras, then download the public datasets (KaggleHub supports public dataset downloads without storing a Kaggle token):
 
 ```powershell
 python scripts/download_datasets.py
 ```
 
-Kaggle credentials are used only to download datasets. They are not application runtime keys and must never be committed.
+KaggleHub is used only during one-time public dataset acquisition. The running application does not call Kaggle.
 
 ### Clean and train all category models
 
