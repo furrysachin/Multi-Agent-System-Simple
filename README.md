@@ -75,7 +75,7 @@ Do not use AviationStack as an airfare provider. Do not claim a hotel room, seat
 - Python 3.11+
 - FastAPI + Uvicorn
 - LangGraph + LangChain
-- FreeModel through `ChatOpenAI`
+- FreeModel OpenAI-compatible HTTP endpoint (direct requests client)
 - PostgreSQL + LangGraph Postgres checkpointer
 - Pydantic, pytest, Docker
 
