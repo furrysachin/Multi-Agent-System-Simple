@@ -171,11 +171,16 @@ def search_restaurants(city: str, limit: int = 12) -> dict[str, Any]:
     }
 
 
-def search_dishes(city: str, limit: int = 30) -> dict[str, Any]:
+def search_dishes(city: str, limit: int = 30, latitude: float | None = None, longitude: float | None = None, radius_m: int = 15000) -> dict[str, Any]:
     """Return priced dish/menu records for a city where available."""
     if not city or city.casefold() in {"unknown", "not supplied"}:
         return {"status": "not_requested", "provider": "IndiaRestros"}
-    payload = _request("/dishes", {"city": _city_slug(city), "limit": max(1, min(limit, 60))})
+    params: dict[str, Any] = {"limit": max(1, min(limit, 60))}
+    if latitude is not None and longitude is not None:
+        params.update({"lat": float(latitude), "lon": float(longitude), "radius_m": max(500, min(int(radius_m), 50000))})
+    else:
+        params["city"] = _city_slug(city)
+    payload = _request("/dishes", params)
     rows = _rows(payload, "results", "dishes", "data")
     dishes = []
     for row in rows:
