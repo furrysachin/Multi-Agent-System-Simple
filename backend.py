@@ -200,9 +200,9 @@ def free_provider_agent(state: TravelState):
         result["busplease_buses"] = search_buses(
             origin_city, transport_destination_city, departure_date
         )
-        if checkout_date:
+        if return_date:
             result["busplease_return_buses"] = search_buses(
-                transport_destination_city, origin_city, checkout_date
+                transport_destination_city, origin_city, return_date
             )
     else:
         result["busplease_buses"] = {
