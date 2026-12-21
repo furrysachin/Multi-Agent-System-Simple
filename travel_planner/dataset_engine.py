@@ -332,10 +332,10 @@ def clean_frame(frame,category):
     mapping=_map_columns(frame.columns); out=pd.DataFrame(index=frame.index)
     for field,source in mapping.items(): out[field]=frame[source]
     extras={
-        "hotels":["property_id","hotel_brand","hotel_star_rating","site_review_count","oyo_review_count_source","property_type","room_type","room_area","image_count","guest_recommendation"],
-        "flights":["flight","class","days_left","departure_date","route","additional_info"],
+        "hotels":["property_id","hotel_brand","hotel_star_rating","site_review_count","oyo_review_count_source","property_type","room_type","room_area","image_count","guest_recommendation","discount","discount_percentage","original_price","discounted_price"],
+        "flights":["flight","class","days_left","departure_date","route","additional_info","discount","discount_percentage"],
         "trains":["train_no","train_type","train_class","class_name","from_station_name","to_station_name","from_station_code","to_station_code","distance","running_days","classes","availability","seat_availability","availability_status","available_seats","journey_date","scraped_at","base_fare","reservation_charge","superfast_charge","tatkal_charge","gst","fare_snapshot_at","schedule_snapshot_at"],
-        "buses":["bus_type","is_ac","is_sleeper","departure_date","scrape_date","duration_min","fare_max","num_reviews","seats_available","total_seats","via","service_id"],
+        "buses":["bus_type","is_ac","is_sleeper","departure_date","scrape_date","duration_min","fare_max","num_reviews","seats_available","total_seats","via","service_id","discount","discount_percentage"],
         "food":["country_code","country","cuisines","average_cost_for_two","approx_cost_for_two","votes","online_order","table_booking","restaurant_type","price_range"],
         "sightseeing":["place","entry_fee","review_count","review_rating","review_count_source","visit_duration","time_needed_to_visit_in_hrs","state","Google review rating","Number of google review in lakhs","weekly_off","best_time_to_visit","establishment_year","significance","dslr_allowed","airport_with_50km_radius","zone"],
     }
