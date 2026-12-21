@@ -24,7 +24,7 @@ ALIASES={
 "latitude":["latitude","lat"],"longitude":["longitude","lon","lng"],
 "image_url":["image_url","imageurl","image_link","image","photo","photo_url","thumbnail","picture"],
 "booking_url":["booking_url","url","website","link","pageurl","property_url","property_page_url"],
-"category":["category","type","cuisine","cuisines","amenities","hotel_facilities","description","hotel_description","features","transport_type","class"],
+"category":["category","type","cuisine","cuisines","amenities","hotel_facilities","bus_type","description","hotel_description","features","transport_type","class"],
 "origin":["origin","source_city","from_city","departure_city","source"],"destination":["destination","destination_city","to_city","arrival_city","drop_location"],
 "operator":["operator","airline","bus_operator","carrier"],"departure_time":["departure_time","departure"],"arrival_time":["arrival_time","arrival"],
 "duration":["duration","duration_min","time_taken","travel_duration"],"stops":["stops","number_of_stops","stop_count"],"train_number":["train_number","train_no"],"flight_number":["flight_number","flight","flight_no"]}
@@ -44,7 +44,7 @@ def load_raw(category):
     return pd.concat(frames,ignore_index=True) if frames else pd.DataFrame()
 def clean_frame(frame,category):
     if frame.empty: return pd.DataFrame(),{"input_rows":0,"output_rows":0}
-    mapping=_map_columns(frame.columns); out=pd.DataFrame(index=frame.index)
+    mapping=_map_columns(frame.columns); out=frame.copy()
     for field,source in mapping.items(): out[field]=frame[source]
     for field in ("name","city","location","category","image_url","booking_url"):
         if field not in out: out[field]=""
@@ -71,7 +71,7 @@ def clean_frame(frame,category):
     before=len(out); key=(out.name.str.casefold()+"|"+out.city.str.casefold()+"|"+out.location.str.casefold()+"|"+out.get("origin",pd.Series("",index=out.index)).fillna("").astype(str).str.casefold()+"|"+out.get("destination",pd.Series("",index=out.index)).fillna("").astype(str).str.casefold()+"|"+out.get("train_number",pd.Series("",index=out.index)).fillna("").astype(str)+"|"+out.get("flight_number",pd.Series("",index=out.index)).fillna("").astype(str))
     out=out.loc[~key.duplicated()].copy()
     out["category_name"]=category; out["price_label"]="Historical dataset value — not a live quote"
-    search_fields=[c for c in ("name","city","location","locality","state","province","category","category_detail","hotel_facilities","room_type","property_type","hotel_description","cuisines","origin","destination","operator","train_number","flight_number","departure_time","arrival_time","duration","stops") if c in out]
+    search_fields=[c for c in ("name","city","location","locality","state","province","category","category_detail","hotel_facilities","room_type","property_type","hotel_description","cuisines","bus_type","fare_min","fare_max","via","service_id","origin","destination","operator","train_number","flight_number","departure_time","arrival_time","duration","stops") if c in out]
     out["search_text"]=out[search_fields].fillna("").astype(str).agg(" ".join,axis=1).str.casefold().str.strip()
     return out.reset_index(drop=True),{"input_rows":start,"output_rows":len(out),"missing_names_removed":missing_names,"duplicates_removed":before-len(out),"missing_prices":int(out.price.isna().sum()),"missing_ratings":int(out.rating.isna().sum()),"missing_coordinates":int((out.latitude.isna()|out.longitude.isna()).sum())}
 def train_category(category):
