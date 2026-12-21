@@ -508,11 +508,12 @@ def collect_free_travel_context(origin: str | None, destination: str,
         "return_date_basis": "user_provided" if return_date else ("derived_from_trip_days" if effective_return_date else "not_available"),
     }
     food_destination = "Goa" if destination_iata == "GOI" else destination
+    rail_destination = "Goa" if destination_iata == "GOI" else destination
     jobs = {
         "public_flight_fares": lambda: search_public_flight_fares(origin_iata, destination_iata, departure_date, effective_return_date, travelers),
         "public_hotel_offers": lambda: search_public_hotel_offers(destination, departure_date, effective_return_date, travelers),
-        "indian_trains": lambda: search_indian_trains(origin, destination, departure_date),
-        "indian_return_trains": lambda: search_indian_trains(destination, origin, effective_return_date) if effective_return_date else {"status": "not_requested", "provider": "API.SH Indian Railways"},
+        "indian_trains": lambda: search_indian_trains(origin, rail_destination, departure_date),
+        "indian_return_trains": lambda: search_indian_trains(rail_destination, origin, effective_return_date) if effective_return_date else {"status": "not_requested", "provider": "API.SH Indian Railways"},
         "weather": lambda: get_weather(destination),
         "road_route": lambda: get_road_route(origin, destination) if origin else {"status": "not_requested", "provider": "OSRM"},
         "google_maps_route": lambda: get_google_maps_route(origin, destination) if origin and os.getenv("APISH_API_KEY") else {"status": "not_configured" if origin else "not_requested", "provider": "API.SH Google Maps"},
