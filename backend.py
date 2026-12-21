@@ -546,8 +546,7 @@ workflow.add_node("budget_agent", safe_agent_node(
     "budget_agent", budget_agent, "budget_results", timeout_seconds=5, max_attempts=1,
     fallback="Budget validation unavailable; do not calculate a total or remaining balance.",
 ))
-# Keep the final LLM call in the LangGraph execution context so token events
-# are captured by stream_mode="messages". The final_agent handles model errors.
+# The final writer returns a complete response; the stream emits it only after verification.
 workflow.add_node("budget_reconcile_agent", budget_reconcile_agent)
 workflow.add_node("final_agent", final_agent)
 workflow.add_node("verification_agent", verification_agent)
@@ -896,7 +895,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         }
     specialists_started = False
     reconcile_started = False
-    for mode, chunk in travel_graph.stream(_initial_state(user_input), config=config, stream_mode=["messages", "updates", "custom"]):
+    for mode, chunk in travel_graph.stream(_initial_state(user_input), config=config, stream_mode=["updates", "custom"]):
         if mode == "custom" and isinstance(chunk, dict):
             if chunk.get("type") == "token" and chunk.get("content"):
                 yield chunk
