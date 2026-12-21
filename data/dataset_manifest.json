@@ -1,8 +1,12 @@
 {
   "hotels": {
-    "kaggle": "andrewgeorgeissac/hotels-in-india-dataset-2023",
-    "description": "Indian hotel listing snapshot; inspect downloaded schema and license before redistribution.",
-    "price": "Historical snapshot only; not live date-specific room price."
+    "kaggle": "PromptCloudHQ/hotels-on-goibibo",
+    "description": "Goibibo Indian hotel listings (4,000 records, locality, coordinates, facilities, review/star ratings and property page URL) plus a separate MakeMyTrip price snapshot where accessible.",
+    "price": "Historical snapshot only; not live date-specific room price.",
+    "additional_kaggle": [
+      "andrewgeorgeissac/hotels-in-india-dataset-2023"
+    ],
+    "image_semantics": "Goibibo has image_count metadata, not guaranteed image URLs; render a photo only if another source file contains an actual image URL."
   },
   "flights": {
     "kaggle": "rohitgrewal/airlines-flights-data",
@@ -34,4 +38,4 @@
     "description": "Indian city cab fare/surge sample; city coverage and collection period must be validated.",
     "price": "Historical sample fare; not a live cab quote."
   }
-}\n
+}
