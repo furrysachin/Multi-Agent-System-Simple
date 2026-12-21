@@ -391,7 +391,7 @@ def _provider_hotels(provider_context: dict) -> list[dict]:
                 if offer.get("tax_inclusive") is True:
                     summary.append(f"Booking.com exact-date room rate INR {offer.get('price')} (taxes included)")
                 else:
-                    summary.append(f"Booking.com displayed room rate INR {offer.get('price')}")
+                    summary.append(f"Booking.com total stay price INR {offer.get('price')}")
                 if offer.get("room_name"):
                     summary.append(str(offer["room_name"]))
             summary.append(f"dates {booking.get('check_in')} to {booking.get('check_out')}")
