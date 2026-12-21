@@ -97,6 +97,38 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
                 f"| {category} | NOT TRAINABLE | — | — | — | — | — | — | — | — | — |"
             )
 
+    quality_lines.extend([
+        "",
+        "## Per-column missingness",
+        "",
+        "| Category | Column | Missing rows | Missing % |",
+        "|---|---|---:|---:|",
+    ])
+    for category in ("flights", "trains", "buses", "hotels", "food", "sightseeing"):
+        clean = (categories.get(category) or {}).get("cleaning") or {}
+        row_count = int(clean.get("output_rows") or 0)
+        for column, count in sorted((clean.get("missing_by_column") or {}).items()):
+            pct = 100 * count / row_count if row_count else 0
+            quality_lines.append(f"| {category} | {column} | {count} | {pct:.2f}% |")
+
+    cleaning_lines.extend([
+        "",
+        "## Invalid and incomplete values",
+        "",
+        "| Category | Invalid price parse | Negative prices | Invalid ratings | Invalid coordinates | Invalid dates | Valid but incomplete rows |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ])
+    for category in ("flights", "trains", "buses", "hotels", "food", "sightseeing"):
+        clean = (categories.get(category) or {}).get("cleaning") or {}
+        invalid_dates = sum((clean.get("invalid_dates_by_column") or {}).values())
+        cleaning_lines.append(
+            f"| {category} | {clean.get('invalid_price_parse_count', 0)} | "
+            f"{clean.get('invalid_negative_price_count', 0)} | "
+            f"{clean.get('invalid_rating_count', 0)} | "
+            f"{clean.get('invalid_coordinate_count', 0)} | {invalid_dates} | "
+            f"{clean.get('valid_but_incomplete_rows', 0)} |"
+        )
+
     leakage_lines = [
         "# Leakage audit", "",
         "The current training implementation uses a three-way split. The encoder used for candidate evaluation is fitted on training rows only. Model selection uses validation metrics. The selected model is refit on train + validation, and final metrics are calculated on the held-out test rows.", "",
