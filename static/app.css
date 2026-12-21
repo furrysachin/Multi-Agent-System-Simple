@@ -401,3 +401,11 @@ textarea::placeholder { color: #a1a7a1; }
 .place-card-menu ul { margin: 4px 0 7px; padding-left: 17px; }
 .place-card-menu li { margin: 3px 0; line-height: 1.4; }
 .place-card-menu small { color: #778179; font-size: 9px; }
+
+.budget-provider-costs {
+  margin: 8px 0;
+  padding-left: 18px;
+  color: var(--text, #34483a);
+  font-size: 12px;
+  line-height: 1.6;
+}
