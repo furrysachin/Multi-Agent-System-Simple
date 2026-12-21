@@ -16,14 +16,14 @@ CATEGORIES=("hotels","flights","trains","buses","food","sightseeing","cabs")
 ALIASES={
 "name":["name","hotel_name","property_name","restaurant_name","train_name","place_name","attraction","bus_name","airline","cab_type","title"],
 "city":["city","destination_city","source_city","location_city","place","state"],
-"location":["address","locality","location","area","destination","station_name","source_station","destination_station"],
+"location":["address","locality","location","area","destination","station_name","source_station","destination_station","pickup_location"],
 "price":["price","fare","ticket_price","cost","approx_cost_for_two","average_cost_for_two","price_per_night","hotel_price","avg_price","amount"],
 "rating":["rating","aggregate_rating","review_scores_rating","site_review_rating","star_rating","hotel_rating","hotel_star_rating"],
 "latitude":["latitude","lat"],"longitude":["longitude","lon","lng"],
 "image_url":["image_url","image","photo","photo_url","thumbnail","picture"],
 "booking_url":["booking_url","url","website","link","pageurl","property_url"],
-"category":["category","type","cuisine","amenities","description","features","transport_type","class"],
-"origin":["origin","source_city","from_city","departure_city","source"],"destination":["destination","destination_city","to_city","arrival_city"],
+"category":["category","type","cuisine","cuisines","amenities","hotel_facilities","description","hotel_description","features","transport_type","class"],
+"origin":["origin","source_city","from_city","departure_city","source"],"destination":["destination","destination_city","to_city","arrival_city","drop_location"],
 "operator":["operator","airline","bus_operator","carrier"],"departure_time":["departure_time","departure"],"arrival_time":["arrival_time","arrival"],
 "duration":["duration","time_taken","travel_duration"],"stops":["stops","number_of_stops","stop_count"],"train_number":["train_number","train_no"],"flight_number":["flight_number","flight","flight_no"]}
 def _map_columns(columns):
@@ -65,7 +65,7 @@ def clean_frame(frame,category):
     before=len(out); key=(out.name.str.casefold()+"|"+out.city.str.casefold()+"|"+out.location.str.casefold()+"|"+out.get("origin",pd.Series("",index=out.index)).fillna("").astype(str).str.casefold()+"|"+out.get("destination",pd.Series("",index=out.index)).fillna("").astype(str).str.casefold()+"|"+out.get("train_number",pd.Series("",index=out.index)).fillna("").astype(str)+"|"+out.get("flight_number",pd.Series("",index=out.index)).fillna("").astype(str))
     out=out.loc[~key.duplicated()].copy()
     out["category_name"]=category; out["price_label"]="Historical dataset value — not a live quote"
-    search_fields=[c for c in ("name","city","location","category","category_detail","origin","destination","operator","train_number","flight_number","departure_time","arrival_time","duration","stops") if c in out]
+    search_fields=[c for c in ("name","city","location","locality","state","province","category","category_detail","hotel_facilities","room_type","property_type","hotel_description","cuisines","origin","destination","operator","train_number","flight_number","departure_time","arrival_time","duration","stops") if c in out]
     out["search_text"]=out[search_fields].fillna("").astype(str).agg(" ".join,axis=1).str.casefold().str.strip()
     return out.reset_index(drop=True),{"input_rows":start,"output_rows":len(out),"missing_names_removed":missing_names,"duplicates_removed":before-len(out),"missing_prices":int(out.price.isna().sum()),"missing_ratings":int(out.rating.isna().sum()),"missing_coordinates":int((out.latitude.isna()|out.longitude.isna()).sum())}
 def train_category(category):
