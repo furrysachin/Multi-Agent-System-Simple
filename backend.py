@@ -486,18 +486,18 @@ def verification_agent(state: TravelState):
         user_budget_evidence = (
             f"{context.get('budget_currency') or 'INR'} {context['budget_amount']:,.0f}"
         )
+    # Only structured provider records and the user's own budget can verify live prices.
+    # Unstructured Tavily snippets are research leads, never proof of a quote or route.
     evidence = evidence_to_text(
-        state.get("flight_results", ""), state.get("accommodation_results", ""),
-        state.get("transport_results", ""), state.get("food_results", ""),
-        state.get("sightseeing_results", ""), state.get("live_provider_context", {}),
-        state.get("budget_results", ""), user_budget_evidence,
+        state.get("flight_results", ""),
+        state.get("live_provider_context", {}),
+        state.get("budget_results", ""),
+        user_budget_evidence,
     )
     final_answer = state.get("final_answer", "")
     price_warnings = find_unsupported_prices(final_answer, evidence)
     route_warnings = find_unsupported_route_claims(
-        final_answer,
-        state.get("sightseeing_results", ""),
-        state.get("live_provider_context", {}),
+        final_answer, "", state.get("live_provider_context", {}),
     )
     warnings = price_warnings + [f"Unsupported distance/time claim: {item}" for item in route_warnings]
     if warnings:
