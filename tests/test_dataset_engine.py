@@ -188,3 +188,97 @@ def test_sightseeing_entrance_fee_and_google_rating_columns_are_mapped():
     assert set(cleaned["duration"]) == {0.5, 2.0}
     assert report["missing_prices"] == 0
     assert report["missing_ratings"] == 0
+
+
+def test_train_loader_keeps_all_station_pairs_and_each_class(tmp_path, monkeypatch):
+    raw = tmp_path / "raw"
+    trains = raw / "trains"
+    trains.mkdir(parents=True)
+    pd.DataFrame([
+        {"trainNumber": "11007", "trainName": "Deccan Express",
+         "stationFrom": "PUNE", "stationTo": "MUMBAI", "distance": 192,
+         "duration": 210, "timeStamp": "2026-01-01"},
+    ]).to_csv(trains / "sample_schedules.csv", index=False)
+    pd.DataFrame([
+        {"trainNumber": "11007", "fromStnCode": "PUNE", "toStnCode": "LNL",
+         "classCode": "2A", "totalFare": 500, "timeStamp": "2026-01-02"},
+        {"trainNumber": "11007", "fromStnCode": "PUNE", "toStnCode": "LNL",
+         "classCode": "SL", "totalFare": 145, "timeStamp": "2026-01-02"},
+        {"trainNumber": "11007", "fromStnCode": "LNL", "toStnCode": "CSMT",
+         "classCode": "2A", "totalFare": 400, "timeStamp": "2026-01-02"},
+    ]).to_csv(trains / "sample_price_data.csv", index=False)
+    monkeypatch.setattr(dataset_engine, "RAW", raw)
+
+    loaded = dataset_engine.load_raw("trains")
+
+    assert len(loaded) == 3
+    assert set(zip(loaded["origin"], loaded["destination"])) == {
+        ("PUNE", "LNL"), ("LNL", "CSMT")
+    }
+    assert set(loaded["category"]) == {"2A", "SL"}
+    assert loaded["name"].eq("Deccan Express").all()
+
+
+def test_flight_cabin_class_is_preserved_for_model_features():
+    source = pd.DataFrame([
+        {"airline": "IndiGo", "source_city": "Pune",
+         "destination_city": "Delhi", "flight": "6E101",
+         "class": "Economy", "price": 5200},
+        {"airline": "Air India", "source_city": "Pune",
+         "destination_city": "Delhi", "flight": "AI101",
+         "class": "Business", "price": 42000},
+    ])
+    cleaned, _ = dataset_engine.clean_frame(source, "flights")
+
+    assert set(cleaned["class"]) == {"Economy", "Business"}
+    assert set(cleaned["category_detail"]) == {"Economy", "Business"}
+
+
+def test_food_uses_average_cost_not_price_range_category():
+    source = pd.DataFrame([
+        {"Restaurant Name": "Pune Thali", "City": "Pune",
+         "Country Code": 1, "Average Cost for two": 700,
+         "Price range": 2, "Aggregate rating": 4.1},
+        {"Restaurant Name": "Dubai Cafe", "City": "Dubai",
+         "Country Code": 214, "Average Cost for two": 900,
+         "Price range": 3, "Aggregate rating": 4.5},
+    ])
+    cleaned, _ = dataset_engine.clean_frame(source, "food")
+
+    assert len(cleaned) == 1
+    assert cleaned.iloc[0]["price"] == 700
+    assert cleaned.iloc[0]["price_range"] == 2
+
+
+def test_oyo_review_count_is_not_misused_as_hotel_rating(tmp_path, monkeypatch):
+    raw = tmp_path / "raw"
+    hotels = raw / "hotels"
+    hotels.mkdir(parents=True)
+    pd.DataFrame([
+        {"Hotel_name": "OYO Central", "Price": 1599, "Rating": 624,
+         "Discount": "20%"},
+    ]).to_csv(hotels / "oyo_hotel_rooms.csv", index=False)
+    monkeypatch.setattr(dataset_engine, "RAW", raw)
+
+    loaded = dataset_engine.load_raw("hotels")
+    cleaned, _ = dataset_engine.clean_frame(loaded, "hotels")
+
+    assert pd.isna(cleaned.iloc[0]["rating"])
+    assert cleaned.iloc[0]["oyo_review_count_source"] == 624
+
+
+def test_sightseeing_popularity_requires_rating_and_review_evidence():
+    source = pd.DataFrame([
+        {"Name": "High Review Landmark", "City": "Delhi",
+         "Google review rating": 4.8, "Number of google review in lakhs": 1.2,
+         "Entrance Fee in INR": 0},
+        {"Name": "High Rating Few Reviews", "City": "Delhi",
+         "Google review rating": 4.9, "Number of google review in lakhs": 0.001,
+         "Entrance Fee in INR": 50},
+    ])
+    cleaned, _ = dataset_engine.clean_frame(source, "sightseeing")
+
+    popular = cleaned.set_index("name")
+    assert bool(popular.loc["High Review Landmark", "is_popular"])
+    assert not bool(popular.loc["High Rating Few Reviews", "is_popular"])
+    assert popular.loc["High Review Landmark", "price"] == 0
