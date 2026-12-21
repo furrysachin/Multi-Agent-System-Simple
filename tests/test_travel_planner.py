@@ -505,3 +505,36 @@ def test_one_way_flight_quote_covers_only_outbound_transport():
     assert summary.items[0].category == "outbound_transport"
     assert "outbound_transport" not in summary.missing_categories
     assert "return_transport" in summary.missing_categories
+
+
+def test_pre_tax_hotel_total_is_counted_but_prevents_remaining_budget_claim():
+    from travel_planner.budget import reconcile_provider_costs
+
+    summary = reconcile_provider_costs(
+        {
+            "bookingcom_hotels": {
+                "status": "hotel_results",
+                "check_in": "2027-01-05",
+                "check_out": "2027-01-10",
+                "currency": "INR",
+                "hotels": [{
+                    "name": "Example Hotel",
+                    "url": "https://www.booking.com/hotel/in/example.html",
+                    "room_rate_status": "available",
+                    "best_room_offer": {
+                        "price": 6000,
+                        "currency": "INR",
+                        "tax_inclusive": False,
+                    },
+                }],
+            }
+        },
+        travelers=2,
+        currency="INR",
+        total_budget=25000,
+    )
+
+    assert summary.group_total == 6000
+    assert "taxes_and_fees" in summary.missing_categories
+    assert summary.complete is False
+    assert summary.remaining is None
