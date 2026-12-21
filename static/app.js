@@ -386,7 +386,7 @@ function createPlaceCard(place) {
   } else {
     const placeholder = document.createElement('div');
     placeholder.className = 'place-card-no-image';
-    placeholder.textContent = 'Photo not provided by source';
+    placeholder.setAttribute('aria-label', 'Photo placeholder');
     card.append(placeholder);
   }
   const body = document.createElement('div');
