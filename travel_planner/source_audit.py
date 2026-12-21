@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from travel_planner.date_utils import parse_travel_dates
 
 SUPPORTED_SUFFIXES = {".csv", ".xlsx", ".parquet", ".json"}
 CHUNK_SIZE = 50_000
@@ -69,7 +70,7 @@ def _audit_chunk(frame: pd.DataFrame, state: dict[str, Any]) -> None:
                 + int((parsed.notna() & ~parsed.between(low, high)).sum())
             )
         if any(token in normalized for token in ("date", "timestamp", "scraped_at")):
-            parsed = pd.to_datetime(values, errors="coerce", dayfirst=True, utc=True)
+            parsed = parse_travel_dates(values)
             state["invalid_date_candidates"][name] = (
                 state["invalid_date_candidates"].get(name, 0)
                 + int((present & parsed.isna()).sum())
