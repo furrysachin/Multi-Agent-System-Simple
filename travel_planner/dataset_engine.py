@@ -531,7 +531,20 @@ def train_category(category):
     _load_processed.cache_clear()
     _load_model.cache_clear()
     return {"category":category,"status":"trained","rows":len(frame),"cleaning":stats,"price_model_evaluation":(price_model or {}).get("evaluation") }
-def train_all(): return [train_category(c) for c in CATEGORIES]
+def train_all():
+    """Train every supported category independently and retain per-category failures."""
+    results = []
+    for category in CATEGORIES:
+        try:
+            results.append(train_category(category))
+        except Exception as exc:
+            results.append({
+                "category": category,
+                "status": "error",
+                "error_type": type(exc).__name__,
+                "error": str(exc)[:500],
+            })
+    return results
 @lru_cache(maxsize=7)
 def _load_processed(category):
     return pd.read_parquet(PROCESSED/f"{category}.parquet")
