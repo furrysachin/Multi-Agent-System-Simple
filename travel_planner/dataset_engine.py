@@ -12,7 +12,7 @@ import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.neighbors import NearestNeighbors
 import hashlib
-from travel_planner.model_training import train_price_model
+from travel_planner.model_training import train_price_model, engineer_category_features
 from travel_planner.source_audit import audit_category_sources
 from travel_planner.date_utils import parse_travel_dates
 
@@ -701,6 +701,7 @@ def train_category(category):
         raise ValueError(f"Unknown category: {category}")
     source_audit = audit_category_sources(category, RAW)
     frame, stats = clean_frame(load_raw(category), category)
+    frame = engineer_category_features(frame, category)
     source_audit["rows_after_loader"] = stats.get("input_rows", 0)
     if category == "trains" and source_audit.get("primary_fare_source_rows") is not None:
         source_audit["loader_level_fare_rows_removed"] = max(
