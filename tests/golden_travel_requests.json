@@ -21,7 +21,7 @@
     "origin": "Pune",
     "destination": "Zangilan",
     "origin_iata": "PNQ",
-    "destination_iata": "ZZE",
+    "destination_iata": null,
     "departure_date": null,
     "return_date": null,
     "declared_days": 4,
