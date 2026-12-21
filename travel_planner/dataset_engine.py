@@ -24,8 +24,8 @@ ALIASES={
 "location":["address","locality","location","area","destination","station_name","source_station","destination_station","pickup_location"],
 "price":["price","fare","ticket_price","cost","approx_cost_for_two","average_cost_for_two","price_per_night","hotel_price","avg_price","fare_amount","fare_inr","fare_min","fare_max","total_fare","base_fare","amount"],
 "rating":["rating","aggregate_rating","review_scores_rating","site_review_rating","star_rating","hotel_rating","hotel_star_rating"],
-"latitude":["latitude","lat"],"longitude":["longitude","lon","lng"],
-"image_url":["image_url","imageurl","image_link","image","photo","photo_url","thumbnail","picture"],
+"latitude":["latitude","lat"],"longitude":["longitude","lon","lng"],\n"map_url":["map_url","bing_maps_url","maps_url"],
+"image_url":["image_url","imageurl","image_link","featured_image","image","photo","photo_url","thumbnail","picture"],
 "booking_url":["booking_url","url","website","link","pageurl","property_url","property_page_url"],
 "category":["category","type","cuisine","cuisines","amenities","hotel_facilities","bus_type","description","hotel_description","features","transport_type","class","train_class","class_name"],
 "origin":["origin","source_city","from_city","departure_city","source","from_station_name","source_station_name"],"destination":["destination","destination_city","to_city","arrival_city","drop_location","to_station_name","destination_station_name"],
@@ -62,7 +62,7 @@ def clean_frame(frame,category):
     for extra in extras.get(category,[]):
         key=re.sub(r"[^a-z0-9]+","_",extra).strip("_")
         if key in lookup and extra not in out: out[extra]=frame[lookup[key]]
-    for field in ("name","city","location","category","image_url","booking_url"):
+    for field in ("name","city","location","category","image_url","booking_url","map_url"):
         if field not in out: out[field]=""
         out[field]=out[field].fillna("").astype(str).str.strip()
     for field in ("price","rating","latitude","longitude"):
@@ -73,6 +73,8 @@ def clean_frame(frame,category):
             out=out[pd.to_numeric(out["country_code"],errors="coerce").eq(1)]
         elif "country" in out:
             out=out[out["country"].astype(str).str.casefold().eq("india")]
+    for url_field in ("image_url","booking_url","map_url"):
+        out[url_field]=out[url_field].where(out[url_field].str.match(r"^https?://",case=False,na=False),"")
     start=len(out); out["name"]=out["name"].str.replace(r"\s+"," ",regex=True)
     out=out[out.name.ne("")]; missing_names=start-len(out)
     if "seats_available" in out:
@@ -95,7 +97,7 @@ def clean_frame(frame,category):
     before=len(out); key=(out.name.str.casefold()+"|"+out.city.str.casefold()+"|"+out.location.str.casefold()+"|"+out.get("origin",pd.Series("",index=out.index)).fillna("").astype(str).str.casefold()+"|"+out.get("destination",pd.Series("",index=out.index)).fillna("").astype(str).str.casefold()+"|"+out.get("train_number",pd.Series("",index=out.index)).fillna("").astype(str)+"|"+out.get("flight_number",pd.Series("",index=out.index)).fillna("").astype(str)+"|"+out.get("category_detail",pd.Series("",index=out.index)).fillna("").astype(str))
     out=out.loc[~key.duplicated()].copy()
     out["category_name"]=category; out["price_label"]="Historical dataset value — not a live quote"
-    search_fields=[c for c in ("name","city","location","locality","state","province","category","category_detail","hotel_facilities","room_type","property_type","hotel_description","cuisines","bus_type","fare_min","fare_max","via","service_id","origin","destination","operator","train_number","flight_number","departure_time","arrival_time","duration","stops","flight","days_left","departure_date","journey_date","train_type","classes","entry_fee","vehicle_type","pickup_location","drop_location","surge_multiplier") if c in out]
+    search_fields=[c for c in ("name","city","location","locality","state","province","map_url","category","category_detail","hotel_facilities","room_type","property_type","hotel_description","cuisines","bus_type","fare_min","fare_max","via","service_id","origin","destination","operator","train_number","flight_number","departure_time","arrival_time","duration","stops","flight","days_left","departure_date","journey_date","train_type","classes","entry_fee","vehicle_type","pickup_location","drop_location","surge_multiplier") if c in out]
     out["search_text"]=out[search_fields].fillna("").astype(str).agg(" ".join,axis=1).str.casefold().str.strip()
     return out.reset_index(drop=True),{"input_rows":start,"output_rows":len(out),"missing_names_removed":missing_names,"duplicates_removed":before-len(out),"missing_prices":int(out.price.isna().sum()),"missing_ratings":int(out.rating.isna().sum()),"missing_coordinates":int((out.latitude.isna()|out.longitude.isna()).sum())}
 def train_category(category):
