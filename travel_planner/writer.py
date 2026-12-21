@@ -1,6 +1,7 @@
 """Reliable OpenAI-compatible writer with optional true SSE token streaming."""
 from __future__ import annotations
 import json
+import os
 import time
 from typing import Callable
 import requests
@@ -72,6 +73,11 @@ def invoke_freemodel_writer(messages, *, api_key: str, base_url: str,
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json",
                "Accept": "text/event-stream" if on_token else "application/json"}
     chat_messages = _serialize_messages(messages)
+    try:
+        max_tokens = int(os.getenv("FREEMODEL_WRITER_MAX_TOKENS", "4096"))
+    except (TypeError, ValueError):
+        max_tokens = 4096
+    max_tokens = max(1024, min(max_tokens, 8192))
     errors, request_count = [], 0
     for model_name in models:
         for retry in range(2):
@@ -80,7 +86,7 @@ def invoke_freemodel_writer(messages, *, api_key: str, base_url: str,
                 response = post(endpoint, headers=headers, json={
                     "model": model_name, "messages": chat_messages,
                     "temperature": 0,
-                    "max_tokens": max(1024, min(int(__import__("os").getenv("FREEMODEL_WRITER_MAX_TOKENS", "4096")), 8192)),
+                    "max_tokens": max_tokens,
                     "stream": bool(on_token),
                 }, timeout=(10, timeout), stream=bool(on_token))
                 status_code = int(getattr(response, "status_code", 200))
