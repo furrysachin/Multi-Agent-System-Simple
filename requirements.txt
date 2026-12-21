@@ -6,6 +6,7 @@ psycopg[binary]
 psycopg-pool
 python-dotenv
 langgraph-checkpoint-postgres
+airportsdata
 fastapi
 uvicorn
 jinja2
