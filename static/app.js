@@ -331,6 +331,15 @@ function createPlaceCard(place) {
   details.className = 'place-card-meta';
   details.textContent = meta.filter(Boolean).join(' · ');
   body.append(details);
+  if (place.route_from_reference && place.route_from_reference.status === 'route_estimate') {
+    const route = place.route_from_reference;
+    const routeNote = document.createElement('p');
+    routeNote.className = 'place-card-route';
+    const origin = route.origin || 'Provider route reference';
+    const mode = route.mode || 'driving';
+    routeNote.textContent = `From ${origin}: ${route.distance || 'distance unavailable'} · ${route.duration || 'duration unavailable'} (${mode}; Google Maps estimate)`;
+    body.append(routeNote);
+  }
   const links = document.createElement('div');
   links.className = 'place-card-links';
   if (place.directions_url && /^https?:\/\//i.test(place.directions_url)) {
@@ -414,6 +423,11 @@ function renderPlaceCards(container, places, route = null) {
       const type = document.createElement('div');
       type.textContent = place.category || 'Place';
       popup.append(title, type);
+      if (place.route_from_reference && place.route_from_reference.status === 'route_estimate') {
+        const route = document.createElement('div');
+        route.textContent = `From ${place.route_from_reference.origin || 'reference point'}: ${place.route_from_reference.distance || 'distance unavailable'} · ${place.route_from_reference.duration || 'duration unavailable'} (${place.route_from_reference.mode || 'driving'})`;
+        popup.append(route);
+      }
       marker.bindPopup(popup);
       marker.bindTooltip(String(index + 1));
       localBounds.push(latLng);
