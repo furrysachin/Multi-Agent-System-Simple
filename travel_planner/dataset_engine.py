@@ -497,7 +497,9 @@ def clean_frame(frame,category):
     # Keep separate dated departures, room types, train classes and bus services.
     before = len(out)
     identity_fields = {
-        "hotels": ["property_id", "room_type", "room_area", "property_type"],
+        "hotels": ["property_id", "room_type", "room_area", "property_type",
+                    "check_in_date", "checkin_date", "date", "scrape_date",
+                    "snapshot_date", "travel_date"],
         "flights": ["flight_number", "flight", "operator", "route", "class",
                     "departure_date", "days_left", "departure_time",
                     "arrival_time", "stops"],
