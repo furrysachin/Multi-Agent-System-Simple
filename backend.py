@@ -158,7 +158,15 @@ def flight_agent(state: TravelState):
     origin = context.get("origin_city") or ""
     destination = context.get("destination_city") or ""
     query = f"{origin} to {destination} {context.get('departure_date') or ''}"
-    result = recommend_dataset("flights", query, origin=origin, destination=destination, limit=8)
+    if not origin or not destination:
+        result = {
+            "status": "missing_route",
+            "category": "flights",
+            "items": [],
+            "reason": "origin_and_destination_required",
+        }
+    else:
+        result = recommend_dataset("flights", query, origin=origin, destination=destination, limit=8)
     result["route"] = {"origin": origin, "destination": destination}
     return {"flight_results": result}
 
@@ -174,8 +182,16 @@ def free_provider_agent(state: TravelState):
     query = state.get("user_query", "")
     datasets = {
         "hotels": recommend_dataset("hotels", query, city=destination, budget=(budget / max(int(context.get("nights") or 1), 1)) if budget else None, limit=8),
-        "trains": recommend_dataset("trains", f"{origin} {destination} {query}", origin=origin, destination=destination, limit=8),
-        "buses": recommend_dataset("buses", f"{origin} {destination} {query}", origin=origin, destination=destination, limit=8),
+        "trains": (
+            recommend_dataset("trains", f"{origin} {destination} {query}", origin=origin, destination=destination, limit=8)
+            if origin and destination else
+            {"status": "missing_route", "category": "trains", "items": [], "reason": "origin_and_destination_required"}
+        ),
+        "buses": (
+            recommend_dataset("buses", f"{origin} {destination} {query}", origin=origin, destination=destination, limit=8)
+            if origin and destination else
+            {"status": "missing_route", "category": "buses", "items": [], "reason": "origin_and_destination_required"}
+        ),
         "food": recommend_dataset("food", query, city=destination, limit=10),
         "sightseeing": recommend_dataset("sightseeing", query, city=destination, limit=12),
     }
