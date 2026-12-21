@@ -68,3 +68,16 @@ def test_bus_fares_and_seat_counts_are_explicitly_historical():
     assert row["seats_available_at_scrape"] == 12
     assert "seats_available" not in cleaned.columns
     assert "Historical dataset value" in row["price_label"]
+
+
+def test_train_fares_keep_class_and_mark_availability_as_historical():
+    source = pd.DataFrame([
+        {"train_name": "Deccan Express", "train_number": "11007", "from_station_name": "Pune", "to_station_name": "Mumbai", "train_class": "CC", "fare": 450, "availability": "AVAILABLE 42", "distance": 192},
+        {"train_name": "Deccan Express", "train_number": "11007", "from_station_name": "Pune", "to_station_name": "Mumbai", "train_class": "2S", "fare": 120, "availability": "AVAILABLE 120", "distance": 192},
+    ])
+    cleaned, _ = dataset_engine.clean_frame(source, "trains")
+    assert len(cleaned) == 2
+    assert set(cleaned["category_detail"]) == {"CC", "2S"}
+    assert set(cleaned["price"]) == {450, 120}
+    assert "availability_at_scrape" in cleaned.columns
+    assert "availability" not in cleaned.columns
