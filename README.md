@@ -31,7 +31,8 @@ The graph uses parallel research branches to reduce wall-clock time and one fina
 
 - FreeModel OpenAI-compatible chat endpoint; model configurable by environment.
 - Parallel flight-status and web research for accommodation, transport, food and sightseeing.
-- Free provider enrichment: BusPlease public MCP bus search (live departures, fares and seats-left), Open-Meteo destination weather, OSRM city-centre driving estimate, optional OpenTripMap POI discovery, API.SH Skyscanner flight fares, Skyscanner date-specific hotel offers, Indian Railways schedules/indicative fares, and optional Amadeus TEST offers.
+- Free provider enrichment: BusPlease public MCP bus search (live departures, fares and seats-left), Open-Meteo destination weather, OSRM city-centre driving estimate, optional OpenTripMap POI discovery, API.SH Skyscanner flight fares and date-specific hotel offers, Indian Railways schedules/indicative fares, and optional Amadeus TEST offers.
+- Google Maps local place cards can include provider coordinates, listing metadata, photo-gallery URLs and directions links. For Goa (GOI), the planner can request a bounded Google Maps Distance Matrix lookup from Dabolim Airport to up to eight attraction coordinates; these are airport-reference driving estimates, not hotel-origin routes or guaranteed future ETAs. Photo and route enrichment uses additional API.SH credits and degrades to placeholders/unverified labels when unavailable.
 - SSE status events followed by incremental final-answer tokens.
 - Trip/source/cost/budget Pydantic contracts.
 - Deterministic budget normalization for per-person vs group costs. Remaining budget is not shown when required categories are missing.
