@@ -120,7 +120,7 @@ def reconcile_provider_costs(
         for hotel in hotels_payload.get("hotels") or []:
             if not isinstance(hotel, dict):
                 continue
-            amount = _provider_amount(hotel.get("price_with_taxes"))
+            amount = _provider_amount(hotel.get("price_with_taxes") or hotel.get("total_price"))
             if amount is None and hotel.get("price_type") == "total":
                 amount = _provider_amount(hotel.get("price"))
             if amount is None:
