@@ -153,3 +153,17 @@ def test_price_model_is_used_only_as_a_labelled_estimate_when_holdout_error_is_l
     assert unpriced["price"] is None
     assert unpriced["estimated_price"] > 0
     assert unpriced["estimated_price_label"] == "Model estimate; not a live quote"
+
+def test_train_all_isolates_category_failures(monkeypatch):
+    def fake_train(category):
+        if category == "hotels":
+            raise ValueError("bad hotel source")
+        return {"category": category, "status": "trained"}
+
+    monkeypatch.setattr(dataset_engine, "train_category", fake_train)
+    report = dataset_engine.train_all()
+
+    assert [row["category"] for row in report] == list(dataset_engine.CATEGORIES)
+    assert report[0]["status"] == "error"
+    assert report[0]["error_type"] == "ValueError"
+    assert all(row["status"] == "trained" for row in report[1:])
