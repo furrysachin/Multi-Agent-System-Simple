@@ -446,6 +446,17 @@ function renderPlaceCards(container, places, route = null) {
     mapSection.append(note);
   }
 
+  const routedPlaces = places.filter((place) =>
+    place.route_from_reference && place.route_from_reference.status === 'route_estimate'
+  );
+  if (routedPlaces.length) {
+    const routeNote = document.createElement('p');
+    routeNote.className = 'map-route-note';
+    const reference = routedPlaces[0].route_from_reference.origin || 'the provider-resolved reference point';
+    routeNote.textContent = `Google Maps ${routedPlaces[0].route_from_reference.mode || 'driving'} estimates are measured from ${reference}; they are not hotel-origin routes. Open a pin for its point-to-point distance and duration.`;
+    mapSection.append(routeNote);
+  }
+
   const attractions = places.filter((place) => place.category === 'attraction');
   if (attractions.length) {
     const gallery = document.createElement('section');
