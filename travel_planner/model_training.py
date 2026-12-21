@@ -316,6 +316,84 @@ def train_price_model(
     median_baseline = float(final_fit["price"].median())
     baseline_prediction = np.full(len(test_frame), median_baseline, dtype=float)
     baseline_metrics = regression_metrics(test_frame["price"].astype(float), baseline_prediction)
+    actual_values = test_frame["price"].to_numpy(dtype=float)
+    predicted_values = np.asarray(test_prediction, dtype=float)
+    residuals = actual_values - predicted_values
+    absolute_errors = np.abs(residuals)
+    residual_summary = {
+        "residual_mean": float(np.mean(residuals)),
+        "residual_median": float(np.median(residuals)),
+        "residual_std": float(np.std(residuals)),
+        "absolute_error_p50": float(np.quantile(absolute_errors, 0.50)),
+        "absolute_error_p90": float(np.quantile(absolute_errors, 0.90)),
+        "absolute_error_p95": float(np.quantile(absolute_errors, 0.95)),
+        "absolute_error_p99": float(np.quantile(absolute_errors, 0.99)),
+        "underprediction_rate": float(np.mean(predicted_values < actual_values)),
+        "overprediction_rate": float(np.mean(predicted_values > actual_values)),
+    }
+
+    q33, q66 = np.quantile(actual_values, [1 / 3, 2 / 3])
+    price_band_metrics = {}
+    for band, mask in (
+        ("low", actual_values <= q33),
+        ("mid", (actual_values > q33) & (actual_values <= q66)),
+        ("high", actual_values > q66),
+    ):
+        if mask.any():
+            price_band_metrics[band] = {
+                **regression_metrics(actual_values[mask], predicted_values[mask]),
+                "rows": int(mask.sum()),
+            }
+
+    if category in {"flights", "trains", "buses"} and {"origin", "destination"}.issubset(test_frame.columns):
+        group_labels = (
+            test_frame["origin"].fillna("").astype(str).str.strip()
+            + " → "
+            + test_frame["destination"].fillna("").astype(str).str.strip()
+        )
+        group_label_name = "route"
+    else:
+        group_column = "city" if "city" in test_frame.columns else None
+        group_labels = (
+            test_frame[group_column].fillna("").astype(str).str.strip()
+            if group_column else pd.Series("all", index=test_frame.index)
+        )
+        group_label_name = "city" if group_column else "group"
+    group_metrics = {}
+    group_frame = pd.DataFrame({
+        "group": group_labels.to_numpy(),
+        "actual": actual_values,
+        "predicted": predicted_values,
+    })
+    for group_name, group in group_frame.groupby("group"):
+        if not group_name or len(group) < 30:
+            continue
+        group_metrics[str(group_name)] = {
+            **regression_metrics(group["actual"], group["predicted"]),
+            "rows": int(len(group)),
+        }
+    evaluation_details = {
+        "residual_summary": residual_summary,
+        "price_band_metrics": price_band_metrics,
+        "group_metric_name": group_label_name,
+        "group_metrics_min_rows": 30,
+        "group_metrics": group_metrics,
+        "actual_vs_predicted_sample": [
+            {
+                "row_index": str(index),
+                "group": str(group),
+                "actual": round(float(actual), 4),
+                "predicted": round(float(predicted), 4),
+                "residual": round(float(actual - predicted), 4),
+                "absolute_error": round(float(abs(actual - predicted)), 4),
+            }
+            for index, group, actual, predicted in zip(
+                test_frame.index[:200], group_labels.iloc[:200],
+                actual_values[:200], predicted_values[:200],
+            )
+        ],
+    }
+
     test_metrics.update({
         "baseline_median_mae": round(baseline_metrics["mae"], 2),
         "beats_median_baseline": bool(test_metrics["mae"] < baseline_metrics["mae"]),
@@ -369,6 +447,7 @@ def train_price_model(
         "reason": None,
         "price_model": price_model,
         "price_model_evaluation": test_metrics,
+        "evaluation_details": evaluation_details,
         "model_comparison": comparisons,
         "training_metadata": metadata,
     }
