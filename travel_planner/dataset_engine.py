@@ -24,8 +24,8 @@ ALIASES={
 "name":["name","hotel_name","property_name","restaurant_name","train_name","trainname","place_name","place","attraction","bus_name","operator","bus_type","route_name","route","airline","cab_type","vehicle_type","service_type","title"],
 "city":["city","city_y","destination_city","source_city","location_city","place","state"],
 "location":["address","locality","location","area","destination","station_name","source_station","destination_station","pickup_location"],
-"price":["price","fare","ticket_price","entry_fee","entrance_fee","admission_fee","cost","approx_cost_for_two","average_cost_for_two","price_per_night","hotel_price","avg_price","fare_amount","fare_inr","fare_min","fare_max","total_fare","totalfare","base_fare","basefare","amount"],
-"rating":["rating","aggregate_rating","review_scores_rating","site_review_rating","star_rating","hotel_rating","hotel_star_rating"],
+"price":["price","fare","ticket_price","entry_fee","entrance_fee","entrance_fee_inr","entrance_fee_in_inr","admission_fee","cost","approx_cost_for_two","average_cost_for_two","price_per_night","hotel_price","avg_price","fare_amount","fare_inr","fare_min","fare_max","total_fare","totalfare","base_fare","basefare","amount"],
+"rating":["rating","aggregate_rating","review_scores_rating","site_review_rating","google_review_rating","star_rating","hotel_rating","hotel_star_rating"],
 "latitude":["latitude","lat"],"longitude":["longitude","lon","lng"],
 "map_url":["map_url","bing_maps_url","maps_url","map_of_place"],
 "image_url":["image_url","imageurl","image_link","featured_image","image","photo","photo_url","thumbnail","picture","image_of_place"],
@@ -328,7 +328,7 @@ def clean_frame(frame,category):
         "trains":["train_no","train_type","train_class","class_name","from_station_name","to_station_name","from_station_code","to_station_code","distance","running_days","classes","availability","seat_availability","availability_status","available_seats","journey_date","scraped_at","base_fare","reservation_charge","superfast_charge","tatkal_charge","gst","fare_snapshot_at","schedule_snapshot_at"],
         "buses":["bus_type","is_ac","is_sleeper","departure_date","scrape_date","duration_min","fare_max","num_reviews","seats_available","total_seats","via","service_id"],
         "food":["country_code","country","cuisines","average_cost_for_two","approx_cost_for_two","votes","online_order","table_booking","restaurant_type","price_range"],
-        "sightseeing":["place","entry_fee","review_count","review_rating","review_count_source","visit_duration","state","Google review rating","Number of google review in lakhs"],
+        "sightseeing":["place","entry_fee","review_count","review_rating","review_count_source","visit_duration","time_needed_to_visit_in_hrs","state","Google review rating","Number of google review in lakhs","weekly_off","best_time_to_visit","establishment_year","significance","dslr_allowed","airport_with_50km_radius","zone"],
     }
     lookup={re.sub(r"[^a-z0-9]+","_",str(col).strip().lower()).strip("_"):str(col) for col in frame.columns}
     for extra in extras.get(category,[]):
@@ -407,7 +407,11 @@ def clean_frame(frame,category):
 
         out.loc[~out["latitude"].between(6, 38), "latitude"] = np.nan
         out.loc[~out["longitude"].between(68, 98), "longitude"] = np.nan
-    out.loc[out.price<=0,"price"]=np.nan
+    if category == "sightseeing":
+        # A zero entrance fee is a valid "free entry" observation.
+        out.loc[out.price<0,"price"]=np.nan
+    else:
+        out.loc[out.price<=0,"price"]=np.nan
     # Flag statistical price outliers for audit/model filtering, but keep source
     # values visible: premium hotels and long-haul fares can be legitimate outliers.
     out["price_outlier_flag"] = False
