@@ -35,6 +35,7 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
     evaluation_lines = [
         "# Untouched test evaluation", "",
         "WAPE is stored as a fraction in JSON; multiply by 100 for percent. Lower MAE/RMSE/WAPE are better; higher R² is better.", "",
+        "The committed pre-change baseline used a different split design and earlier cleaner output. Do not claim a model improvement by directly subtracting its metrics from this run. Compare candidate models and the median baseline within the same current split; a strict before/after comparison requires rerunning the old model on the exact same frozen train/validation/test partitions.", "",
         "| Category | Selected model | Train rows | Validation rows | Test rows | MAE | RMSE | R² | Median AE | WAPE | Baseline MAE |",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
