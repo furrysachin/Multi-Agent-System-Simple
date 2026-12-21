@@ -413,8 +413,10 @@ def _provider_hotels(provider_context: dict) -> list[dict]:
             if not isinstance(name, str) or not name.strip() or name.casefold().strip() in seen:
                 continue
             amount = hotel.get("price_with_taxes")
-            tax_inclusive_amount = hotel.get("price_with_taxes")
-            amount = tax_inclusive_amount if tax_inclusive_amount is not None else hotel.get("price")
+            tax_inclusive_amount = hotel.get("price_with_taxes") or hotel.get("total_price")
+            amount = tax_inclusive_amount if tax_inclusive_amount is not None else (
+                hotel.get("price") if hotel.get("price_type") == "total" else None
+            )
             currency = payload.get("currency") or "INR"
             summary = [str(value) for value in (hotel.get("area"), hotel.get("address")) if value]
             if amount is not None:
