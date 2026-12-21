@@ -269,7 +269,8 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
         if metadata.get("split"):
             leakage_lines.append(
                 f"- **{category}:** {metadata['split'].get('method')} split; "
-                f"{json.dumps(metadata.get('split_rows', {}), sort_keys=True)}"
+                f"{json.dumps(metadata.get('split_rows', {}), sort_keys=True)}; "
+                f"{metadata['split'].get('time_split_fallback_reason', '')}"
             )
         elif row.get("price_model_status") == "NOT_TRAINABLE":
             leakage_lines.append(f"- **{category}:** no price model; {row.get('price_model_reason') or 'not enough valid target data'}")
