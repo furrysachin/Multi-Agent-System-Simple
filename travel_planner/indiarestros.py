@@ -152,7 +152,7 @@ def search_dishes(city: str, limit: int = 30) -> dict[str, Any]:
             price = float(price) if price is not None else None
         except (TypeError, ValueError):
             price = None
-        restaurant_url = row.get("restaurant_url") or row.get("url")
+        restaurant_url = row.get("restaurant_url") or row.get("r_url") or row.get("url")
         if not isinstance(restaurant_url, str) or not restaurant_url.startswith("https://"):
             restaurant_url = None
         dishes.append({
@@ -163,8 +163,8 @@ def search_dishes(city: str, limit: int = 30) -> dict[str, Any]:
             "restaurant_name": row.get("r_name") or row.get("restaurant_name"),
             "restaurant_id": row.get("restaurant_id") or row.get("r_id"),
             "restaurant_url": restaurant_url,
-            "menu_source": row.get("menu_source") or row.get("src"),
-            "menu_date": row.get("menu_date") or row.get("updated"),
+            "menu_source": row.get("menu_source") or row.get("menu_src") or row.get("src"),
+            "menu_date": row.get("menu_date") or row.get("menu_at") or row.get("updated"),
             "confidence": row.get("confidence"),
         })
     return {
