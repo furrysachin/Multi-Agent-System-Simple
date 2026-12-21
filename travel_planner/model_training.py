@@ -140,7 +140,7 @@ def _split_indices(
                 "train_end": str(pd.Timestamp(train_cut).date()),
                 "validation_end": str(pd.Timestamp(validation_cut).date()),
                 "unique_date_count": int(len(unique_dates)),
-                "train_date_count": int(train_mask.sum() and normalized_dates.loc[train_mask].nunique()),
+                "train_date_count": int(normalized_dates.loc[train_mask].nunique()),
                 "validation_date_count": int(normalized_dates.loc[validation_mask].nunique()),
                 "test_date_count": int(normalized_dates.loc[test_mask].nunique()),
                 "train_rows": int(len(train_idx)),
