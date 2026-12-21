@@ -752,7 +752,7 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
             amount = offer.get("price")
             currency = offer.get("currency") or booking_payload.get("currency", "INR")
             price = f"{currency} {amount:,.2f}" if isinstance(amount, (int, float)) else None
-            price_label = "Total stay" if isinstance(amount, (int, float)) and offer.get("tax_inclusive") is True else "Displayed room rate"
+            price_label = "Total stay (taxes included)" if isinstance(amount, (int, float)) and offer.get("tax_inclusive") is True else "Total stay price"
             tax_inclusive = offer.get("tax_inclusive") is True
             rating_value = hotel.get("review_score")
             rating = f"Rating {rating_value}/10" if rating_value is not None else None
@@ -780,7 +780,7 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 ) if isinstance(value, str) and value.startswith(("https://", "http://"))), None),
                 "price": price, "price_label": price_label,
                 "price_with_taxes": amount if tax_inclusive else None,
-                "tax_status": "tax_inclusive" if tax_inclusive else ("tax_excluded" if amount is not None else "tax_status_not_returned"),
+                "tax_status": "tax_inclusive" if tax_inclusive else ("tax_excluded" if offer.get("excluded_charges") else "tax_status_not_returned"),
                 "currency": currency,
                 "rating": rating,
                 "area": hotel.get("neighborhood") or hotel.get("district") or hotel.get("address"),
