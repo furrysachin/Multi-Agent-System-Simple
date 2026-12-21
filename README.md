@@ -44,7 +44,7 @@ Dataset sources and caveats are listed in `data/dataset_manifest.json`. Initial 
 - Trains: [Indian Railways schedules, fares and availability snapshot](https://www.kaggle.com/datasets/bhavyarajdev/indian-railways-schedule-prices-availability-data) (326,643 fare observations + 3,292 schedules; availability remains historical).
 - Buses: [India intercity redBus fare snapshot (GitHub)](https://github.com/deeepak-17/intercity-bus-fare-timing-analytics) (31,838 cleaned listings from 8 corridors, scraped 25 Sep 2026; academic-use source, not live inventory).
 - Food: [Zomato restaurant dataset](https://www.kaggle.com/datasets/shrutimehta/zomato-restaurants-data).
-- Sightseeing: [Indian places-to-visit reviews](https://www.kaggle.com/datasets/ritvik1909/indian-places-to-visit-reviews-data).
+- Sightseeing: [Indian places-to-visit reviews](https://www.kaggle.com/datasets/ritvik1909/indian-places-to-visit-reviews-data), [all-India destination guide](https://www.kaggle.com/datasets/saketk511/travel-dataset-guide-to-indias-must-see-places), and [Maharashtra/Mumbai/Pune tourist places with Featured Image URLs and coordinates](https://github.com/reyandabreo/Tourist-places-dataset).
 - Cabs: [Indian city cab fare sample](https://www.kaggle.com/datasets/jessiasusanjohn/cab-fares-surge-pricing-in-cities-india).
 
 Dataset names/slugs can change or be removed by their owners; the downloader records failures rather than silently substituting unrelated data. Check each dataset's license and terms before redistribution or commercial use. The application never invents missing image URLs, coordinates, ratings, fares or links.
