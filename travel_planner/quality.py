@@ -413,17 +413,22 @@ def _provider_hotels(provider_context: dict) -> list[dict]:
             if not isinstance(name, str) or not name.strip() or name.casefold().strip() in seen:
                 continue
             amount = hotel.get("price_with_taxes")
-            tax_inclusive_amount = hotel.get("price_with_taxes") or hotel.get("total_price")
+            tax_inclusive_amount = hotel.get("price_with_taxes")
+            total_amount = hotel.get("total_price")
             amount = tax_inclusive_amount if tax_inclusive_amount is not None else (
-                hotel.get("price") if hotel.get("price_type") == "total" else None
+                total_amount if total_amount is not None else (
+                    hotel.get("price") if hotel.get("price_type") == "total" else None
+                )
             )
             currency = payload.get("currency") or "INR"
             summary = [str(value) for value in (hotel.get("area"), hotel.get("address")) if value]
             if amount is not None:
                 if tax_inclusive_amount is not None:
                     summary.append(f"provider total stay price {currency} {amount} (taxes included)")
+                elif total_amount is not None:
+                    summary.append(f"provider total stay price {currency} {amount}")
                 else:
-                    summary.append(f"displayed provider price {currency} {amount}")
+                    summary.append(f"displayed provider total {currency} {amount}")
             summary.append(f"dates {payload.get('check_in')} to {payload.get('check_out')}")
             offers = hotel.get("offers") or []
             offer_url = next((offer.get("url") for offer in offers if isinstance(offer, dict) and isinstance(offer.get("url"), str) and offer.get("url").startswith("https://")), None) if isinstance(offers, list) else None
