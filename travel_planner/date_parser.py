@@ -82,15 +82,15 @@ def extract_trip_dates(query: str, reference_date: date | None = None) -> list[s
     return [item.isoformat() for item in resolved]
 
 _ARROW_ROUTE_PATTERN = re.compile(
-    r"\\bfrom\\s+([A-Za-z][A-Za-z .'-]*?)\\s*(?:→|->|–>|—>)\\s*"
-    r"([A-Za-z][A-Za-z .'-]*?)(?=\\s+(?:on|for|with|return|round|budget|under|including|trip|travel|plan|banao)\\b|[,|?.!]|$)",
+    r"\bfrom\s+([A-Za-z][A-Za-z .'-]*?)\s*(?:→|->|–>|—>)\s*"
+    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including|trip|travel|plan|banao)\b|[,|?.!]|$)",
     re.IGNORECASE,
 )
 _ARROW_NATURAL_ROUTE_PATTERN = re.compile(
-    r"^\\s*(?:plan\\s+(?:a\\s+)?(?:\\d+\\s*[- ]?\\s*days?\\s+)?(?:trip\\s+)?|"
-    r"(?:\\d+\\s*[- ]?\\s*days?\\s+(?:trip\\s+)?)?)?"
-    r"([A-Za-z][A-Za-z .'-]*?)\\s*(?:→|->|–>|—>)\\s*"
-    r"([A-Za-z][A-Za-z .'-]*?)(?=\\s+(?:on|for|with|return|round|budget|under|including|trip|travel)\\b|[,|?.!]|$)",
+    r"^\s*(?:plan\s+(?:a\s+)?(?:\d+\s*[- ]?\s*days?\s+)?(?:trip\s+)?|"
+    r"(?:\d+\s*[- ]?\s*days?\s+(?:trip\s+)?)?)?"
+    r"([A-Za-z][A-Za-z .'-]*?)\s*(?:→|->|–>|—>)\s*"
+    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including|trip|travel)\b|[,|?.!]|$)",
     re.IGNORECASE,
 )
 
