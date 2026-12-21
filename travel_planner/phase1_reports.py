@@ -212,6 +212,18 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
             f"{clean.get('valid_but_incomplete_rows', 0)} |"
         )
 
+    cleaning_lines.extend([
+        "",
+        "## Critical field completeness",
+        "",
+        "| Category | Critical field | Missing rows |",
+        "|---|---|---:|",
+    ])
+    for category in ("flights", "trains", "buses", "hotels", "food", "sightseeing"):
+        clean = (categories.get(category) or {}).get("cleaning") or {}
+        for field, count in (clean.get("missing_critical_by_field") or {}).items():
+            cleaning_lines.append(f"| {category} | {field} | {count} |")
+
     leakage_lines = [
         "# Leakage audit", "",
         "The current training implementation uses a three-way split. The encoder used for candidate evaluation is fitted on training rows only. Model selection uses validation metrics. The selected model is refit on train + validation, and final metrics are calculated on the held-out test rows.", "",
