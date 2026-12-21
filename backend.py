@@ -175,6 +175,7 @@ def free_provider_agent(state: TravelState):
         return {"live_provider_context": {"status": "skipped", "reason": "Invalid departure/return date range."}}
     origin_city = context.get("origin_city")
     destination_city = context.get("destination_city")
+    transport_destination_city = "Goa" if context.get("destination_iata") == "GOI" else destination_city
     departure_date = context.get("departure_date")
     return_date = context.get("return_date")
     checkout_date = context.get("checkout_date") or return_date
@@ -190,11 +191,11 @@ def free_provider_agent(state: TravelState):
     )
     if origin_city and destination_city and departure_date:
         result["busplease_buses"] = search_buses(
-            origin_city, destination_city, departure_date
+            origin_city, transport_destination_city, departure_date
         )
         if checkout_date:
             result["busplease_return_buses"] = search_buses(
-                destination_city, origin_city, checkout_date
+                transport_destination_city, origin_city, checkout_date
             )
     else:
         result["busplease_buses"] = {
@@ -207,9 +208,10 @@ def free_provider_agent(state: TravelState):
 def _research_agent(name: str):
     def run(state: TravelState):
         context = state.get("request_context", {})
+        research_destination = "Goa (Dabolim area)" if context.get("destination_iata") == "GOI" else (context.get("destination_city") or state["user_query"])
         queries = build_research_queries(
             origin=context.get("origin_city") or "not supplied",
-            destination=context.get("destination_city") or state["user_query"],
+            destination=research_destination,
             dates=context.get("dates", "not supplied"),
             travelers=context.get("travelers", 1),
         )
