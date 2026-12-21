@@ -108,3 +108,32 @@ def test_small_price_target_set_is_explicitly_not_trainable():
     assert result["status"] == "NOT_TRAINABLE"
     assert result["price_model"] is None
     assert "valid positive price targets" in result["reason"]
+
+
+
+def test_flagged_price_outliers_remain_in_test_evaluation():
+    frame = pd.DataFrame({
+        "name": [f"Restaurant {i}" for i in range(120)],
+        "city": ["Pune"] * 120,
+        "location": ["Central"] * 120,
+        "category_detail": ["restaurant"] * 120,
+        "cuisines": ["Indian"] * 120,
+        "restaurant_type": ["casual"] * 120,
+        "price_range": [2] * 120,
+        "rating": [4.0] * 120,
+        "review_count": np.arange(120),
+        "votes": np.arange(120),
+        "price": np.arange(120, dtype=float) * 10 + 100,
+        "price_outlier_flag": [False] * 120,
+    })
+    _, _, test_idx, _ = _split_indices(frame, "food")
+    frame.loc[frame.index[test_idx[0]], "price_outlier_flag"] = True
+
+    result = train_price_model(frame, "food", "c" * 64)
+
+    assert result["status"] == "TRAINED"
+    assert result["price_model_evaluation"]["test_rows"] == len(test_idx)
+    assert result["price_model_evaluation"]["test_outliers_evaluated"] == 1
+    assert result["training_metadata"]["outlier_policy"]["validation_and_test"].startswith(
+        "Flagged but otherwise valid"
+    )
