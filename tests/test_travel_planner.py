@@ -318,3 +318,55 @@ def test_budget_planning_envelopes_are_not_added_to_verified_cost_totals():
     assert result.group_total is None
     assert result.remaining is None
     assert result.complete is False
+
+
+def test_unsupported_sightseeing_distance_claim_is_flagged():
+    from travel_planner.quality import find_unsupported_route_claims
+
+    answer = "Cabo de Rama Fort is a 20-minute drive from Dabolim."
+    provider_context = {
+        "sightseeing_routes": {
+            "routes": [{
+                "place_name": "Cabo de Rama Fort",
+                "status": "route_estimate",
+                "distance": "50.2 km",
+                "duration": "54 min",
+                "origin": "Goa International Airport",
+            }]
+        }
+    }
+    assert find_unsupported_route_claims(answer, "", provider_context) == ["20 minute"]
+
+
+def test_sightseeing_distance_and_duration_are_accepted_when_matching_route_evidence():
+    from travel_planner.quality import find_unsupported_route_claims
+
+    answer = "Cabo de Rama Fort is 50.2 km away and takes 54 min by car."
+    provider_context = {
+        "sightseeing_routes": {
+            "routes": [{
+                "place_name": "Cabo de Rama Fort",
+                "status": "route_estimate",
+                "distance": "50.2 km",
+                "duration": "54 min",
+            }]
+        }
+    }
+    assert find_unsupported_route_claims(answer, "", provider_context) == []
+
+
+def test_sightseeing_claim_needs_matching_named_place_and_value():
+    from travel_planner.quality import find_unsupported_route_claims
+
+    answer = "Cabo de Rama Fort is 50.2 km away."
+    provider_context = {
+        "sightseeing_routes": {
+            "routes": [{
+                "place_name": "Palolem Beach",
+                "status": "route_estimate",
+                "distance": "50.2 km",
+                "duration": "54 min",
+            }]
+        }
+    }
+    assert find_unsupported_route_claims(answer, "", provider_context) == ["50.2 km"]
