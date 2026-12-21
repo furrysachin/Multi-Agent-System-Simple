@@ -380,11 +380,9 @@ def _provider_hotels(provider_context: dict) -> list[dict]:
 def _render_research_item(item: dict) -> str:
     title = item.get("title", "Research result")
     summary = item.get("summary")
-    url = item.get("url")
     details = f" — {summary}" if summary else ""
-    link = f" ([source]({url}))" if url else ""
     rating = f" · provider rating {item['rating']}" if item.get("rating") is not None else ""
-    return f"{title}{details}{rating}{link}"
+    return f"{title}{details}{rating}"
 
 
 def _transport_fallback_lines(label: str, payload: object, list_keys: tuple[str, ...]) -> list[str]:
