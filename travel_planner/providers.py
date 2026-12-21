@@ -612,6 +612,34 @@ def collect_free_travel_context(origin: str | None, destination: str,
             except (requests.RequestException, ValueError, KeyError, TypeError, RuntimeError):
                 pass
 
+    # If the city-slug dish search has no Goa results, retry within a radius
+    # of the exact provider-resolved Dabolim airport coordinates.
+    dish_payload = result.get("indiarestros_dishes") or {}
+    if destination_iata == "GOI" and dish_payload.get("status") == "no_dishes_found":
+        airport_rows_for_food = (result.get("airports") or {}).get("places") or []
+        food_airport = next((
+            row for row in airport_rows_for_food if isinstance(row, dict)
+            and "international airport" in str(row.get("name") or row.get("title") or "").casefold()
+        ), None)
+        if food_airport:
+            gps = food_airport.get("gps_coordinates") or food_airport.get("coordinates") or food_airport.get("location") or {}
+            if isinstance(gps, dict):
+                lat = gps.get("latitude", gps.get("lat"))
+                lon = gps.get("longitude", gps.get("lng", gps.get("lon")))
+            else:
+                lat = food_airport.get("latitude", food_airport.get("lat"))
+                lon = food_airport.get("longitude", food_airport.get("lng", food_airport.get("lon")))
+            try:
+                nearby_dishes = search_indiarestros_dishes(
+                    "Goa", limit=40, latitude=float(lat), longitude=float(lon), radius_m=15000
+                )
+                if nearby_dishes.get("status") == "dish_results":
+                    nearby_dishes["search_center"] = food_airport.get("name") or food_airport.get("title")
+                    nearby_dishes["search_radius_m"] = 15000
+                    result["indiarestros_dishes"] = nearby_dishes
+            except (requests.RequestException, ValueError, KeyError, TypeError, RuntimeError):
+                pass
+
     # Prefer real IndiaRestros menu/restaurant photos where present; never substitute stock images.
     india_food = result.get("indiarestros_restaurants") or {}
     india_dishes = result.get("indiarestros_dishes") or {}
