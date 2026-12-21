@@ -332,6 +332,12 @@ function renderFlightCards(container, flights) {
     const mins = Number(minutes) % 60;
     return hours ? hours + 'h ' + mins + 'm' : mins + 'm';
   };
+  const fareText = (value, currency) => {
+    if (value == null || value === '') return '';
+    const numeric = Number(String(value).replace(/,/g, ''));
+    return (currency || 'INR') + ' ' +
+      (Number.isFinite(numeric) ? numeric.toLocaleString() : String(value));
+  };
 
   flights.slice(0, 6).forEach((flight, index) => {
     const card = document.createElement('article');
@@ -343,7 +349,7 @@ function renderFlightCards(container, flights) {
     const price = document.createElement('p');
     price.className = 'flight-card-price';
     price.textContent = (flight.legs && flight.legs.length > 1 ? 'Round trip: ' : 'One way: ') +
-      (flight.price_formatted || ((flight.currency || 'INR') + ' ' + Number(flight.price || 0).toLocaleString()));
+      (flight.price_formatted || fareText(flight.price, flight.currency) || 'Provider fare quote');
     card.append(price);
 
     if (flight.adults) {
@@ -393,7 +399,7 @@ function renderFlightCards(container, flights) {
           ? offer.booking_sites.join(', ') : 'Booking option';
         const fare = document.createElement('span');
         fare.textContent = offer.price_formatted ||
-          (offer.price != null ? (flight.currency || 'INR') + ' ' + Number(offer.price).toLocaleString() : '');
+          fareText(offer.price, flight.currency);
         row.append(site, fare);
         if (offer.quote_age_minutes != null && offer.quote_age_minutes !== '' && Number.isFinite(Number(offer.quote_age_minutes))) {
           const age = document.createElement('small');
