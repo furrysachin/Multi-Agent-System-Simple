@@ -476,7 +476,7 @@ OUTPUT CONTRACT:
 - Begin with the exact title "# {context.get('origin_city')} → {context.get('destination_city')}".
 - Use these sections in this order:
   ## 1. Trip Overview
-  ## 2. Destination Highlights
+  ## 2. Destination Photo Gallery
   ## 3. Outbound and Return Transport
   ## 4. Hotel Options
   ## 5. Sightseeing
@@ -569,7 +569,7 @@ def verification_agent(state: TravelState):
     final_answer = sanitize_report_text(final_answer)
     required_sections = [
         f"## {number}. {heading}" for number, heading in [
-            (1, "Trip Overview"), (2, "Destination Highlights"),
+            (1, "Trip Overview"), (2, "Destination Photo Gallery"),
             (3, "Outbound and Return Transport"), (4, "Hotel Options"),
             (5, "Sightseeing"), (6, "Restaurants and Cafes"),
             (7, "Interactive Map"), (8, "Day-wise Itinerary"),
