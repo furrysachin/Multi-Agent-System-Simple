@@ -11,8 +11,8 @@
   },
   "flights": {
     "kaggle": "rohitgrewal/airlines-flights-data",
-    "description": "Historical Indian flight routes, airlines, duration, stops and fare observations.",
-    "price": "Historical fare observation; not live fare or seat inventory."
+    "description": "India-specific date-wise scraped airline booking dataset with roughly 300,000 records, source/destination cities, departure/arrival time, duration, stops, class and fares.",
+    "price": "Historical date-wise scraped fare observations; not current flight price or seat availability."
   },
   "trains": {
     "kaggle": "bhavyarajdev/indian-railways-schedule-prices-availability-data",
