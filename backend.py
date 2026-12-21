@@ -883,13 +883,13 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     agent_statuses: dict = {}
     stage_names = {
         "flight_agent": "Flight fare research",
-        "free_provider_agent": "Flight/hotel fares, trains, buses, weather, places and route APIs",
+        "free_provider_agent": "Loading local hotel, train, bus, food, sightseeing and cab datasets",
         "accommodation_agent": "Date-matched hotel options",
         "transport_agent": "Outbound and return transport options",
-        "food_agent": "Provider-backed restaurants and cafes",
-        "sightseeing_agent": "Provider-backed sightseeing options",
+        "food_agent": "Dataset-backed restaurants and cafes",
+        "sightseeing_agent": "Dataset-backed sightseeing options",
         "budget_agent": "Initial budget validation",
-        "budget_reconcile_agent": "Provider-backed budget reconciliation",
+        "budget_reconcile_agent": "Historical dataset price labelling",
     }
     provider_stage = {"flight_agent", "free_provider_agent", "budget_agent"}
     specialist_stage = {"accommodation_agent", "transport_agent", "food_agent", "sightseeing_agent"}
@@ -941,7 +941,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                 for specialist in specialist_stage:
                     yield {
                         "type": "status", "stage": "research", "agent": specialist,
-                        "status": "running", "content": stage_names[specialist] + " started from structured provider results.",
+                        "status": "running", "content": stage_names[specialist] + " started from local trained dataset results.",
                     }
             if specialist_stage.issubset(completed) and not reconcile_started:
                 reconcile_started = True
@@ -952,29 +952,32 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     }
             required = set(stage_names)
             if required.issubset(completed):
-                yield {"type": "status", "stage": "writing", "content": "Provider results normalized. Writing and verifying your trip plan…"}
-    provider_usage = summarize_provider_usage(provider_context)
+                yield {"type": "status", "stage": "writing", "content": "Local dataset results normalized. Writing and verifying your trip plan…"}
+    datasets = provider_context.get("datasets", {}) if isinstance(provider_context, dict) else {}
+    hotel_cards = (datasets.get("hotels") or {}).get("items", [])
+    food_cards = (datasets.get("food") or {}).get("items", [])
+    sightseeing_cards = (datasets.get("sightseeing") or {}).get("items", [])
+    place_cards = food_cards + sightseeing_cards
     yield {
         "type": "done",
         "thread_id": thread_id,
         "needs_input": False,
-        "flight_cards": build_flight_cards(flight_results),
-        "hotel_cards": _hotel_cards_from_provider_context(provider_context),
-        "place_cards": _place_cards_from_provider_context(provider_context),
+        "flight_cards": (flight_results or {}).get("items", []) if isinstance(flight_results, dict) else [],
+        "hotel_cards": hotel_cards,
+        "place_cards": place_cards,
         "map_points": [
             {"name": p["name"], "latitude": p["latitude"], "longitude": p["longitude"],
              "category": p.get("category", "place"), "directions_url": p.get("directions_url")}
             for p in (
-                _place_cards_from_provider_context(provider_context)
-                + _hotel_cards_from_provider_context(provider_context)
+                place_cards + hotel_cards
             )
             if p.get("latitude") is not None and p.get("longitude") is not None
         ],
-        "road_route": provider_context.get("road_route", {}),
+        "road_route": {},
         "budget_summary": budget_summary,
         "agent_statuses": agent_statuses,
         "metrics": {
-            **provider_usage,
+            "dataset_categories_available": sorted([name for name, value in datasets.items() if isinstance(value, dict) and value.get("status") == "dataset_results"]),
             "latency_ms": round((time.perf_counter() - started_at) * 1000, 1),
             "llm_calls": llm_calls,
             "llm_usage": llm_usage or None,
