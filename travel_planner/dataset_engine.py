@@ -16,10 +16,10 @@ ROOT=Path(__file__).resolve().parents[1]
 RAW=ROOT/"data"/"raw"; PROCESSED=ROOT/"data"/"processed"; MODELS=ROOT/"models"/"travel"
 CATEGORIES=("hotels","flights","trains","buses","food","sightseeing","cabs")
 ALIASES={
-"name":["name","hotel_name","property_name","restaurant_name","train_name","place_name","attraction","bus_name","bus_type","route_name","route","airline","cab_type","vehicle_type","service_type","title"],
+"name":["name","hotel_name","property_name","restaurant_name","train_name","place_name","attraction","bus_name","operator","bus_type","route_name","route","airline","cab_type","vehicle_type","service_type","title"],
 "city":["city","destination_city","source_city","location_city","place","state"],
 "location":["address","locality","location","area","destination","station_name","source_station","destination_station","pickup_location"],
-"price":["price","fare","ticket_price","cost","approx_cost_for_two","average_cost_for_two","price_per_night","hotel_price","avg_price","fare_amount","fare_inr","total_fare","base_fare","amount"],
+"price":["price","fare","ticket_price","cost","approx_cost_for_two","average_cost_for_two","price_per_night","hotel_price","avg_price","fare_amount","fare_inr","fare_min","fare_max","total_fare","base_fare","amount"],
 "rating":["rating","aggregate_rating","review_scores_rating","site_review_rating","star_rating","hotel_rating","hotel_star_rating"],
 "latitude":["latitude","lat"],"longitude":["longitude","lon","lng"],
 "image_url":["image_url","imageurl","image_link","image","photo","photo_url","thumbnail","picture"],
@@ -27,7 +27,7 @@ ALIASES={
 "category":["category","type","cuisine","cuisines","amenities","hotel_facilities","description","hotel_description","features","transport_type","class"],
 "origin":["origin","source_city","from_city","departure_city","source"],"destination":["destination","destination_city","to_city","arrival_city","drop_location"],
 "operator":["operator","airline","bus_operator","carrier"],"departure_time":["departure_time","departure"],"arrival_time":["arrival_time","arrival"],
-"duration":["duration","time_taken","travel_duration"],"stops":["stops","number_of_stops","stop_count"],"train_number":["train_number","train_no"],"flight_number":["flight_number","flight","flight_no"]}
+"duration":["duration","duration_min","time_taken","travel_duration"],"stops":["stops","number_of_stops","stop_count"],"train_number":["train_number","train_no"],"flight_number":["flight_number","flight","flight_no"]}
 def _map_columns(columns):
     normalized={re.sub(r"[^a-z0-9]+","_",str(c).strip().lower()).strip("_"):str(c) for c in columns}
     return {target:normalized[key] for target,choices in ALIASES.items() for key in [next((re.sub(r"[^a-z0-9]+","_",v).strip("_") for v in choices if re.sub(r"[^a-z0-9]+","_",v).strip("_") in normalized),None)] if key}
@@ -54,7 +54,7 @@ def clean_frame(frame,category):
         out[field]=pd.to_numeric(out[field].astype(str).str.replace(r"[^0-9.\-]","",regex=True),errors="coerce")
     start=len(out); out["name"]=out["name"].str.replace(r"\s+"," ",regex=True)
     out=out[out.name.ne("")]; missing_names=start-len(out)
-    out["category_detail"]=out["category"]
+    if "seats_available" in out:\n        out["seats_available_at_scrape"]=out.pop("seats_available")\n    if "total_seats" in out:\n        out["total_seats_at_scrape"]=out.pop("total_seats")\n    out["category_detail"]=out["category"]
     out["category"]={"hotels":"hotel","flights":"flight","trains":"train","buses":"bus","food":"restaurant","sightseeing":"attraction","cabs":"cab"}[category]
     out.loc[~out.rating.between(0,5),"rating"]=np.nan
     out.loc[~out.latitude.between(6,38),"latitude"]=np.nan
