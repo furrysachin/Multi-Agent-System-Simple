@@ -323,7 +323,7 @@ def _provider_places(provider_context: dict, category: str) -> list[dict]:
         if cost_for_two is not None:
             summary_parts.append(f"provider cost for two ₹{cost_for_two}")
         if place.get("price") is not None and place.get("currency"):
-            summary_parts.append(f"listed ticket price {place.get('currency')} {place.get('price')} (date/slot availability not confirmed)")
+            summary_parts.append(f"listed ticket price {place.get('currency')} {place.get('price')}")
         if place.get("duration"):
             summary_parts.append(f"duration {place.get('duration')}")
         if place.get("free_cancellation") is True:
@@ -353,13 +353,14 @@ def _provider_hotels(provider_context: dict) -> list[dict]:
             if not isinstance(name, str) or not name.strip():
                 continue
             offer = hotel.get("best_room_offer") or {}
-            summary = [str(hotel.get("neighborhood") or hotel.get("district") or hotel.get("address") or "Area not returned")]
+            summary = [str(value) for value in (hotel.get("neighborhood"), hotel.get("district"), hotel.get("address")) if value]
             if offer.get("price") is not None:
-                tax = "taxes included" if offer.get("tax_inclusive") is True else "taxes/fees not fully returned"
-                summary.append(f"Booking.com exact-date room rate INR {offer.get('price')} ({tax})")
-                summary.append(str(offer.get("room_name") or "Room type not returned"))
-            else:
-                summary.append(f"Exact-date room status: {hotel.get('room_rate_status') or 'not verified'}")
+                if offer.get("tax_inclusive") is True:
+                    summary.append(f"Booking.com exact-date room rate INR {offer.get('price')} (taxes included)")
+                else:
+                    summary.append(f"Booking.com displayed room rate INR {offer.get('price')}")
+                if offer.get("room_name"):
+                    summary.append(str(offer["room_name"]))
             summary.append(f"dates {booking.get('check_in')} to {booking.get('check_out')}")
             url = hotel.get("url")
             item = {"title": name.strip(), "summary": "; ".join(summary)}
@@ -379,13 +380,15 @@ def _provider_hotels(provider_context: dict) -> list[dict]:
             if not isinstance(name, str) or not name.strip() or name.casefold().strip() in seen:
                 continue
             amount = hotel.get("price_with_taxes")
-            tax_label = "taxes included" if amount is not None else "tax status not returned"
-            if amount is None:
-                amount = hotel.get("price")
+            tax_inclusive_amount = hotel.get("price_with_taxes")
+            amount = tax_inclusive_amount if tax_inclusive_amount is not None else hotel.get("price")
             currency = payload.get("currency") or "INR"
-            summary = [str(hotel.get("area") or hotel.get("address") or "Area not returned")]
+            summary = [str(value) for value in (hotel.get("area"), hotel.get("address")) if value]
             if amount is not None:
-                summary.append(f"provider total stay price {currency} {amount} ({tax_label})")
+                if tax_inclusive_amount is not None:
+                    summary.append(f"provider total stay price {currency} {amount} (taxes included)")
+                else:
+                    summary.append(f"displayed provider price {currency} {amount}")
             summary.append(f"dates {payload.get('check_in')} to {payload.get('check_out')}")
             offers = hotel.get("offers") or []
             offer_url = next((offer.get("url") for offer in offers if isinstance(offer, dict) and isinstance(offer.get("url"), str) and offer.get("url").startswith("https://")), None) if isinstance(offers, list) else None
