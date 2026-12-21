@@ -815,7 +815,7 @@ function mergeHotelMapPins(places, hotels) {
   return [...(Array.isArray(places) ? places : []), ...hotelPins];
 }
 
-function addMessage(role, text, loading = false, hotels = [], places = [], route = null, budgetSummary = null) {
+function addMessage(role, text, loading = false, hotels = [], places = [], route = null, budgetSummary = null, flights = []) {
   const row = document.createElement('div');
   row.className = `message ${role}${loading ? ' loading' : ''}`;
   if (role === 'assistant') row.innerHTML = iconMarkup();
@@ -830,6 +830,7 @@ function addMessage(role, text, loading = false, hotels = [], places = [], route
     content.textContent = text;
   }
   row.append(content);
+  if (role === 'assistant' && flights.length) renderFlightCards(content, flights);
   if (role === 'assistant' && hotels.length) renderHotelCards(content, hotels);
   const mapPlaces = mergeHotelMapPins(places, hotels);
   if (role === 'assistant' && (mapPlaces.length || (route && route.geometry))) renderPlaceCards(content, mapPlaces, route);
@@ -842,7 +843,7 @@ function addMessage(role, text, loading = false, hotels = [], places = [], route
 function renderMessages() {
   messageList.replaceChildren();
   welcome.hidden = activeChat.messages.length > 0;
-  activeChat.messages.forEach(({ role, text, hotels = [], places = [], route = null, budgetSummary = null }) => addMessage(role, text, false, hotels, places, route, budgetSummary));
+  activeChat.messages.forEach(({ role, text, hotels = [], places = [], route = null, budgetSummary = null, flights = [] }) => addMessage(role, text, false, hotels, places, route, budgetSummary, flights));
   renderChatList();
 }
 
@@ -887,6 +888,7 @@ async function sendMessage(message) {
   assistant.content.classList.add('stream-status');
   assistant.content.textContent = 'Connecting to travel research…';
   let answer = '';
+  let flightCards = [];
   let hotelCards = [];
   let placeCards = [];
   let roadRoute = null;
@@ -931,7 +933,9 @@ async function sendMessage(message) {
         throw new Error(event.content);
       } else if (event.type === 'done') {
         chat.pendingRequest = event.needs_input === true ? requestText : null;
+        flightCards = Array.isArray(event.flight_cards) ? event.flight_cards : [];
         hotelCards = Array.isArray(event.hotel_cards) ? event.hotel_cards : [];
+        if (flightCards.length) renderFlightCards(assistant.content, flightCards);
         placeCards = Array.isArray(event.place_cards) ? event.place_cards : [];
         roadRoute = event.road_route || null;
         budgetSummary = event.budget_summary || null;
@@ -955,13 +959,13 @@ async function sendMessage(message) {
     if (buffer.trim()) handleEvent(buffer);
 
     if (!answer) throw new Error('The assistant returned an empty response. Check server logs.');
-    chat.messages.push({ role: 'assistant', text: answer, hotels: hotelCards, places: placeCards, route: roadRoute, budgetSummary });
+    chat.messages.push({ role: 'assistant', text: answer, flights: flightCards, hotels: hotelCards, places: placeCards, route: roadRoute, budgetSummary });
   } catch (error) {
     const errorText = error.message || 'Could not reach the assistant. Please try again.';
     const finalText = answer ? answer + '\n\n' + errorText : errorText;
     assistant.content.classList.remove('stream-status');
     renderAssistantMarkdown(assistant.content, finalText);
-    chat.messages.push({ role: 'assistant', text: finalText, hotels: hotelCards, places: placeCards, route: roadRoute });
+    chat.messages.push({ role: 'assistant', text: finalText, flights: flightCards, hotels: hotelCards, places: placeCards, route: roadRoute });
   } finally {
     assistant.row.classList.remove('streaming');
     sendButton.disabled = false;
