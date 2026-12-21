@@ -34,7 +34,7 @@ flowchart TD
 | Trains | Indian Railways schedules, fare components and availability snapshots | Train/station/route, class, historical fare and availability snapshot | No live running status or current seat availability |
 | Buses | Indian intercity redBus fare snapshot | Operator, route, bus type, schedule fields, historical fare range and seat-map snapshot | 8 corridors and 13 departure dates only; no current inventory |
 | Food | Indian restaurant listings | Restaurant, locality, cuisine, coordinates, rating and cost-for-two when present | Historical listing/menu values only |
-| Sightseeing | Indian places-to-visit dataset | Place names/reviews and coordinates only if present | Entry fee/opening hours are not assumed |
+| Sightseeing | Indian places-to-visit dataset | Place names, source ratings, entrance fees, coordinates and featured images when present | Fees remain historical source values; opening hours are not inferred |
 
 Dataset sources and caveats are listed in `data/dataset_manifest.json`. Initial public sources:
 - Hotels: [Goibibo Indian Hotels (4,000 records)](https://www.kaggle.com/datasets/PromptCloudHQ/hotels-on-goibibo) and [OYO Hotel Dataset](https://www.kaggle.com/datasets/jiscecseaiml/oyo-hotel-dataset) and [Google Indian Hotel Data 2023](https://www.kaggle.com/datasets/alvinmanojalex/google-indian-hotel-data).
