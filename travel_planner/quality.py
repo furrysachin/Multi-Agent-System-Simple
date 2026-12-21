@@ -401,11 +401,14 @@ def _provider_hotels(provider_context: dict) -> list[dict]:
 
 
 def _render_research_item(item: dict) -> str:
-    title = item.get("title", "Research result")
+    title = str(item.get("title") or "Research result").replace("[", "\\[").replace("]", "\\]")
+    url = item.get("url")
+    # Keep booking/venue links clickable without exposing a raw URL as report text.
+    display_title = f"[{title}]({url})" if isinstance(url, str) and url.startswith(("https://", "http://")) else title
     summary = item.get("summary")
     details = f" — {summary}" if summary else ""
     rating = f" · provider rating {item['rating']}" if item.get("rating") is not None else ""
-    return f"{title}{details}{rating}"
+    return f"{display_title}{details}{rating}"
 
 
 def _transport_fallback_lines(label: str, payload: object, list_keys: tuple[str, ...]) -> list[str]:
