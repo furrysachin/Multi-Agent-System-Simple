@@ -481,6 +481,11 @@ def clean_frame(frame,category):
         " ".join(str(value) for value in row if pd.notna(value)).casefold().strip()
         for row in out[search_fields].itertuples(index=False, name=None)
     ]
+    if category == "sightseeing":
+        out.loc[out["is_popular"], "search_text"] = (
+            out.loc[out["is_popular"], "search_text"]
+            + " popular famous highly reviewed landmark must see"
+        )
     return out.reset_index(drop=True),{
         "input_rows":raw_input_rows,
         "output_rows":len(out),
@@ -640,6 +645,13 @@ def recommend(category,query,city=None,budget=None,limit=8):
     from sklearn.metrics.pairwise import cosine_similarity
     candidate_matrix=bundle["ranker"]._fit_X[candidate_indices]
     scores=cosine_similarity(vector,candidate_matrix).ravel()
+    if category == "sightseeing" and "popularity_score" in frame.columns:
+        popularity = pd.to_numeric(
+            frame.iloc[candidate_indices]["popularity_score"], errors="coerce"
+        ).fillna(0).to_numpy(dtype=float)
+        if np.any(popularity > 0):
+            popularity_rank = pd.Series(popularity).rank(pct=True).to_numpy()
+            scores = scores + (0.08 * popularity_rank)
     order=np.argsort(-scores)
     results=[]
     for position in order:
