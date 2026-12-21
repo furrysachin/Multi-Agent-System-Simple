@@ -475,10 +475,17 @@ OUTPUT CONTRACT:
 
 
 def verification_agent(state: TravelState):
+    context = state.get("request_context", {})
+    user_budget_evidence = ""
+    if isinstance(context.get("budget_amount"), (int, float)):
+        user_budget_evidence = (
+            f"{context.get('budget_currency') or 'INR'} {context['budget_amount']:,.0f}"
+        )
     evidence = evidence_to_text(
         state.get("flight_results", ""), state.get("accommodation_results", ""),
         state.get("transport_results", ""), state.get("food_results", ""),
         state.get("sightseeing_results", ""), state.get("live_provider_context", {}),
+        state.get("budget_results", ""), user_budget_evidence,
     )
     final_answer = state.get("final_answer", "")
     price_warnings = find_unsupported_prices(final_answer, evidence)
@@ -849,7 +856,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     completed = set()
     agent_statuses: dict = {}
     stage_names = {
-        "flight_agent": "Flight status research",
+        "flight_agent": "Flight fare research",
         "free_provider_agent": "Flight/hotel fares, trains, buses, weather, places and route APIs",
         "accommodation_agent": "Accommodation research",
         "transport_agent": "Outbound and return transport research",
@@ -879,8 +886,6 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     llm_usage = node_update.get("llm_usage", {})
                     llm_calls = node_update.get("llm_calls", 0)
                     final_status = (node_update.get("agent_statuses") or {}).get("final_agent", {}).get("status")
-                    if node_update.get("final_answer"):
-                        yield {"type": "token", "content": node_update["final_answer"]}
                 if node in stage_names:
                     agent_status = agent_statuses.get(node, {})
                     outcome = agent_status.get("status", "completed")
@@ -888,9 +893,9 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                         stage_names[node] + f" ended with {outcome}; continuing with available results."
                     )
                     yield {"type": "status", "stage": "research", "agent": node, "status": outcome, "content": message}
-                if node == "verification_agent" and node_update.get("verification_warnings"):
-                    warnings = ", ".join(node_update["verification_warnings"])
-                    yield {"type": "token", "content": "\n\n**Verification note:** Some displayed price or route claims could not be matched to retrieved evidence and remain unverified: " + warnings + "."}
+                if node == "verification_agent" and node_update.get("final_answer"):
+                    # Send only the final answer after deterministic verification has removed unsupported lines.
+                    yield {"type": "token", "content": node_update["final_answer"]}
             required = set(stage_names)
             if required.issubset(completed):
                 yield {"type": "status", "stage": "writing", "content": "Research complete. Writing and verifying your trip plan…"}
