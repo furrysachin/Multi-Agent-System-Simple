@@ -913,7 +913,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     final_status = (node_update.get("agent_statuses") or {}).get("final_agent", {}).get("status")
                 if node in stage_names:
                     agent_status = agent_statuses.get(node, {})
-                    outcome = agent_status.get("status", "completed")
+                    outcome = agent_status.get("status", "success")
                     message = (stage_names[node] + " completed.") if outcome == "success" else (
                         stage_names[node] + f" ended with {outcome}; continuing with available results."
                     )
