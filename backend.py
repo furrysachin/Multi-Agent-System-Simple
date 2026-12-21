@@ -899,20 +899,23 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     stage_names = {
         "flight_agent": "Flight fare research",
         "free_provider_agent": "Loading local hotel, train, bus, food, sightseeing and cab datasets",
-        "accommodation_agent": "Date-matched hotel options",
-        "transport_agent": "Outbound and return transport options",
+        "accommodation_agent": "Hotel dataset recommendations",
+        "train_agent": "Indian train dataset recommendations",
+        "bus_agent": "Intercity bus dataset recommendations",
+        "cab_agent": "Cab fare dataset recommendations",
+        "transport_agent": "Combining offline transport options",
         "food_agent": "Dataset-backed restaurants and cafes",
         "sightseeing_agent": "Dataset-backed sightseeing options",
         "budget_agent": "Initial budget validation",
         "budget_reconcile_agent": "Historical dataset price labelling",
     }
     provider_stage = {"flight_agent", "free_provider_agent", "budget_agent"}
-    specialist_stage = {"accommodation_agent", "transport_agent", "food_agent", "sightseeing_agent"}
+    specialist_stage = {"accommodation_agent", "train_agent", "bus_agent", "cab_agent", "food_agent", "sightseeing_agent", "transport_agent"}
     reconcile_stage = {"budget_reconcile_agent"}
     for agent, label in stage_names.items():
         is_provider_stage = agent in provider_stage
         queued_message = (
-            " queued until provider results are ready." if agent in specialist_stage
+            " queued until local dataset results are ready." if agent in specialist_stage
             else " queued until specialist results are normalized."
         )
         yield {
