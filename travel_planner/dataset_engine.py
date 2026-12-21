@@ -79,6 +79,9 @@ def clean_frame(frame,category):
         out["seats_available_at_scrape"]=out.pop("seats_available")
     if "total_seats" in out:
         out["total_seats_at_scrape"]=out.pop("total_seats")
+    for availability_field in ("availability","seat_availability","availability_status","available_seats"):
+        if availability_field in out:
+            out[f"{availability_field}_at_scrape"]=out.pop(availability_field)
     out["category_detail"]=out["category"]
     out["category"]={"hotels":"hotel","flights":"flight","trains":"train","buses":"bus","food":"restaurant","sightseeing":"attraction","cabs":"cab"}[category]
     out.loc[~out.rating.between(0,5),"rating"]=np.nan
