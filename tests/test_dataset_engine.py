@@ -146,7 +146,7 @@ def test_price_model_is_used_only_as_a_labelled_estimate_when_holdout_error_is_l
     monkeypatch.setattr(dataset_engine, "MODELS", models)
 
     report = dataset_engine.train_category("hotels")
-    result = dataset_engine.recommend("hotels", "Central Hotel", city="Pune", limit=50)
+    result = dataset_engine.recommend("hotels", "Central Hotel", city="Pune", limit=100)
     unpriced = next(row for row in result["items"] if row["name"] == "Unpriced Central Hotel")
 
     assert report["price_model_evaluation"]["mae_pct_of_median"] <= 0.35
