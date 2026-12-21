@@ -122,3 +122,27 @@ def test_restaurant_search_fetches_exact_menu_for_first_four_venues(monkeypatch)
     assert place["menu_items"][0]["price"] == 320
     assert place["menu_updated"] == "2026-12-01"
     assert len(calls) == 3
+
+
+
+def test_dish_search_can_use_exact_coordinate_radius_without_city_slug(monkeypatch):
+    calls = []
+
+    def fake_get(url, params=None, headers=None, timeout=None):
+        calls.append(dict(params or {}))
+        return FakeResponse({"results": [{
+            "name": "Fish Thali",
+            "price": 300,
+            "r_name": "Dabolim Cafe",
+        }]})
+
+    monkeypatch.setattr(indiarestros.requests, "get", fake_get)
+    result = indiarestros.search_dishes(
+        "Goa", latitude=15.38, longitude=73.84, radius_m=15000
+    )
+
+    assert "city" not in calls[0]
+    assert calls[0]["lat"] == 15.38
+    assert calls[0]["lon"] == 73.84
+    assert calls[0]["radius_m"] == 15000
+    assert result["dishes"][0]["price"] == 300
