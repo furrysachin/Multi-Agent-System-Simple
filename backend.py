@@ -171,7 +171,7 @@ def free_provider_agent(state: TravelState):
     budget = context.get("budget_amount")
     query = state.get("user_query", "")
     datasets = {
-        "hotels": recommend_dataset("hotels", query, city=destination, budget=budget, limit=8),
+        "hotels": recommend_dataset("hotels", query, city=destination, budget=(budget / max(int(context.get("nights") or 1), 1)) if budget else None, limit=8),
         "trains": recommend_dataset("trains", f"{origin} {destination} {query}", limit=8),
         "buses": recommend_dataset("buses", f"{origin} {destination} {query}", limit=8),
         "food": recommend_dataset("food", query, city=destination, limit=10),
