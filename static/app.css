@@ -409,3 +409,7 @@ textarea::placeholder { color: #a1a7a1; }
   font-size: 12px;
   line-height: 1.6;
 }
+
+/* Dataset-only map: no remote tile/API requests. Pins remain interactive on a local coordinate canvas. */
+.trip-map.dataset-only-map { background-color: #e9eef0; background-image: linear-gradient(rgba(65,88,102,.10) 1px, transparent 1px), linear-gradient(90deg, rgba(65,88,102,.10) 1px, transparent 1px); background-size: 28px 28px; }
+.trip-map.dataset-only-map::after { content: 'Offline map view · pins use downloaded dataset coordinates'; position: absolute; z-index: 500; left: 10px; bottom: 10px; padding: 6px 9px; border-radius: 6px; background: rgba(255,255,255,.9); color: #42515b; font-size: 11px; pointer-events: none; }
