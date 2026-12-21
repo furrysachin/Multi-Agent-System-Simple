@@ -368,10 +368,22 @@ def clean_frame(frame,category):
         if field not in out:
             out[field] = np.nan
 
+    raw_price_values = out["price"].copy()
     out["price"] = out["price"].map(_parse_price_value)
+    invalid_price_parse_count = int(
+        raw_price_values.notna().sum() - out["price"].notna().sum()
+    )
+    invalid_negative_price_count = int(out["price"].lt(0).sum())
+    invalid_zero_price_count = int(
+        out["price"].eq(0).sum() if category != "sightseeing" else 0
+    )
+    raw_rating_values = out["rating"].copy()
     out["rating"] = pd.to_numeric(
         out["rating"].astype(str).str.replace(",", "", regex=False),
         errors="coerce",
+    )
+    invalid_rating_count = int(
+        (raw_rating_values.notna() & ~out["rating"].between(0, 5)).sum()
     )
 
     # The all-India sightseeing guide labels its Google score explicitly.
@@ -385,6 +397,12 @@ def clean_frame(frame,category):
     # Coordinates must be strictly numeric; never extract digits from IDs.
     for field in ("latitude", "longitude"):
         out[field] = pd.to_numeric(out[field], errors="coerce")
+    invalid_coordinate_count = int(
+        (
+            (out["latitude"].notna() & ~out["latitude"].between(6, 38))
+            | (out["longitude"].notna() & ~out["longitude"].between(68, 98))
+        ).sum()
+    )
 
     for field in ("review_rating", "review_count",
                   "review_count_source", "Google review rating",
@@ -520,6 +538,54 @@ def clean_frame(frame,category):
             out.loc[out["is_popular"], "search_text"]
             + " popular famous highly reviewed landmark must see"
         )
+    missing_by_column = {}
+    for column in out.columns:
+        values = out[column]
+        missing_mask = values.isna()
+        if pd.api.types.is_object_dtype(values) or pd.api.types.is_string_dtype(values):
+            missing_mask = missing_mask | values.astype(str).str.strip().eq("")
+        missing_by_column[column] = int(missing_mask.sum())
+    row_has_optional_missing = pd.Series(False, index=out.index)
+    for column in ("price", "rating", "review_count", "latitude", "longitude",
+                   "image_url", "booking_url", "map_url"):
+        if column in out:
+            values = out[column]
+            missing_mask = values.isna()
+            if pd.api.types.is_object_dtype(values) or pd.api.types.is_string_dtype(values):
+                missing_mask = missing_mask | values.astype(str).str.strip().eq("")
+            row_has_optional_missing |= missing_mask
+
+    critical_fields = {
+        "hotels": ("city",),
+        "flights": ("origin", "destination"),
+        "trains": ("origin", "destination", "train_number"),
+        "buses": ("origin", "destination"),
+        "food": ("city",),
+        "sightseeing": ("city",),
+    }[category]
+    missing_critical_by_field = {}
+    for field in critical_fields:
+        if field not in out:
+            missing_critical_by_field[field] = len(out)
+        else:
+            missing_critical_by_field[field] = int(
+                out[field].isna().sum() + out[field].astype(str).str.strip().eq("").sum()
+            )
+
+    invalid_dates_by_column = {}
+    for column in ("departure_date", "journey_date", "scrape_date",
+                   "fare_snapshot_at", "schedule_snapshot_at"):
+        if column in out:
+            raw_values = out[column]
+            present = raw_values.notna() & raw_values.astype(str).str.strip().ne("")
+            parsed = pd.to_datetime(raw_values, errors="coerce", dayfirst=True, utc=True)
+            invalid_dates_by_column[column] = int((present & parsed.isna()).sum())
+    currency_values = {}
+    for column in out.columns:
+        if "currency" in column.casefold():
+            values = out[column].dropna().astype(str).str.strip()
+            currency_values[column] = sorted(values[values.ne("")].unique().tolist())[:50]
+
     return out.reset_index(drop=True),{
         "input_rows":raw_input_rows,
         "output_rows":len(out),
@@ -531,6 +597,20 @@ def clean_frame(frame,category):
         "missing_images":int(out.image_url.eq("").sum()),
         "missing_booking_links":int(out.booking_url.eq("").sum()),
         "price_outliers_flagged":int(out.price_outlier_flag.sum()),
+        "invalid_price_parse_count":invalid_price_parse_count,
+        "invalid_negative_price_count":invalid_negative_price_count,
+        "invalid_zero_price_count":invalid_zero_price_count,
+        "invalid_rating_count":invalid_rating_count,
+        "invalid_coordinate_count":invalid_coordinate_count,
+        "invalid_dates_by_column":invalid_dates_by_column,
+        "currency_values":currency_values,
+        "missing_by_column":missing_by_column,
+        "missing_pct_by_column":{
+            column: round(count / len(out), 6) if len(out) else None
+            for column, count in missing_by_column.items()
+        },
+        "missing_critical_by_field":missing_critical_by_field,
+        "valid_but_incomplete_rows":int(row_has_optional_missing.sum()),
     }
 def train_category(category):
     if category not in CATEGORIES:
