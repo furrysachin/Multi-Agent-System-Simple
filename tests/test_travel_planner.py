@@ -612,4 +612,4 @@ def test_dataset_fallback_renders_normalized_local_records():
     assert "Sample Bus" in report
     assert "Sedan" in report
     assert "historical snapshots" in report
-    assert "downloaded local datasets" in report
+    assert "Local downloaded Indian travel datasets" in report
