@@ -10,8 +10,8 @@ def find_unsupported_prices(answer: str, source_text: str) -> list[str]:
     return [match.group(0) for match in PRICE_PATTERN.finditer(answer) if match.group(0).casefold() not in evidence]
 
 ROUTE_CLAIM_PATTERN = re.compile(
-    r"\\b(?P<value>\\d+(?:\\.\\d+)?)\\s*[- ]?\\s*"
-    r"(?P<unit>km|kilomet(?:er|re)s?|miles?|mi|minutes?|mins?|hours?|hrs?)\\b",
+    r"\b(?P<value>\d+(?:\.\d+)?)\s*[- ]?\s*"
+    r"(?P<unit>km|kilomet(?:er|re)s?|miles?|mi|minutes?|mins?|hours?|hrs?)\b",
     re.I,
 )
 
@@ -46,7 +46,7 @@ def find_unsupported_route_claims(
     for claim in ROUTE_CLAIM_PATTERN.finditer(answer or ""):
         nearby = (answer[max(0, claim.start() - 140):min(len(answer), claim.end() + 140)]).casefold()
         if _route_unit_kind(claim.group("unit")) == "duration" and not re.search(
-            r"\\b(drive|driving|walk|walking|ride|route|transfer|away|from|travel|journey)\\b",
+            r"\b(drive|driving|walk|walking|ride|route|transfer|away|from|travel|journey)\b",
             nearby,
         ):
             continue
