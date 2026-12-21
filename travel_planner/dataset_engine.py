@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.neighbors import NearestNeighbors
-from sklearn.ensemble import RandomForestRegressor
+from sklearn.ensemble import RandomForestRegressor\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import mean_absolute_error, mean_squared_error
 
 ROOT=Path(__file__).resolve().parents[1]
 RAW=ROOT/"data"/"raw"; PROCESSED=ROOT/"data"/"processed"; MODELS=ROOT/"models"/"travel"
@@ -80,7 +80,12 @@ def train_category(category):
     price_rows=frame.dropna(subset=["price"]); price_model=None
     if len(price_rows)>=30:
         features=pd.get_dummies(price_rows[["city","location","category"]].fillna(""),dummy_na=True)
-        price_model={"columns":list(features.columns),"model":RandomForestRegressor(n_estimators=120,random_state=42,min_samples_leaf=2,n_jobs=-1).fit(features,price_rows.price)}
+        x_train,x_test,y_train,y_test=train_test_split(features,price_rows.price,test_size=0.2,random_state=42)
+        evaluator=RandomForestRegressor(n_estimators=120,random_state=42,min_samples_leaf=2,n_jobs=-1).fit(x_train,y_train)
+        predicted=evaluator.predict(x_test)
+        metrics={"mae":round(float(mean_absolute_error(y_test,predicted)),2),"rmse":round(float(mean_squared_error(y_test,predicted)**0.5),2),"test_rows":len(y_test)}
+        final_model=RandomForestRegressor(n_estimators=120,random_state=42,min_samples_leaf=2,n_jobs=-1).fit(features,price_rows.price)
+        price_model={"columns":list(features.columns),"model":final_model,"evaluation":metrics}
     joblib.dump({"category":category,"vectorizer":vectorizer,"ranker":ranker,"records":__import__("json").loads(frame.to_json(orient="records",date_format="iso")),"rows":len(frame),"price_model":price_model},MODELS/f"{category}.joblib",compress=3)
     return {"category":category,"status":"trained","rows":len(frame),"cleaning":stats}
 def train_all(): return [train_category(c) for c in CATEGORIES]
