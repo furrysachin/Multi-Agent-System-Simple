@@ -465,6 +465,12 @@ def final_agent(state: TravelState):
     provider = state.get("live_provider_context", {})
     hotel_cards = _hotel_cards_from_provider_context(provider)
     place_cards = _place_cards_from_provider_context(provider)
+    flight_cards = build_flight_cards(state.get("flight_results"))
+    map_points = [
+        card for card in (place_cards + hotel_cards)
+        if card.get("latitude") is not None and card.get("longitude") is not None
+    ]
+    route_geometry = (provider.get("road_route") or {}).get("geometry") or {}
     evidence = {
         "request": {
             key: context.get(key) for key in (
@@ -485,6 +491,15 @@ def final_agent(state: TravelState):
         "weather": _writer_safe_transport(provider.get("weather"), ("daily", "forecast")),
         "road_route": _writer_safe_transport(provider.get("road_route"), ("routes",)),
         "sources": _writer_source_names(provider, state.get("flight_results")),
+        "presentation": {
+            "flight_card_count": len(flight_cards),
+            "hotel_card_count": len(hotel_cards),
+            "hotel_photo_count": sum(bool(card.get("image_url")) for card in hotel_cards),
+            "place_card_count": len(place_cards),
+            "place_photo_count": sum(bool(card.get("image_url")) for card in place_cards),
+            "map_pin_count": len(map_points),
+            "road_geometry": bool(route_geometry.get("coordinates")) if isinstance(route_geometry, dict) else False,
+        },
         "budget": {
             key: (state.get("budget_summary") or {}).get(key)
             for key in ("total_budget", "currency", "travelers", "verified_group_total",
@@ -507,6 +522,7 @@ EVIDENCE:
 
 OUTPUT CONTRACT:
 - Begin with the exact title "# {context.get('origin_city')} → {context.get('destination_city')}".
+- Sections 2 and 7 are rendered from structured photo/map cards by the client. Do not claim a gallery or map is populated unless evidence.presentation shows matching photo or pin counts; leave those sections concise and factual.
 - Use these sections in this order:
   ## 1. Trip Overview
   ## 2. Destination Photo Gallery
