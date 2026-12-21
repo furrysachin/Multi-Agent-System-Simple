@@ -555,7 +555,7 @@ def recommend(category,query,city=None,budget=None,limit=8):
         if normalized_city and normalized_city not in row_city:
             continue
         row_price=row.get("price")
-        if budget is not None and (row_price is None or float(row_price)>budget):
+        if budget is not None and row_price is not None and float(row_price)>budget:
             continue
         row["recommendation_score"]=round(float(scores[index]),4)
         row["source"]="local_dataset"
@@ -577,6 +577,10 @@ def recommend(category,query,city=None,budget=None,limit=8):
                     row["estimated_price"]=round(estimate,2)
                     row["estimated_price_mae"]=metrics["mae"]
                     row["estimated_price_label"]="Model estimate; not a live quote"
+        if budget is not None:
+            budget_price=row_price if row_price is not None else row.get("estimated_price")
+            if budget_price is None or float(budget_price)>budget:
+                continue
         results.append(row)
         if len(results)>=limit:
             break
