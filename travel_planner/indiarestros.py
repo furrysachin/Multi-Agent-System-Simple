@@ -76,10 +76,10 @@ def search_restaurants(city: str, limit: int = 12) -> dict[str, Any]:
     payload = _request("/restaurants", {"near": city, "limit": max(1, min(limit, 30))})
     rows = _rows(payload, "results", "restaurants", "data")
     places = []
-    for original in rows:
+    for index, original in enumerate(rows):
         row = dict(original)
         restaurant_id = row.get("id")
-        if restaurant_id:
+        if restaurant_id and index < 8:
             try:
                 detail = _request(f"/restaurants/{quote(str(restaurant_id), safe='')}")
                 if isinstance(detail.get("restaurant"), dict):
