@@ -54,7 +54,11 @@ def clean_frame(frame,category):
         out[field]=pd.to_numeric(out[field].astype(str).str.replace(r"[^0-9.\-]","",regex=True),errors="coerce")
     start=len(out); out["name"]=out["name"].str.replace(r"\s+"," ",regex=True)
     out=out[out.name.ne("")]; missing_names=start-len(out)
-    if "seats_available" in out:\n        out["seats_available_at_scrape"]=out.pop("seats_available")\n    if "total_seats" in out:\n        out["total_seats_at_scrape"]=out.pop("total_seats")\n    out["category_detail"]=out["category"]
+    if "seats_available" in out:
+        out["seats_available_at_scrape"]=out.pop("seats_available")
+    if "total_seats" in out:
+        out["total_seats_at_scrape"]=out.pop("total_seats")
+    out["category_detail"]=out["category"]
     out["category"]={"hotels":"hotel","flights":"flight","trains":"train","buses":"bus","food":"restaurant","sightseeing":"attraction","cabs":"cab"}[category]
     out.loc[~out.rating.between(0,5),"rating"]=np.nan
     out.loc[~out.latitude.between(6,38),"latitude"]=np.nan
