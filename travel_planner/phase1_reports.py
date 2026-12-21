@@ -1,0 +1,192 @@
+"""Build reproducible Phase 1 Markdown/JSON/CSV reports from training results."""
+from __future__ import annotations
+
+import csv
+import json
+from pathlib import Path
+from typing import Any
+
+
+def _fmt(value: Any, digits: int = 2) -> str:
+    if value is None:
+        return "—"
+    if isinstance(value, float):
+        return f"{value:.{digits}f}"
+    return str(value)
+
+
+def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str]:
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    categories = {row.get("category"): row for row in results}
+
+    quality_lines = [
+        "# Dataset quality report", "",
+        "Counts are from the current raw-loader/cleaner report. Missing-value percentages use cleaned rows.", "",
+        "| Category | Input rows | Cleaned rows | Missing prices | Missing ratings | Missing coordinates | Missing images | Missing booking links |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    cleaning_lines = [
+        "# Data cleaning report", "",
+        "| Category | Input rows | Output rows | Missing names removed | Duplicate rows removed | Price outliers flagged | Price model status |",
+        "|---|---:|---:|---:|---:|---:|---|",
+    ]
+    comparison_lines = ["# Model comparison", ""]
+    evaluation_lines = [
+        "# Untouched test evaluation", "",
+        "WAPE is stored as a fraction in JSON; multiply by 100 for percent. Lower MAE/RMSE/WAPE are better; higher R² is better.", "",
+        "| Category | Selected model | Train rows | Validation rows | Test rows | MAE | RMSE | R² | Median AE | WAPE | Baseline MAE |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+
+    for category in ("flights", "trains", "buses", "hotels", "food", "sightseeing"):
+        row = categories.get(category, {})
+        clean = row.get("cleaning") or {}
+        n = int(clean.get("output_rows") or row.get("rows") or 0)
+
+        def missing(key: str) -> str:
+            count = clean.get(key)
+            if count is None:
+                return "—"
+            pct = (100 * count / n) if n else 0
+            return f"{count} ({pct:.2f}%)"
+
+        quality_lines.append(
+            f"| {category} | {clean.get('input_rows', '—')} | {n} | "
+            f"{missing('missing_prices')} | {missing('missing_ratings')} | "
+            f"{missing('missing_coordinates')} | {missing('missing_images')} | "
+            f"{missing('missing_booking_links')} |"
+        )
+        cleaning_lines.append(
+            f"| {category} | {clean.get('input_rows', '—')} | {n} | "
+            f"{clean.get('missing_names_removed', 0)} | {clean.get('duplicates_removed', 0)} | "
+            f"{clean.get('price_outliers_flagged', 0)} | {row.get('price_model_status', 'NOT_REPORTED')} |"
+        )
+
+        comparison = row.get("model_comparison") or []
+        comparison_lines.extend([f"## {category}", ""])
+        if not comparison:
+            reason = row.get("price_model_reason") or "No eligible price model was trained."
+            comparison_lines.extend([f"**NOT TRAINABLE** — {reason}", ""])
+        else:
+            comparison_lines.extend([
+                "| Candidate | Validation MAE | RMSE | R² | Median AE | WAPE | Fit seconds |",
+                "|---|---:|---:|---:|---:|---:|---:|",
+            ])
+            for candidate in comparison:
+                comparison_lines.append(
+                    f"| {candidate.get('model')} | {_fmt(candidate.get('mae'))} | "
+                    f"{_fmt(candidate.get('rmse'))} | {_fmt(candidate.get('r2'), 4)} | "
+                    f"{_fmt(candidate.get('median_absolute_error'))} | "
+                    f"{_fmt(candidate.get('wape'), 4)} | {_fmt(candidate.get('fit_seconds'), 4)} |"
+                )
+            comparison_lines.append("")
+
+        metrics = row.get("price_model_evaluation") or {}
+        if metrics:
+            evaluation_lines.append(
+                f"| {category} | {row.get('selected_model', 'see JSON')} | "
+                f"{metrics.get('train_rows', '—')} | {metrics.get('validation_rows', '—')} | "
+                f"{metrics.get('test_rows', '—')} | {_fmt(metrics.get('mae'))} | "
+                f"{_fmt(metrics.get('rmse'))} | {_fmt(metrics.get('r2'), 4)} | "
+                f"{_fmt(metrics.get('median_absolute_error'))} | "
+                f"{_fmt(metrics.get('wape'), 4)} | {_fmt(metrics.get('baseline_median_mae'))} |"
+            )
+        else:
+            evaluation_lines.append(
+                f"| {category} | NOT TRAINABLE | — | — | — | — | — | — | — | — | — |"
+            )
+
+    leakage_lines = [
+        "# Leakage audit", "",
+        "The current training implementation uses a three-way split. The encoder used for candidate evaluation is fitted on training rows only. Model selection uses validation metrics. The selected model is refit on train + validation, and final metrics are calculated on the held-out test rows.", "",
+        "Time-dependent flight, train and bus categories use a chronological split when at least 80% of eligible target rows have valid dates and at least eight unique dates exist. Other cases use a group-disjoint entity split. Split method, cutoffs/group counts, random seed and split sizes are stored in each category's training_metadata.", "",
+        "Train fare snapshots are retained by timestamp rather than collapsed to the latest route/class row. This enables time-aware evaluation when the source has enough distinct timestamps.", "",
+        "Limitations: chronological split quality depends on source date semantics and coverage. Categories without reliable dates fall back to entity-group splits. No external station-name crosswalk is assumed; strict route filtering fails closed rather than returning a lexical route mismatch.", "",
+    ]
+    for category, row in categories.items():
+        metadata = row.get("training_metadata") or {}
+        if metadata.get("split"):
+            leakage_lines.append(
+                f"- **{category}:** {metadata['split'].get('method')} split; "
+                f"{json.dumps(metadata.get('split_rows', {}), sort_keys=True)}"
+            )
+        elif row.get("price_model_status") == "NOT_TRAINABLE":
+            leakage_lines.append(f"- **{category}:** no price model; {row.get('price_model_reason') or 'not enough valid target data'}")
+
+    route_lines = [
+        "# Route validation report", "",
+        "- Airport resolution is restricted to airports whose IATA reference record has country IN.",
+        "- Explicit IATA codes are validated against the same India-only airport set; a non-Indian code such as GOA is rejected instead of being accepted as Genoa.",
+        "- Flight, train and bus dataset recommendations receive explicit origin/destination constraints. Dataset route fields must match both requested endpoints after conservative normalization.",
+        "- A route mismatch returns no results; it does not fall back to a semantically similar unrelated route.",
+        "- Train datasets use station codes. Without a verified city-to-station crosswalk, a city-name request may return no train rows; this is safer than inventing a match.", "",
+        "The route tests verify Pune → Goa resolves to PNQ → GOI and that non-Indian airport codes are rejected.",
+    ]
+
+    final_lines = [
+        "# Phase 1 final summary", "",
+        "This report is generated from the actual training run. A successful pipeline run is not a claim of high predictive accuracy.", "",
+        "| Category | Rows | Price model |",
+        "|---|---:|---|",
+    ]
+    for category in ("flights", "trains", "buses", "hotels", "food", "sightseeing"):
+        row = categories.get(category, {})
+        final_lines.append(
+            f"| {category} | {row.get('rows', 0)} | {row.get('price_model_status', 'NOT_REPORTED')} |"
+        )
+    final_lines.extend([
+        "",
+        "Review model_comparison.md for validation-only candidate selection and evaluation_report.md for untouched test metrics. Historical dataset prices are not live quotes.",
+    ])
+
+    documents = {
+        "dataset_quality_report.md": "\n".join(quality_lines) + "\n",
+        "data_cleaning_report.md": "\n".join(cleaning_lines) + "\n",
+        "leakage_audit.md": "\n".join(leakage_lines) + "\n",
+        "model_comparison.md": "\n".join(comparison_lines) + "\n",
+        "evaluation_report.md": "\n".join(evaluation_lines) + "\n",
+        "route_validation_report.md": "\n".join(route_lines) + "\n",
+        "final_summary.md": "\n".join(final_lines) + "\n",
+    }
+    for filename, text in documents.items():
+        (output_dir / filename).write_text(text, encoding="utf-8")
+
+    payload = {
+        "report_schema_version": 1,
+        "categories": results,
+        "notes": {
+            "wape": "Fraction in JSON; multiply by 100 for percentage.",
+            "test_set": "Final test split is not used for candidate selection.",
+            "price_semantics": "Historical dataset prices and model estimates are not live quotes.",
+        },
+    }
+    (output_dir / "phase1_report.json").write_text(
+        json.dumps(payload, indent=2, ensure_ascii=False, default=str),
+        encoding="utf-8",
+    )
+
+    csv_path = output_dir / "category_metrics.csv"
+    with csv_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=[
+            "category", "rows", "price_model_status", "selected_model",
+            "train_rows", "validation_rows", "test_rows", "mae", "rmse",
+            "r2", "median_absolute_error", "wape", "wape_percent",
+            "baseline_median_mae",
+        ])
+        writer.writeheader()
+        for category in ("flights", "trains", "buses", "hotels", "food", "sightseeing"):
+            row = categories.get(category, {})
+            metrics = row.get("price_model_evaluation") or {}
+            writer.writerow({
+                "category": category,
+                "rows": row.get("rows"),
+                "price_model_status": row.get("price_model_status"),
+                "selected_model": row.get("selected_model"),
+                **{key: metrics.get(key) for key in (
+                    "train_rows", "validation_rows", "test_rows", "mae", "rmse",
+                    "r2", "median_absolute_error", "wape", "wape_percent",
+                    "baseline_median_mae",
+                )},
+            })
+    return {name: str(output_dir / name) for name in [*documents, "phase1_report.json", "category_metrics.csv"]}
