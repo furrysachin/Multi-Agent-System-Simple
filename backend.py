@@ -22,7 +22,7 @@ from travel_planner.budget import summarize_budget, planning_envelopes, reconcil
 from travel_planner.quality import find_unsupported_prices, find_unsupported_route_claims, evidence_to_text, compact_writer_input, extract_writer_text, writer_model_candidates, build_research_fallback, sanitize_report_text
 from travel_planner.providers import collect_free_travel_context, search_public_flight_fares
 from travel_planner.busplease import search_buses
-from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_days
+from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_days, extract_traveler_count
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
 from travel_planner.agent_runtime import safe_agent_node
 from travel_planner.writer import invoke_freemodel_writer
@@ -148,7 +148,7 @@ def request_analyzer(state: TravelState):
         "return_date": return_date,
         "checkout_date": checkout_date,
         "return_date_basis": "user_provided" if return_date else ("derived_from_trip_days" if checkout_date else "not_available"),
-        "travelers": int(travelers_match.group(1)) if travelers_match else 1,
+        "travelers": traveler_count or 1,
         "budget_amount": float(budget_match.group(2).replace(",", "")) if budget_match else None,
         "budget_currency": ({"₹": "INR", "INR": "INR", "$": "USD", "USD": "USD", "€": "EUR", "EUR": "EUR", "¥": "JPY"}.get(budget_match.group(1).upper(), "INR") if budget_match else None),
         "days": trip_days,
