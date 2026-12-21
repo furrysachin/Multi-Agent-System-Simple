@@ -307,6 +307,9 @@ def test_train_loader_preserves_distinct_fare_snapshots(tmp_path, monkeypatch):
     assert len(loaded) == 2
     assert set(loaded["price"]) == {500, 550}
     assert loaded["fare_snapshot_at"].nunique() == 2
+    cleaned, report = dataset_engine.clean_frame(loaded, "trains")
+    assert len(cleaned) == 2
+    assert report["duplicates_removed"] == 0
 
 
 def test_route_filter_never_returns_unrelated_bus_routes(tmp_path, monkeypatch):
