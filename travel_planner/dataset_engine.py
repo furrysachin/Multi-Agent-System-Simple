@@ -580,6 +580,19 @@ def clean_frame(frame,category):
     }
     city_collision_rows = int(normalized_cities.isin(city_collision_keys).sum())
 
+    price_values = pd.to_numeric(out["price"], errors="coerce").dropna()
+    price_distribution = {
+        "count": int(len(price_values)),
+        "zero_count": int(price_values.eq(0).sum()),
+        "positive_count": int(price_values.gt(0).sum()),
+        "min": float(price_values.min()) if len(price_values) else None,
+        "p25": float(price_values.quantile(0.25)) if len(price_values) else None,
+        "median": float(price_values.median()) if len(price_values) else None,
+        "p75": float(price_values.quantile(0.75)) if len(price_values) else None,
+        "p95": float(price_values.quantile(0.95)) if len(price_values) else None,
+        "max": float(price_values.max()) if len(price_values) else None,
+    }
+
     missing_by_column = {}
     for column in out.columns:
         values = out[column]
@@ -640,6 +653,7 @@ def clean_frame(frame,category):
         "missing_images":int(out.image_url.eq("").sum()),
         "missing_booking_links":int(out.booking_url.eq("").sum()),
         "price_outliers_flagged":int(out.price_outlier_flag.sum()),
+        "price_distribution":price_distribution,
         "invalid_price_parse_count":invalid_price_parse_count,
         "invalid_negative_price_count":invalid_negative_price_count,
         "invalid_zero_price_count":invalid_zero_price_count,
