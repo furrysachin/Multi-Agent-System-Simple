@@ -64,7 +64,7 @@ def _provider_amount(value):
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return float(value)
     if isinstance(value, str):
-        match = re.search(r"\\d[\\d,]*(?:\\.\\d{1,2})?", value)
+        match = re.search(r"\d[\d,]*(?:\.\d{1,2})?", value)
         if match:
             try:
                 return float(match.group(0).replace(",", ""))
