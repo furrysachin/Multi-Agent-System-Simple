@@ -431,3 +431,22 @@ def test_provider_amount_parses_formatted_currency_strings():
 
     assert _provider_amount("₹1,250.50") == 1250.50
     assert _provider_amount("INR 8,000") == 8000
+
+
+def test_report_sanitizer_removes_raw_payloads_missing_fields_and_naked_urls():
+    from travel_planner.quality import sanitize_report_text
+
+    report = sanitize_report_text(
+        '## 4. Hotel Options\\n'
+        'Hotel dates not provided.\\n'
+        'See https://example.com/raw.\\n'
+        '{"transport_results": {"raw": true}}\\n'
+        '![hotel](https://example.com/photo.jpg)\\n'
+        '[Exact Hotel](https://booking.example/hotel)'
+    )
+
+    assert "not provided" not in report.casefold()
+    assert "https://example.com/raw" not in report
+    assert "transport_results" not in report
+    assert "![hotel]" not in report
+    assert "[Exact Hotel](https://booking.example/hotel)" in report
