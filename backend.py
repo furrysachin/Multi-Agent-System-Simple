@@ -187,14 +187,28 @@ def accommodation_agent(state: TravelState):
     return {"accommodation_results": (datasets.get("hotels") or {}).get("items", [])}
 
 
-def transport_agent(state: TravelState):
-    """Transport agent: historical flight, train, bus and cab dataset results."""
+def train_agent(state: TravelState):
     datasets = state.get("live_provider_context", {}).get("datasets", {})
+    return {"train_results": datasets.get("trains", {})}
+
+
+def bus_agent(state: TravelState):
+    datasets = state.get("live_provider_context", {}).get("datasets", {})
+    return {"bus_results": datasets.get("buses", {})}
+
+
+def cab_agent(state: TravelState):
+    datasets = state.get("live_provider_context", {}).get("datasets", {})
+    return {"cab_results": datasets.get("cabs", {})}
+
+
+def transport_agent(state: TravelState):
+    """Aggregate the independent flight, train, bus and cab specialist agents."""
     return {"transport_results": {
         "flights": state.get("flight_results", {}),
-        "trains": datasets.get("trains", {}),
-        "buses": datasets.get("buses", {}),
-        "cabs": datasets.get("cabs", {}),
+        "trains": state.get("train_results", {}),
+        "buses": state.get("bus_results", {}),
+        "cabs": state.get("cab_results", {}),
     }}
 
 
@@ -513,6 +527,9 @@ workflow.add_node("request_analyzer", request_analyzer)
 workflow.add_node("flight_agent", safe_agent_node("flight_agent", flight_agent, "flight_results", timeout_seconds=20, max_attempts=1, fallback={"status":"dataset_missing","items":[]}))
 workflow.add_node("free_provider_agent", safe_agent_node("dataset_loader", free_provider_agent, "live_provider_context", timeout_seconds=45, max_attempts=1, fallback={"mode":"offline_datasets_only","datasets":{}}))
 workflow.add_node("accommodation_agent", accommodation_agent)
+workflow.add_node("train_agent", train_agent)
+workflow.add_node("bus_agent", bus_agent)
+workflow.add_node("cab_agent", cab_agent)
 workflow.add_node("transport_agent", transport_agent)
 workflow.add_node("food_agent", food_agent)
 workflow.add_node("sightseeing_agent", sightseeing_agent)
@@ -523,8 +540,9 @@ workflow.add_node("verification_agent", verification_agent)
 workflow.add_edge(START, "request_analyzer")
 for specialist in ["flight_agent", "free_provider_agent", "budget_agent"]:
     workflow.add_edge("request_analyzer", specialist)
-for specialist in ["accommodation_agent", "transport_agent", "food_agent", "sightseeing_agent"]:
+for specialist in ["accommodation_agent", "train_agent", "bus_agent", "cab_agent", "food_agent", "sightseeing_agent"]:
     workflow.add_edge(["flight_agent", "free_provider_agent", "budget_agent"], specialist)
+workflow.add_edge(["flight_agent", "train_agent", "bus_agent", "cab_agent"], "transport_agent")
 workflow.add_edge(["accommodation_agent", "transport_agent", "food_agent", "sightseeing_agent"], "budget_reconcile_agent")
 workflow.add_edge("budget_reconcile_agent", "final_agent")
 workflow.add_edge("final_agent", "verification_agent")
