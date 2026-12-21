@@ -234,9 +234,9 @@ def test_fallback_does_not_promote_generic_web_articles_to_places_or_hotels():
             "departure_date": "2027-01-05", "return_date": "2027-01-06",
             "nights": 1, "travelers": 1,
         },
-        "sightseeing_results": "1. Google directions API documentation\\nSource: https://example.com/docs",
-        "food_results": "1. Restaurant menu guide\\nSource: https://example.com/menu",
-        "accommodation_results": "1. Booking API documentation\\nSource: https://example.com/hotels",
+        "sightseeing_results": "1. Google directions API documentation\nSource: https://example.com/docs",
+        "food_results": "1. Restaurant menu guide\nSource: https://example.com/menu",
+        "accommodation_results": "1. Booking API documentation\nSource: https://example.com/hotels",
     })
     assert "Google directions API documentation" not in report
     assert "Restaurant menu guide" not in report
@@ -437,11 +437,11 @@ def test_report_sanitizer_removes_raw_payloads_missing_fields_and_naked_urls():
     from travel_planner.quality import sanitize_report_text
 
     report = sanitize_report_text(
-        '## 4. Hotel Options\\n'
-        'Hotel dates not provided.\\n'
-        'See https://example.com/raw.\\n'
-        '{"transport_results": {"raw": true}}\\n'
-        '![hotel](https://example.com/photo.jpg)\\n'
+        '## 4. Hotel Options\n'
+        'Hotel dates not provided.\n'
+        'See https://example.com/raw.\n'
+        '{"transport_results": {"raw": true}}\n'
+        '![hotel](https://example.com/photo.jpg)\n'
         '[Exact Hotel](https://booking.example/hotel)'
     )
 
