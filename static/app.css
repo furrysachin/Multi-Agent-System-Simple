@@ -385,3 +385,19 @@ textarea::placeholder { color: #a1a7a1; }
   font-size: 11px;
   line-height: 1.5;
 }
+
+
+/* Compact menu evidence inside real restaurant cards. */
+.place-card-menu {
+  margin: 9px 0;
+  padding: 9px 10px;
+  border: 1px solid #e5ebe5;
+  border-radius: 9px;
+  background: #f8faf8;
+  color: #34483a;
+  font-size: 11px;
+}
+.place-card-menu > strong { display: block; margin-bottom: 5px; }
+.place-card-menu ul { margin: 4px 0 7px; padding-left: 17px; }
+.place-card-menu li { margin: 3px 0; line-height: 1.4; }
+.place-card-menu small { color: #778179; font-size: 9px; }
