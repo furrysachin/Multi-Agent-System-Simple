@@ -660,8 +660,10 @@ def build_research_fallback(state: dict) -> str:
         for hotel in ((provider.get(key) or {}).get("hotels") or [])
     )
     route = provider.get("road_route") or {}
-    if map_has_coordinates or (isinstance(route.get("geometry"), dict) and route["geometry"].get("coordinates")):
-        lines.append("Map pins and routes use provider-returned coordinates and road geometry.")
+    if map_has_coordinates:
+        lines.append("Map pins use provider-returned coordinates.")
+    if isinstance(route.get("geometry"), dict) and route["geometry"].get("coordinates"):
+        lines.append("Road lines use provider-returned route geometry.")
     if route.get("status") in {"route_geometry", "route_estimate"}:
         lines.append(f"Road route source: {route.get('provider') or 'routing provider'}.")
 
