@@ -14,7 +14,6 @@ import psycopg
 from psycopg.rows import dict_row
 from dotenv import load_dotenv
 from langchain_core.messages import AnyMessage, HumanMessage, AIMessage, SystemMessage
-from langchain_openai import ChatOpenAI
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.postgres import PostgresSaver
 
@@ -43,18 +42,6 @@ os.environ["REQUESTS_CA_BUNDLE"] = certifi.where()
 FREEMODEL_API_KEY = os.getenv("FREEMODEL_API_KEY")
 if not FREEMODEL_API_KEY:
     raise ValueError("FREEMODEL_API_KEY is missing. Add it to .env.")
-
-llm = ChatOpenAI(
-    model=os.getenv("FREEMODEL_MODEL", "deepseek-v4.1-flash-1017"),
-    base_url=os.getenv("FREEMODEL_BASE_URL", "https://freemodel.in/v1"),
-    api_key=FREEMODEL_API_KEY,
-    temperature=0,
-    streaming=True,
-    max_retries=2,
-    max_tokens=2048,
-    timeout=60,
-)
-
 
 def _invoke_writer(messages, on_token=None):
     """Use the documented FreeModel chat endpoint with bounded model failover."""
