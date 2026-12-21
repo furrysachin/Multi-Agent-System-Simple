@@ -89,7 +89,7 @@ def train_category(category):
         final_model=RandomForestRegressor(n_estimators=120,random_state=42,min_samples_leaf=2,n_jobs=-1).fit(features,price_rows.price)
         price_model={"columns":list(features.columns),"model":final_model,"evaluation":metrics}
     joblib.dump({"category":category,"vectorizer":vectorizer,"ranker":ranker,"records":__import__("json").loads(frame.to_json(orient="records",date_format="iso")),"rows":len(frame),"price_model":price_model},MODELS/f"{category}.joblib",compress=3)
-    return {"category":category,"status":"trained","rows":len(frame),"cleaning":stats}
+    return {"category":category,"status":"trained","rows":len(frame),"cleaning":stats,"price_model_evaluation":(price_model or {}).get("evaluation") }
 def train_all(): return [train_category(c) for c in CATEGORIES]
 def recommend(category,query,city=None,budget=None,limit=8):
     path=MODELS/f"{category}.joblib"
