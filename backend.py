@@ -19,7 +19,7 @@ from langgraph.checkpoint.postgres import PostgresSaver
 
 from tools.flight_tool import parse_route
 from travel_planner.budget import summarize_budget, planning_envelopes, reconcile_provider_costs
-from travel_planner.quality import find_unsupported_prices, find_unsupported_route_claims, evidence_to_text, compact_writer_input, extract_writer_text, writer_model_candidates, build_research_fallback
+from travel_planner.quality import find_unsupported_prices, find_unsupported_route_claims, evidence_to_text, compact_writer_input, extract_writer_text, writer_model_candidates, build_research_fallback, sanitize_report_text
 from travel_planner.providers import collect_free_travel_context, search_public_flight_fares
 from travel_planner.busplease import search_buses
 from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_days
@@ -510,6 +510,28 @@ def verification_agent(state: TravelState):
                 line for line in final_answer.splitlines()
                 if marker not in line.casefold()
             )
+
+    # Keep the report clean even when the synthesis model emits raw payloads or placeholders.
+    final_answer = sanitize_report_text(final_answer)
+    required_sections = [
+        f"## {number}. {heading}" for number, heading in [
+            (1, "Trip Overview"), (2, "Destination Highlights"),
+            (3, "Outbound and Return Transport"), (4, "Hotel Options"),
+            (5, "Sightseeing"), (6, "Restaurants and Cafes"),
+            (7, "Interactive Map"), (8, "Day-wise Itinerary"),
+            (9, "Local Transport"), (10, "Complete Group Budget"),
+            (11, "Sources and Verification"),
+        ]
+    ]
+    if not all(section in final_answer for section in required_sections):
+        final_answer = sanitize_report_text(build_research_fallback(state))
+    expected_title = f"# {context.get('origin_city')} → {context.get('destination_city')}"
+    lines = final_answer.splitlines()
+    if lines and lines[0].startswith("# "):
+        lines[0] = expected_title
+    else:
+        lines.insert(0, expected_title)
+    final_answer = "\n".join(lines).strip()
     return {"verification_warnings": warnings, "final_answer": final_answer}
 
 workflow = StateGraph(TravelState)
