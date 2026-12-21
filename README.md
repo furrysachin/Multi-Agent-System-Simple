@@ -53,7 +53,6 @@ The graph does not run date-specific searches until origin, destination and a us
 
 | Need | Current capability | What is still required |
 |---|---|---|
-| Flight fares | API.SH Skyscanner public search | Displayed offers are read-only and can change; route IATA codes and travel dates are required |
 | Flight fares | API.SH Skyscanner public search; Amadeus TEST fallback | Public displayed prices are read-only and can change; Amadeus TEST is cached/limited |
 | Hotels | API.SH Skyscanner date search + Booking.com search and exact-date room-rate lookup | Booking.com room rates are queried for the requested dates, adults and rooms; taxes, availability, cancellation and meal plan are shown only when returned. Public rates can change; no in-app booking or guarantee |
 | Indian train schedules | API.SH Indian Railways adapter (station search + trains between stations) | API.SH account has 1,000 free credits/month across supported endpoints; public timetable/indicative fares only, no seats, PNR or booking |
