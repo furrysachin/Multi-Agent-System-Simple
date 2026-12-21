@@ -556,6 +556,28 @@ def clean_frame(frame,category):
             out.loc[out["is_popular"], "search_text"]
             + " popular famous highly reviewed landmark must see"
         )
+    normalized_names = out["name"].fillna("").astype(str).str.casefold().str.replace(
+        r"[^a-z0-9]+", " ", regex=True
+    ).str.strip()
+    name_variant_counts = pd.DataFrame({
+        "normalized": normalized_names,
+        "original": out["name"].fillna("").astype(str),
+    }).groupby("normalized")["original"].nunique()
+    name_collision_keys = set(name_variant_counts[name_variant_counts > 1].index)
+    name_collision_rows = int(normalized_names.isin(name_collision_keys).sum())
+
+    normalized_cities = out["city"].fillna("").astype(str).str.casefold().str.replace(
+        r"[^a-z0-9]+", " ", regex=True
+    ).str.strip()
+    city_variant_counts = pd.DataFrame({
+        "normalized": normalized_cities,
+        "original": out["city"].fillna("").astype(str),
+    }).groupby("normalized")["original"].nunique()
+    city_collision_keys = set(
+        city_variant_counts[(city_variant_counts > 1) & city_variant_counts.index.to_series().ne("")].index
+    )
+    city_collision_rows = int(normalized_cities.isin(city_collision_keys).sum())
+
     missing_by_column = {}
     for column in out.columns:
         values = out[column]
@@ -629,6 +651,10 @@ def clean_frame(frame,category):
         },
         "missing_critical_by_field":missing_critical_by_field,
         "valid_but_incomplete_rows":int(row_has_optional_missing.sum()),
+        "name_normalization_collision_groups":len(name_collision_keys),
+        "name_normalization_collision_rows":name_collision_rows,
+        "city_normalization_collision_groups":len(city_collision_keys),
+        "city_normalization_collision_rows":city_collision_rows,
     }
 def train_category(category):
     if category not in CATEGORIES:
