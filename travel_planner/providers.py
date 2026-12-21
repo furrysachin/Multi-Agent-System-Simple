@@ -154,6 +154,118 @@ def _apish_get(path: str, params: dict) -> dict:
 
 
 
+def _valid_http_url(value: Any) -> str | None:
+    return value.strip() if isinstance(value, str) and value.strip().startswith(("https://", "http://")) else None
+
+
+def _photo_url(value: Any) -> str | None:
+    if isinstance(value, str):
+        return _valid_http_url(value)
+    if isinstance(value, dict):
+        for key in ("photo_url_large", "photo_url", "url", "image_url", "thumbnail_url", "thumbnail"):
+            candidate = _valid_http_url(value.get(key))
+            if candidate:
+                return candidate
+    return None
+
+
+def search_google_maps_photos(place: dict[str, Any], destination: str, limit: int = 5) -> dict[str, Any]:
+    """Fetch real Google Maps gallery photo URLs for one provider-returned place."""
+    if not os.getenv("APISH_API_KEY"):
+        return {"status": "not_configured", "provider": "API.SH Google Maps Photos"}
+    params: dict[str, Any] = {"gl": "IN", "hl": "en", "limit": max(1, min(limit, 10)), "raw": 0}
+    for key in ("feature_id", "business_id", "place_id", "cid"):
+        value = place.get(key)
+        if isinstance(value, str) and value.strip():
+            params[key] = value.strip()
+            break
+    if not any(key in params for key in ("feature_id", "business_id", "place_id", "cid")):
+        name = place.get("name") or place.get("title")
+        if not name:
+            return {"status": "not_requested", "provider": "API.SH Google Maps Photos"}
+        params["q"] = f"{name}, {destination}"
+    data = _apish_get("/google-maps/v1/photos", params)
+    photos = data.get("photos") or data.get("photo_results") or data.get("images") or []
+    urls = []
+    for photo in photos:
+        url = _photo_url(photo)
+        if url and url not in urls:
+            urls.append(url)
+    return {
+        "status": "photo_results" if urls else "no_photos_found",
+        "provider": "API.SH Google Maps Photos",
+        "photo_urls": urls,
+        "cached": data.get("cached"),
+        "source_fetched_at": data.get("fetched_at"),
+        "credits_used": data.get("credits_used"),
+        "retrieved_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def get_google_maps_routes_to_places(origin: str, places: list[dict[str, Any]],
+                                     mode: str = "driving", limit: int = 8) -> dict[str, Any]:
+    """Get sourced point-to-point route estimates from one explicit anchor to provider coordinates."""
+    if not os.getenv("APISH_API_KEY"):
+        return {"status": "not_configured", "provider": "API.SH Google Maps", "routes": []}
+    if mode not in {"driving", "walking", "cycling", "transit"}:
+        return {"status": "invalid_mode", "provider": "API.SH Google Maps", "routes": []}
+    selected = []
+    for place in places:
+        if not isinstance(place, dict):
+            continue
+        try:
+            lat = float(place.get("latitude", place.get("lat")))
+            lon = float(place.get("longitude", place.get("lng", place.get("lon"))))
+        except (TypeError, ValueError):
+            continue
+        if -90 <= lat <= 90 and -180 <= lon <= 180:
+            selected.append((place, f"{lat},{lon}"))
+        if len(selected) >= max(1, min(limit, 8)):
+            break
+    if not selected:
+        return {"status": "no_coordinate_destinations", "provider": "API.SH Google Maps",
+                "origin_reference": origin, "mode": mode, "routes": []}
+    data = _apish_get("/google-maps/v1/distance-matrix", {
+        "origins": origin,
+        "destinations": "|".join(coords for _, coords in selected),
+        "mode": mode, "gl": "IN", "hl": "en", "raw": 0,
+    })
+    rows = data.get("rows") or []
+    elements = (rows[0].get("elements") or []) if rows else []
+    resolved_origin = (data.get("origin_points") or [{}])[0]
+    routes = []
+    for index, (place, coordinates) in enumerate(selected):
+        element = elements[index] if index < len(elements) else {}
+        routes.append({
+            "place_name": place.get("name") or place.get("title"),
+            "destination_coordinates": coordinates,
+            "origin": resolved_origin.get("name") or origin,
+            "destination": element.get("destination") or place.get("name"),
+            "mode": mode,
+            "status": "route_estimate" if element.get("status") == "ok" else "no_route",
+            "distance": element.get("distance"),
+            "distance_m": element.get("distance_m"),
+            "duration": element.get("duration"),
+            "duration_s": element.get("duration_s"),
+            "duration_typical": element.get("duration_typical"),
+            "route_summary": element.get("route_summary"),
+            "provider": "API.SH Google Maps",
+        })
+    return {
+        "status": "route_results" if any(route["status"] == "route_estimate" for route in routes) else "no_routes_found",
+        "provider": "API.SH Google Maps",
+        "origin_reference": resolved_origin.get("name") or origin,
+        "origin_address": resolved_origin.get("address"),
+        "mode": mode,
+        "routes": routes,
+        "cached": data.get("cached"),
+        "source_fetched_at": data.get("fetched_at"),
+        "credits_used": data.get("credits_used"),
+        "retrieved_at": datetime.now(timezone.utc).isoformat(),
+        "note": "Point-to-point route estimates from the explicit reference point; not a hotel-origin route or guaranteed future ETA.",
+    }
+
+
 def search_google_maps_places(destination: str, category: str, limit: int = 8) -> dict[str, Any]:
     """Public Google Maps business search via API.SH for cafes, restaurants or attractions."""
     if not os.getenv("APISH_API_KEY"):
@@ -417,4 +529,59 @@ def collect_free_travel_context(origin: str | None, destination: str,
         for future in as_completed(futures):
             name, value = future.result()
             result[name] = value
+    # Enrich a small, bounded set of Google Maps results with actual gallery photos.
+    # Search thumbnails are reused first; the dedicated photos endpoint is called only when needed.
+    if os.getenv("APISH_API_KEY"):
+        for category, max_photos in (("attractions", 2), ("restaurants", 1), ("cafes", 1)):
+            payload = result.get(category) or {}
+            if payload.get("status") != "place_results":
+                continue
+            for place in (payload.get("places") or [])[:max_photos]:
+                if not isinstance(place, dict):
+                    continue
+                existing = (
+                    _photo_url(place.get("thumbnail"))
+                    or _photo_url(place.get("thumbnail_url"))
+                    or _photo_url(place.get("image_url"))
+                    or _photo_url(place.get("image"))
+                    or _photo_url(place.get("photos_sample"))
+                )
+                if existing:
+                    place["provider_photo_url"] = existing
+                    continue
+                try:
+                    photo_result = search_google_maps_photos(place, destination, limit=5)
+                    urls = photo_result.get("photo_urls") or []
+                    if urls:
+                        place["provider_photo_url"] = urls[0]
+                        place["photo_provider"] = photo_result.get("provider")
+                        place["photo_retrieved_at"] = photo_result.get("retrieved_at")
+                except (requests.RequestException, ValueError, KeyError, TypeError, RuntimeError):
+                    continue
+
+    # For Goa, use the exact arrival airport as an explicit reference point.
+    # Never silently describe airport-to-attraction routes as hotel-to-attraction routes.
+    if destination_iata == "GOI" and os.getenv("APISH_API_KEY"):
+        attraction_payload = result.get("attractions") or {}
+        attractions = attraction_payload.get("places") or []
+        if attraction_payload.get("status") == "place_results" and attractions:
+            anchor = "Goa International Airport (Dabolim), Goa, India"
+            try:
+                route_result = get_google_maps_routes_to_places(anchor, attractions, mode="driving", limit=8)
+                result["sightseeing_routes"] = route_result
+                route_by_name = {
+                    route.get("place_name"): route
+                    for route in route_result.get("routes", [])
+                    if route.get("status") == "route_estimate"
+                }
+                for place in attractions:
+                    if isinstance(place, dict):
+                        route = route_by_name.get(place.get("name") or place.get("title"))
+                        if route:
+                            place["route_from_reference"] = route
+            except (requests.RequestException, ValueError, KeyError, TypeError, RuntimeError) as exc:
+                result["sightseeing_routes"] = {
+                    "status": "provider_error", "provider": "API.SH Google Maps",
+                    "origin_reference": anchor, "reason": str(exc)[:180], "routes": [],
+                }
     return result
