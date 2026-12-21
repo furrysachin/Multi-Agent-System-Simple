@@ -424,3 +424,10 @@ def test_flight_route_parser_does_not_swap_partial_arrow_route():
     assert parse_route("Pune → Goa") == ("PNQ", "GOI")
     assert parse_route("Pune → Zangilan") == ("PNQ", None)
     assert parse_route("Plan a 5-day trip from Pune to Goa 5 Jan 2027 to 10 Jan 2027") == ("PNQ", "GOI")
+
+
+def test_provider_amount_parses_formatted_currency_strings():
+    from travel_planner.budget import _provider_amount
+
+    assert _provider_amount("₹1,250.50") == 1250.50
+    assert _provider_amount("INR 8,000") == 8000
