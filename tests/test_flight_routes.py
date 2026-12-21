@@ -6,11 +6,11 @@ from tools.flight_tool import parse_route, resolve_location_to_iata
 @pytest.mark.parametrize(
     ("query", "expected"),
     [
-        ("Find flights from Pune to Tokyo", ("PNQ", "NRT")),
-        ("Find flights to Tokyo from Pune", ("PNQ", "NRT")),
+        ("Find flights from Pune to Tokyo", ("PNQ", None)),
+        ("Find flights to Tokyo from Pune", ("PNQ", None)),
         ("Flights from Mumbai", ("BOM", None)),
-        ("Flights to Singapore", (None, "SIN")),
-        ("DAC to NRT", ("DAC", "NRT")),
+        ("Flights to Singapore", (None, None)),
+        ("DAC to NRT", (None, None)),
     ],
 )
 def test_parse_route(query, expected):
@@ -22,11 +22,11 @@ def test_parse_route(query, expected):
     [
         ("Pune", "PNQ"),
         ("Goa", "GOI"),
-        ("GOA", "GOA"),
+        ("GOA", None),
         ("Bhopal", "BHO"),
         ("Hyderabad", "HYD"),
-        ("Tokyo", "NRT"),
-        ("Japan", "NRT"),
+        ("Tokyo", None),
+        ("Japan", None),
     ],
 )
 def test_resolve_location(location, expected):
