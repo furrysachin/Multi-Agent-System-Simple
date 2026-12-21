@@ -12,7 +12,7 @@ BASE_DIR = Path(__file__).resolve().parent
 
 app = FastAPI(
     title="Travel AI Assistant",
-    description="Research and itinerary planning assistant. It does not book travel.",
+    description="Offline dataset-based travel planner with FreeModel reasoning. It does not book travel.",
     version="1.2.0",
 )
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
@@ -30,7 +30,7 @@ async def home():
 
 @app.get("/health")
 async def health():
-    # Liveness only: this does not assert that external APIs or PostgreSQL are reachable.
+    # Liveness only: this does not assert that PostgreSQL or FreeModel are reachable.
     return {"status": "ok", "service": "travel-assistant"}
 
 
@@ -48,7 +48,7 @@ async def chat(request: ChatRequest):
         logging.exception("Travel assistant request failed")
         raise HTTPException(
             status_code=502,
-            detail="The travel assistant could not complete this request. Check server logs and provider configuration.",
+            detail="The travel assistant could not complete this request. Check server logs and FreeModel/PostgreSQL configuration.",
         ) from exc
 
 
