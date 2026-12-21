@@ -51,7 +51,8 @@ def test_provider_budget_uses_tax_inclusive_hotel_and_live_bus_fares():
     transport_line = next(item for item in result.items if item.category == "round_trip_transport")
     assert hotel_line.amount == 1120
     assert transport_line.amount == 2700
-    assert result.items[0].source_url == "https://example.com/hotel-a"
+    assert hotel_line.source_url == "https://example.com/hotel-a"
+    assert transport_line.source_url == "https://busplease.com/a"
 
 
 def test_provider_budget_does_not_invent_missing_costs_or_remaining():
