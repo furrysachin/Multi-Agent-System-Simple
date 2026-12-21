@@ -325,7 +325,7 @@ function renderFlightCards(container, flights) {
     return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleString();
   };
   const durationText = (minutes) => {
-    if (!Number.isFinite(Number(minutes))) return '';
+    if (minutes == null || minutes === '' || !Number.isFinite(Number(minutes))) return '';
     const hours = Math.floor(Number(minutes) / 60);
     const mins = Number(minutes) % 60;
     return hours ? hours + 'h ' + mins + 'm' : mins + 'm';
@@ -369,7 +369,7 @@ function renderFlightCards(container, flights) {
       if (Array.isArray(leg.flight_numbers) && leg.flight_numbers.length) details.push(leg.flight_numbers.join(', '));
       const duration = durationText(leg.duration_minutes);
       if (duration) details.push(duration);
-      if (Number.isFinite(Number(leg.stops))) details.push(Number(leg.stops) === 0 ? 'Direct' : Number(leg.stops) + ' stop(s)');
+      if (leg.stops != null && leg.stops !== '' && Number.isFinite(Number(leg.stops))) details.push(Number(leg.stops) === 0 ? 'Direct' : Number(leg.stops) + ' stop(s)');
       if (details.length) {
         const meta = document.createElement('p');
         meta.textContent = details.join(' · ');
@@ -393,7 +393,7 @@ function renderFlightCards(container, flights) {
         fare.textContent = offer.price_formatted ||
           (offer.price != null ? (flight.currency || 'INR') + ' ' + Number(offer.price).toLocaleString() : '');
         row.append(site, fare);
-        if (Number.isFinite(Number(offer.quote_age_minutes))) {
+        if (offer.quote_age_minutes != null && offer.quote_age_minutes !== '' && Number.isFinite(Number(offer.quote_age_minutes))) {
           const age = document.createElement('small');
           age.textContent = 'Quote age: ' + Math.round(Number(offer.quote_age_minutes)) + ' min';
           row.append(age);
