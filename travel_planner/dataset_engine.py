@@ -19,9 +19,9 @@ from sklearn.preprocessing import OneHotEncoder
 ROOT=Path(__file__).resolve().parents[1]
 DATA_ROOT=Path(os.getenv("TRAVEL_DATA_DIR", str(ROOT/"data"))).expanduser().resolve()
 RAW=DATA_ROOT/"raw"; PROCESSED=DATA_ROOT/"processed"; MODELS=DATA_ROOT/"models"/"travel"
-CATEGORIES=("hotels","flights","trains","buses","food","sightseeing","cabs")
+CATEGORIES=("hotels","flights","trains","buses","food","sightseeing")
 ALIASES={
-"name":["name","hotel_name","property_name","restaurant_name","train_name","place_name","place","attraction","bus_name","operator","bus_type","route_name","route","airline","cab_type","vehicle_type","service_type","title"],
+"name":["name","hotel_name","property_name","restaurant_name","train_name","place_name","place","attraction","bus_name","operator","bus_type","route_name","route","airline","vehicle_type","service_type","title"],
 "city":["city","city_y","destination_city","source_city","location_city","place","state"],
 "location":["address","locality","location","area","destination","station_name","source_station","destination_station","pickup_location"],
 "price":["price","fare","ticket_price","entry_fee","entrance_fee","admission_fee","cost","approx_cost_for_two","average_cost_for_two","price_per_night","hotel_price","avg_price","fare_amount","fare_inr","fare_min","fare_max","total_fare","base_fare","amount"],
@@ -71,7 +71,6 @@ def clean_frame(frame,category):
         "buses":["bus_type","is_ac","is_sleeper","departure_date","scrape_date","duration_min","fare_max","num_reviews","seats_available","total_seats","via","service_id"],
         "food":["country_code","country","cuisines","average_cost_for_two","approx_cost_for_two","votes","online_order","table_booking","restaurant_type","price_range"],
         "sightseeing":["place","entry_fee","review_count","visit_duration","state"],
-        "cabs":["vehicle_type","pickup_location","drop_location","surge_multiplier","distance","ride_type"],
     }
     lookup={re.sub(r"[^a-z0-9]+","_",str(col).strip().lower()).strip("_"):str(col) for col in frame.columns}
     for extra in extras.get(category,[]):
@@ -100,7 +99,7 @@ def clean_frame(frame,category):
         if availability_field in out:
             out[f"{availability_field}_at_scrape"]=out.pop(availability_field)
     out["category_detail"]=out["category"]
-    out["category"]={"hotels":"hotel","flights":"flight","trains":"train","buses":"bus","food":"restaurant","sightseeing":"attraction","cabs":"cab"}[category]
+    out["category"]={"hotels":"hotel","flights":"flight","trains":"train","buses":"bus","food":"restaurant","sightseeing":"attraction"}[category]
     out.loc[~out.rating.between(0,5),"rating"]=np.nan
     out.loc[~out.latitude.between(6,38),"latitude"]=np.nan
     out.loc[~out.longitude.between(68,98),"longitude"]=np.nan
@@ -136,7 +135,6 @@ def train_category(category):
             "buses":["origin","destination","operator","category_detail","departure_time","arrival_time","duration"],
             "food":["city","location","category_detail"],
             "sightseeing":["city","location","category_detail"],
-            "cabs":["city","origin","destination","vehicle_type","category_detail","surge_multiplier"],
         }[category]
         feature_columns=[column for column in price_features if column in sample.columns] or ["category"]
         feature_frame=sample[feature_columns].fillna("").astype(str)
