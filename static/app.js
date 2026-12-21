@@ -450,7 +450,7 @@ function renderPlaceCards(container, places, route = null) {
     mapSection.append(mapWrap);
     const map = window.L.map(mapNode, { scrollWheelZoom: false });
     window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',
       maxZoom: 19
     }).addTo(map);
     const localBounds = [];
