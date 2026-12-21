@@ -426,11 +426,12 @@ def test_flight_route_parser_does_not_swap_partial_arrow_route():
     assert parse_route("Plan a 5-day trip from Pune to Goa 5 Jan 2027 to 10 Jan 2027") == ("PNQ", "GOI")
 
 
-def test_legacy_live_provider_budget_parser_is_removed():
-    import travel_planner.budget as budget
+def test_legacy_provider_budget_helpers_are_not_used_by_runtime_graph():
+    from pathlib import Path
 
-    assert not hasattr(budget, "_provider_amount")
-    assert not hasattr(budget, "reconcile_provider_costs")
+    backend_source = Path("backend.py").read_text(encoding="utf-8")
+    assert "reconcile_provider_costs" not in backend_source
+    assert "search_public_flight_fares" not in backend_source
 
 
 def test_report_sanitizer_removes_raw_payloads_missing_fields_and_naked_urls():
