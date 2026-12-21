@@ -632,9 +632,36 @@ def build_research_fallback(state: dict) -> str:
         "## 7. Interactive Map",
         "",
     ])
-    if attractions or food or hotels:
-        lines.append("The map is populated from the coordinates returned for the displayed provider cards.")
+    def has_coordinates(item: object) -> bool:
+        if not isinstance(item, dict):
+            return False
+        gps = item.get("gps_coordinates") or item.get("coordinates") or item.get("location") or {}
+        if isinstance(gps, dict):
+            lat = gps.get("latitude", gps.get("lat")) or item.get("latitude", item.get("lat"))
+            lon = gps.get("longitude", gps.get("lng", gps.get("lon"))) or item.get("longitude", item.get("lng", item.get("lon")))
+        elif isinstance(gps, (list, tuple)) and len(gps) >= 2:
+            lat, lon = gps[0], gps[1]
+        else:
+            lat = item.get("latitude", item.get("lat"))
+            lon = item.get("longitude", item.get("lng", item.get("lon")))
+        try:
+            return lat is not None and lon is not None and -90 <= float(lat) <= 90 and -180 <= float(lon) <= 180
+        except (TypeError, ValueError):
+            return False
+
+    map_has_coordinates = any(
+        has_coordinates(place)
+        for key in ("attractions", "cafes", "restaurants", "indiarestros_restaurants",
+                    "bookingcom_attractions", "airports", "railway_stations")
+        for place in ((provider.get(key) or {}).get("places") or [])
+    ) or any(
+        has_coordinates(hotel)
+        for key in ("bookingcom_hotels", "public_hotel_offers")
+        for hotel in ((provider.get(key) or {}).get("hotels") or [])
+    )
     route = provider.get("road_route") or {}
+    if map_has_coordinates or (isinstance(route.get("geometry"), dict) and route["geometry"].get("coordinates")):
+        lines.append("Map pins and routes use provider-returned coordinates and road geometry.")
     if route.get("status") in {"route_geometry", "route_estimate"}:
         lines.append(f"Road route source: {route.get('provider') or 'routing provider'}.")
 
