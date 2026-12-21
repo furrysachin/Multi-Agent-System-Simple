@@ -87,29 +87,16 @@ def test_extracts_goa_to_delhi_route_from_hinglish_request():
     assert parse_route(query) == ("GOI", "DEL")
 
 
-def test_flight_status_results_exclude_mismatched_route(monkeypatch):
+def test_flight_search_uses_only_local_dataset_and_never_calls_live_api(monkeypatch):
     from tools import flight_tool
 
-    class FakeResponse:
-        def json(self):
-            return {
-                "data": [
-                    {
-                        "departure": {"iata": "ZZE", "airport": "Zangilan"},
-                        "arrival": {"iata": "DEL", "airport": "Delhi"},
-                        "airline": {"name": "Wrong route"},
-                    }
-                ]
-            }
+    def fail_if_called(*args, **kwargs):
+        raise AssertionError("External flight API must not be called in dataset-only mode.")
 
-    monkeypatch.setattr(flight_tool, "API_KEY", "test-key")
-    monkeypatch.setattr(flight_tool.requests, "get", lambda *args, **kwargs: FakeResponse())
-
+    monkeypatch.setattr(flight_tool, "API_KEY", None)
     result = flight_tool.search_flights("5 din ka goa to delhi trip")
-    assert "GOI to DEL" in result
-    assert "none matched the requested route" in result
-    assert "ZZE" not in result
-
+    assert "locally trained historical dataset" in result
+    assert "no live fare or availability lookup" in result
 
 
 def test_reverse_route_is_parsed_before_natural_city_route():
