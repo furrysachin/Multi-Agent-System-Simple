@@ -881,15 +881,21 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "budget_reconcile_agent": "Provider-backed budget reconciliation",
     }
     provider_stage = {"flight_agent", "free_provider_agent", "budget_agent"}
-    specialist_stage = set(stage_names) - provider_stage
+    specialist_stage = {"accommodation_agent", "transport_agent", "food_agent", "sightseeing_agent"}
+    reconcile_stage = {"budget_reconcile_agent"}
     for agent, label in stage_names.items():
         is_provider_stage = agent in provider_stage
+        queued_message = (
+            " queued until provider results are ready." if agent in specialist_stage
+            else " queued until specialist results are normalized."
+        )
         yield {
             "type": "status", "stage": "research", "agent": agent,
             "status": "running" if is_provider_stage else "queued",
-            "content": label + (" started in parallel." if is_provider_stage else " queued until provider results are ready."),
+            "content": label + (" started in parallel." if is_provider_stage else queued_message),
         }
     specialists_started = False
+    reconcile_started = False
     for mode, chunk in travel_graph.stream(_initial_state(user_input), config=config, stream_mode=["messages", "updates", "custom"]):
         if mode == "custom" and isinstance(chunk, dict):
             if chunk.get("type") == "token" and chunk.get("content"):
@@ -922,6 +928,13 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     yield {
                         "type": "status", "stage": "research", "agent": specialist,
                         "status": "running", "content": stage_names[specialist] + " started from structured provider results.",
+                    }
+            if specialist_stage.issubset(completed) and not reconcile_started:
+                reconcile_started = True
+                for specialist in reconcile_stage:
+                    yield {
+                        "type": "status", "stage": "research", "agent": specialist,
+                        "status": "running", "content": stage_names[specialist] + " started after specialist normalization.",
                     }
             required = set(stage_names)
             if required.issubset(completed):
