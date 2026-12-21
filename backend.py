@@ -469,7 +469,8 @@ OUTPUT CONTRACT:
 - Mention only hotels present in the evidence. Do not call a listing an available room unless the evidence explicitly says so. Exact-date totals must not be confused with per-night prices.
 - Mention only places present in the evidence. Ratings, opening hours, ticket prices, restaurant prices and distances must be copied exactly from matching evidence fields.
 - Use provider-backed numeric prices only. Do not create estimates, allocations, averages, totals or remaining budget from missing categories. Show the user-provided group budget and per-person budget if supplied. If provider costs are partial, label their sum "partial provider-backed subtotal" and never present it as the full trip cost. Show a remaining balance only when the budget evidence marks it complete.
-- Do not output Markdown links, URLs, raw JSON, code blocks, API payloads, citation counters, source dumps, model names, diagnostics, "not available", "not provided", "not verified", "unknown", or generic fallback disclaimers. Missing fields must simply be omitted.
+- Do not output raw URLs, raw JSON, code blocks, API payloads, citation counters, source dumps, model names, API gateway labels, diagnostics, "not available", "not provided", "not verified", "unknown", or generic fallback disclaimers. Missing fields must simply be omitted.
+- In Sources and Verification, use only the human-readable names in evidence.sources. Never expose internal API gateway names or raw provider keys.
 - Do not output Markdown image embeds or HTML image tags. The client renders the exact provider photo on the matching structured hotel/place card.
 - Do not claim that the map, a photo, a booking or a ticket exists unless the structured evidence supports it. The client renders provider-backed cards, photos and map pins separately.
 - Keep the language polished, concise and specific. No generic filler, no duplicated facts, no extra sections and no text outside the report.
