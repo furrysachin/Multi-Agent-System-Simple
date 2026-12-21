@@ -377,6 +377,7 @@ def _writer_safe_nested(value: object):
         allowed = {
             "name", "display_name", "airport", "station", "city", "iata", "code",
             "time", "scheduled", "local", "departure_time", "arrival_time",
+            "legs", "segments", "outbound", "return", "itinerary",
             "amount", "value", "currency", "formatted", "text", "terminal",
         }
         return {
@@ -403,6 +404,7 @@ def _writer_safe_transport(payload: object, item_keys: tuple[str, ...]) -> dict:
         "train_number", "departure", "arrival", "departure_time", "arrival_time",
         "duration", "price", "fare", "currency", "seats_left",
         "from", "to", "origin", "destination", "departure_station", "arrival_station",
+        "legs", "segments", "outbound", "return", "itinerary",
     )
     for key in item_keys:
         rows = payload.get(key)
