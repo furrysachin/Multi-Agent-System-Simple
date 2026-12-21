@@ -380,3 +380,26 @@ def test_recommend_rejects_artifact_with_wrong_dataset_fingerprint(tmp_path, mon
 
     assert result["status"] == "artifact_incompatible"
     assert result["reason"] == "ValueError"
+
+
+
+def test_transport_origin_destination_are_not_copied_into_generic_city():
+    source = pd.DataFrame([
+        {"airline": "IndiGo", "source_city": "Pune",
+         "destination_city": "Goa", "flight": "6E101", "price": 4200}
+    ])
+    cleaned, _ = dataset_engine.clean_frame(source, "flights")
+    assert cleaned.iloc[0]["origin"] == "Pune"
+    assert cleaned.iloc[0]["destination"] == "Goa"
+    assert cleaned.iloc[0]["city"] == ""
+
+
+def test_attraction_name_is_not_used_as_city_when_city_is_missing():
+    source = pd.DataFrame([
+        {"Place": "Gateway of India", "State": "Maharashtra",
+         "Entrance Fee in INR": 0}
+    ])
+    cleaned, _ = dataset_engine.clean_frame(source, "sightseeing")
+    assert cleaned.iloc[0]["name"] == "Gateway of India"
+    assert cleaned.iloc[0]["city"] == ""
+    assert cleaned.iloc[0]["state"] == "Maharashtra"
