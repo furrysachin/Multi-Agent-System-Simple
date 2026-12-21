@@ -548,82 +548,121 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
 
 
 def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
-    """Extract only provider-supplied hotel names, photos, links and display details."""
-    payload = provider_context.get("public_hotel_offers") or {}
-    if payload.get("status") != "public_hotel_results":
-        return []
-    cards = []
-    for hotel in payload.get("hotels") or []:
-        if not isinstance(hotel, dict):
-            continue
-        def pick(*keys):
-            for key in keys:
-                value = hotel.get(key)
-                if isinstance(value, str) and value.strip():
-                    return value.strip()
-            return None
+    """Normalize exact-date Booking.com rates and Skyscanner hotel offers into visual cards."""
+    cards: list[dict] = []
+    seen_names: set[str] = set()
 
-        name = pick("name", "hotel_name", "title", "property_name")
-        if not name:
-            continue
-        image_url = pick("image_url", "photo_url", "thumbnail_url", "image", "photo", "thumbnail")
-        if not image_url:
+    booking_payload = provider_context.get("bookingcom_hotels") or {}
+    if booking_payload.get("status") == "hotel_results":
+        for hotel in booking_payload.get("hotels") or []:
+            if not isinstance(hotel, dict):
+                continue
+            name = hotel.get("name") or hotel.get("title")
+            if not isinstance(name, str) or not name.strip():
+                continue
+            offer = hotel.get("best_room_offer") or {}
+            amount = offer.get("price")
+            currency = offer.get("currency") or booking_payload.get("currency", "INR")
+            price = f"{currency} {amount:,.2f}" if isinstance(amount, (int, float)) else None
+            tax_inclusive = offer.get("tax_inclusive") is True
+            rating_value = hotel.get("review_score")
+            rating = f"Rating {rating_value}/10" if rating_value is not None else None
+            reviews = hotel.get("review_count")
+            if rating and reviews:
+                rating += f" · {reviews} reviews"
+            latitude = hotel.get("latitude")
+            longitude = hotel.get("longitude")
+            try:
+                latitude, longitude = float(latitude), float(longitude)
+                if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+                    latitude = longitude = None
+            except (TypeError, ValueError):
+                latitude = longitude = None
+            status = hotel.get("room_rate_status") or "rate_not_confirmed"
+            cards.append({
+                "name": name.strip(),
+                "image_url": hotel.get("image") if isinstance(hotel.get("image"), str) and hotel.get("image").startswith(("https://", "http://")) else None,
+                "booking_url": hotel.get("url") if isinstance(hotel.get("url"), str) and hotel.get("url").startswith(("https://", "http://")) else None,
+                "price": price,
+                "price_with_taxes": amount if tax_inclusive else None,
+                "tax_status": "tax_inclusive" if tax_inclusive else ("tax_excluded" if amount is not None else "tax_status_not_returned"),
+                "currency": currency,
+                "rating": rating,
+                "area": hotel.get("neighborhood") or hotel.get("district") or hotel.get("address"),
+                "latitude": latitude,
+                "longitude": longitude,
+                "check_in": booking_payload.get("check_in"),
+                "check_out": booking_payload.get("check_out"),
+                "booking_provider": "Booking.com",
+                "provider": "Booking.com via API.SH",
+                "room_rate_status": status,
+                "room_name": offer.get("room_name"),
+                "cancellation_type": offer.get("cancellation_type"),
+                "free_cancellation": offer.get("free_cancellation"),
+                "meal_plan": offer.get("meal_plan"),
+                "source_fetched_at": hotel.get("room_rate_retrieved_at") or booking_payload.get("source_fetched_at"),
+            })
+            seen_names.add(name.casefold().strip())
+
+    payload = provider_context.get("public_hotel_offers") or {}
+    if payload.get("status") == "public_hotel_results":
+        for hotel in payload.get("hotels") or []:
+            if not isinstance(hotel, dict):
+                continue
+            name = hotel.get("name") or hotel.get("hotel_name") or hotel.get("title") or hotel.get("property_name")
+            if not isinstance(name, str) or not name.strip() or name.casefold().strip() in seen_names:
+                continue
             images = hotel.get("images") or hotel.get("photos") or []
-            if isinstance(images, list) and images:
+            image_url = hotel.get("image_url") or hotel.get("photo_url") or hotel.get("thumbnail_url") or hotel.get("image") or hotel.get("photo") or hotel.get("thumbnail")
+            if not image_url and isinstance(images, list) and images:
                 first = images[0]
                 image_url = first if isinstance(first, str) else (
-                    first.get("photo_url_large") or first.get("photo_url") or first.get("url") or first.get("image_url") if isinstance(first, dict) else None
+                    first.get("photo_url_large") or first.get("photo_url") or first.get("url") or first.get("image_url")
+                    if isinstance(first, dict) else None
                 )
-        offers = hotel.get("offers") or []
-        offer_url = next((offer.get("url") for offer in offers if isinstance(offer, dict) and isinstance(offer.get("url"), str)), None) if isinstance(offers, list) else None
-        booking_url = offer_url or pick("booking_url", "deep_link", "hotel_url", "url", "link", "web_url")
-        for key, value in (("image_url", image_url), ("booking_url", booking_url)):
-            if value and not value.lower().startswith(("https://", "http://")):
-                if key == "image_url":
-                    image_url = None
-                else:
-                    booking_url = None
-        # Prefer the provider total including taxes over the pre-tax display amount.
-        price_value = hotel.get("price_with_taxes") or hotel.get("total_price") or hotel.get("price") or hotel.get("lowest_price") or hotel.get("price_per_night")
-        if isinstance(price_value, dict):
-            amount = price_value.get("amount") or price_value.get("value")
-            currency = price_value.get("currency") or payload.get("currency", "INR")
-            price = f"{currency} {amount}" if amount is not None else None
-        else:
-            price = f"{payload.get('currency', 'INR')} {price_value}" if price_value is not None else None
-        rating_value = hotel.get("rating") or hotel.get("stars")
-        area = pick("area", "address", "location", "neighborhood")
-        gps = hotel.get("gps_coordinates") or hotel.get("coordinates") or hotel.get("location") or {}
-        if isinstance(gps, dict):
-            latitude = gps.get("latitude", gps.get("lat"))
-            longitude = gps.get("longitude", gps.get("lng", gps.get("lon")))
-        else:
-            latitude = hotel.get("latitude", hotel.get("lat"))
-            longitude = hotel.get("longitude", hotel.get("lng", hotel.get("lon")))
-        try:
-            latitude, longitude = float(latitude), float(longitude)
-            if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+            offers = hotel.get("offers") or []
+            offer_url = next((offer.get("url") for offer in offers if isinstance(offer, dict) and isinstance(offer.get("url"), str) and offer.get("url").startswith(("https://", "http://"))), None) if isinstance(offers, list) else None
+            booking_url = offer_url or hotel.get("booking_url") or hotel.get("deep_link") or hotel.get("hotel_url") or hotel.get("url") or hotel.get("link")
+            if not isinstance(image_url, str) or not image_url.startswith(("https://", "http://")):
+                image_url = None
+            if not isinstance(booking_url, str) or not booking_url.startswith(("https://", "http://")):
+                booking_url = None
+            amount = hotel.get("price_with_taxes") or hotel.get("total_price") or hotel.get("price") or hotel.get("lowest_price") or hotel.get("price_per_night")
+            price = f"{payload.get('currency', 'INR')} {amount}" if amount is not None else None
+            rating_value = hotel.get("rating") or hotel.get("stars")
+            rating = f"Rating {rating_value}" if rating_value is not None else None
+            reviews = hotel.get("reviews") or hotel.get("review_count")
+            if rating and reviews:
+                rating += f" · {reviews} reviews"
+            gps = hotel.get("gps_coordinates") or hotel.get("coordinates") or hotel.get("location") or {}
+            if isinstance(gps, dict):
+                latitude = gps.get("latitude", gps.get("lat"))
+                longitude = gps.get("longitude", gps.get("lng", gps.get("lon")))
+            else:
+                latitude = hotel.get("latitude", hotel.get("lat"))
+                longitude = hotel.get("longitude", hotel.get("lng", hotel.get("lon")))
+            try:
+                latitude, longitude = float(latitude), float(longitude)
+                if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+                    latitude = longitude = None
+            except (TypeError, ValueError):
                 latitude = longitude = None
-        except (TypeError, ValueError):
-            latitude = longitude = None
-        rating = f"Rating {rating_value}" if rating_value is not None else None
-        reviews = hotel.get("reviews") or hotel.get("review_count")
-        if rating and reviews:
-            rating += f" · {reviews} reviews"
-        cards.append({
-            "name": name, "image_url": image_url, "booking_url": booking_url,
-            "price": price, "price_before_taxes": hotel.get("price_before_discount") or hotel.get("price"),
-            "price_with_taxes": hotel.get("price_with_taxes") or hotel.get("total_price"),
-            "tax_status": "tax_inclusive" if hotel.get("price_with_taxes") is not None else "tax_status_not_returned",
-            "currency": payload.get("currency", "INR"), "rating": rating, "area": area,
-            "reviews": reviews, "check_in": payload.get("check_in"), "check_out": payload.get("check_out"),
-            "booking_provider": next((offer.get("site") for offer in offers if isinstance(offer, dict) and offer.get("url") == booking_url), None) if isinstance(offers, list) else None,
-            "latitude": latitude, "longitude": longitude,
-        })
-        if len(cards) >= 8:
-            break
+            cards.append({
+                "name": name.strip(), "image_url": image_url, "booking_url": booking_url,
+                "price": price, "price_with_taxes": hotel.get("price_with_taxes") or hotel.get("total_price"),
+                "tax_status": "tax_inclusive" if hotel.get("price_with_taxes") is not None or hotel.get("total_price") is not None else "tax_status_not_returned",
+                "currency": payload.get("currency", "INR"), "rating": rating,
+                "area": hotel.get("area") or hotel.get("address") or hotel.get("location") or hotel.get("neighborhood"),
+                "latitude": latitude, "longitude": longitude,
+                "check_in": payload.get("check_in"), "check_out": payload.get("check_out"),
+                "booking_provider": next((offer.get("site") for offer in offers if isinstance(offer, dict) and offer.get("url") == booking_url), None) if isinstance(offers, list) else None,
+                "provider": payload.get("provider") or "API.SH Skyscanner",
+                "room_rate_status": "public_displayed_offer",
+            })
+            seen_names.add(name.casefold().strip())
+            if len(cards) >= 12:
+                break
     return cards
-
 
 
 def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
