@@ -477,6 +477,25 @@ def _friendly_source_name(value: object) -> str | None:
     return None
 
 
+def _display_provider_value(value: object) -> str:
+    """Turn nested provider fields into short display text instead of Python dict dumps."""
+    if isinstance(value, dict):
+        parts = []
+        for key in ("name", "display_name", "airport", "station", "city", "iata", "code",
+                    "time", "scheduled", "local", "departure_time", "arrival_time",
+                    "amount", "value", "currency", "formatted", "text", "terminal"):
+            if value.get(key) not in (None, ""):
+                rendered = _display_provider_value(value[key])
+                if rendered and rendered not in parts:
+                    parts.append(rendered)
+        return " · ".join(parts)
+    if isinstance(value, (list, tuple)):
+        return " · ".join(part for part in (_display_provider_value(item) for item in value) if part)
+    if value in (None, "") or isinstance(value, (dict, list, tuple)):
+        return ""
+    return str(value)
+
+
 def _transport_fallback_lines(label: str, payload: object, list_keys: tuple[str, ...]) -> list[str]:
     """Render selected provider transport fields; never dump provider JSON or raw links."""
     if not isinstance(payload, dict) or payload.get("status") not in {
@@ -499,16 +518,17 @@ def _transport_fallback_lines(label: str, payload: object, list_keys: tuple[str,
             rows.extend(row for row in value if isinstance(row, dict))
     for row in rows[:5]:
         name = row.get("name") or row.get("airline") or row.get("operator") or row.get("train_name") or row.get("flight_number") or row.get("train_number")
-        details = [str(name)] if name else []
+        name_text = _display_provider_value(name)
+        details = [name_text] if name_text else []
         for field, label_text in (
             ("departure_time", "Departs"), ("arrival_time", "Arrives"),
             ("departure", "Departs"), ("arrival", "Arrives"),
             ("duration", "Duration"), ("bus_type", "Type"),
             ("fare", "Fare"), ("price", "Price"), ("seats_left", "Seats"),
         ):
-            value = row.get(field)
-            if value not in (None, ""):
-                details.append(f"{label_text}: {value}")
+            rendered = _display_provider_value(row.get(field))
+            if rendered:
+                details.append(f"{label_text}: {rendered}")
         if details:
             lines.append("- " + " · ".join(details))
     if len(lines) == 1:
