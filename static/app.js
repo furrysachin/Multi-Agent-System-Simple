@@ -346,7 +346,6 @@ function renderHotelCards(container, hotels) {
       hotel.area,
       hotel.price ? 'Total stay: ' + hotel.price + (taxLabel ? ' (' + taxLabel + ')' : '') : null,
       hotel.rating,
-      hotel.booking_provider ? 'Offer: ' + hotel.booking_provider : null,
       rateStatus,
       hotel.room_name,
       hotel.free_cancellation === true ? 'Free cancellation' : null,
