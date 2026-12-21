@@ -282,3 +282,67 @@ def test_sightseeing_popularity_requires_rating_and_review_evidence():
     assert bool(popular.loc["High Review Landmark", "is_popular"])
     assert not bool(popular.loc["High Rating Few Reviews", "is_popular"])
     assert popular.loc["High Review Landmark", "price"] == 0
+
+
+
+def test_train_loader_preserves_distinct_fare_snapshots(tmp_path, monkeypatch):
+    raw = tmp_path / "raw"
+    trains = raw / "trains"
+    trains.mkdir(parents=True)
+    pd.DataFrame([
+        {"trainNumber": "11007", "trainName": "Deccan Express",
+         "stationFrom": "PUNE", "stationTo": "MUMBAI", "distance": 192,
+         "duration": 210, "timeStamp": "2026-01-01"},
+    ]).to_csv(trains / "sample_schedules.csv", index=False)
+    pd.DataFrame([
+        {"trainNumber": "11007", "fromStnCode": "PUNE", "toStnCode": "LNL",
+         "classCode": "2A", "totalFare": 500, "timeStamp": "2026-01-02"},
+        {"trainNumber": "11007", "fromStnCode": "PUNE", "toStnCode": "LNL",
+         "classCode": "2A", "totalFare": 550, "timeStamp": "2026-02-02"},
+    ]).to_csv(trains / "sample_price_data.csv", index=False)
+    monkeypatch.setattr(dataset_engine, "RAW", raw)
+
+    loaded = dataset_engine.load_raw("trains")
+
+    assert len(loaded) == 2
+    assert set(loaded["price"]) == {500, 550}
+    assert loaded["fare_snapshot_at"].nunique() == 2
+
+
+def test_route_filter_never_returns_unrelated_bus_routes(tmp_path, monkeypatch):
+    raw = tmp_path / "raw"
+    processed = tmp_path / "processed"
+    models = tmp_path / "models"
+    (raw / "buses").mkdir(parents=True)
+    pd.DataFrame([
+        {"name": "Pune Goa Express", "source": "Pune", "destination": "Goa",
+         "operator": "Operator A", "bus_type": "AC Sleeper", "fare_min": 900,
+         "fare_max": 1200, "service_id": "SVC-1"},
+        {"name": "Pune Mumbai Express", "source": "Pune", "destination": "Mumbai",
+         "operator": "Operator B", "bus_type": "AC Sleeper", "fare_min": 700,
+         "fare_max": 900, "service_id": "SVC-2"},
+    ]).to_csv(raw / "buses" / "sample.csv", index=False)
+    monkeypatch.setattr(dataset_engine, "RAW", raw)
+    monkeypatch.setattr(dataset_engine, "PROCESSED", processed)
+    monkeypatch.setattr(dataset_engine, "MODELS", models)
+
+    dataset_engine.train_category("buses")
+    correct = dataset_engine.recommend(
+        "buses", "Pune Goa", origin="Pune", destination="Goa", limit=10
+    )
+    wrong = dataset_engine.recommend(
+        "buses", "Pune Goa", origin="Pune", destination="Goa", limit=10
+    )
+
+    assert [row["name"] for row in correct["items"]] == ["Pune Goa Express"]
+    assert wrong["items"] == []
+
+
+def test_state_name_is_not_misclassified_as_city():
+    source = pd.DataFrame([
+        {"Name": "State-only Place", "State": "Maharashtra",
+         "Entrance Fee in INR": 20}
+    ])
+    cleaned, _ = dataset_engine.clean_frame(source, "sightseeing")
+    assert cleaned.iloc[0]["city"] == ""
+    assert cleaned.iloc[0]["state"] == "Maharashtra"
