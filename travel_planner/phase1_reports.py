@@ -315,7 +315,17 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
         )
     final_lines.extend([
         "",
-        "Review model_comparison.md for validation-only candidate selection and evaluation_report.md for untouched test metrics. Historical dataset prices are not live quotes.",
+        "## Confirmed root causes and fixes",
+        "",
+        "- The old hotel country filter discarded source rows with blank country metadata after concatenating several India-only hotel datasets. This removed the Google and OYO price-bearing rows and made the hotel target appear 100% missing. The cleaner now filters explicit foreign metadata and preserves rows whose country metadata is absent in manifest-approved India sources.",
+        "- OYO's source column named Rating is review-count-like, not a 1–5 guest rating. It is kept as review_count; it is not used as a star rating.",
+        "- ISO dates were parsed with dayfirst=True, which invalidated some year-first dates and could force an unsuitable group split. The shared parser now tries ISO/year-first formats before Indian day-first formats.",
+        "- The previous pipeline fitted categorical preprocessing before splitting and had no validation partition. Preprocessing now fits on training rows, candidate selection uses validation rows, and final test rows remain untouched.",
+        "- The old fare loader collapsed train route/class history to the latest snapshot. Distinct fare timestamps are now retained through cleaning and used for chronological evaluation when date coverage permits.",
+        "- Transport recommendations previously relied on lexical similarity without strict endpoints. Agents now pass route constraints and return no result for mismatched or missing routes.",
+        "- Artifacts now carry version, category, dataset fingerprint, feature schema, split and preprocessing metadata; runtime validates fingerprint and schema before using them.",
+        "",
+        "Review model_comparison.md for validation-only candidate selection and evaluation_report.md for untouched test metrics. Historical dataset prices are not live quotes. A lower WAPE versus the historical baseline is not claimed unless both are evaluated on identical frozen partitions.",
     ])
 
     documents = {
