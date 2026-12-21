@@ -7,7 +7,6 @@ from datetime import date, timedelta
 from typing import Annotated, TypedDict
 from urllib.parse import quote
 import operator
-import airportsdata
 
 import psycopg
 from psycopg.rows import dict_row
@@ -16,7 +15,6 @@ from langchain_core.messages import AnyMessage, HumanMessage, AIMessage, SystemM
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.postgres import PostgresSaver
 
-from tools.flight_tool import parse_route
 from travel_planner.budget import summarize_budget, planning_envelopes
 from travel_planner.quality import find_unsupported_prices, find_unsupported_route_claims, evidence_to_text, compact_writer_input, extract_writer_text, writer_model_candidates, build_research_fallback, sanitize_report_text
 from travel_planner.dataset_engine import recommend as recommend_dataset
@@ -24,14 +22,6 @@ from travel_planner.date_parser import extract_trip_dates, extract_city_route, e
 from travel_planner.observability import normalize_llm_usage
 from travel_planner.agent_runtime import safe_agent_node
 from travel_planner.writer import invoke_freemodel_writer
-
-AIRPORTS_BY_IATA = airportsdata.load("IATA")
-
-def _airport_city(iata: str | None) -> str | None:
-    if not iata:
-        return None
-    airport = AIRPORTS_BY_IATA.get(iata.upper(), {})
-    return airport.get("city") or airport.get("name") or iata
 
 load_dotenv()
 FREEMODEL_API_KEY = os.getenv("FREEMODEL_API_KEY")
@@ -80,7 +70,7 @@ def request_analyzer(state: TravelState):
     query = state["user_query"]
     traveler_count = extract_traveler_count(query)
     budget_match = re.search(r"(₹|INR|USD|\$|EUR|€|¥)\s?([\d,]+)", query, re.I)
-    origin_iata, destination_iata = parse_route(query)
+    origin_iata, destination_iata = None, None
     city_route = extract_city_route(query)
     trip_days = extract_trip_days(query)
     trip_dates = extract_trip_dates(query)
