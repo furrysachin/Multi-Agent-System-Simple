@@ -280,7 +280,7 @@ function renderHotelCards(container, hotels) {
       noLink.textContent = 'Booking link not provided';
       body.append(noLink);
     }
-    const details = [hotel.area, hotel.price, hotel.rating].filter(Boolean);
+    const details = [hotel.area, hotel.price ? `Total stay: ${hotel.price}${hotel.tax_status === 'tax_inclusive' ? ' (taxes included)' : ' (tax status not returned)'}` : null, hotel.rating, hotel.booking_provider ? `Offer: ${hotel.booking_provider}` : null].filter(Boolean);
     if (details.length) {
       const meta = document.createElement('p');
       meta.className = 'hotel-card-meta';
@@ -323,7 +323,7 @@ function createPlaceCard(place) {
   const name = document.createElement('h4');
   name.textContent = place.name || 'Place';
   body.append(name);
-  const meta = [place.category, place.address];
+  const meta = [place.category, place.cuisine, place.address];
   if (place.rating !== null && place.rating !== undefined) meta.push('Rating ' + place.rating);
   if (place.reviews !== null && place.reviews !== undefined) meta.push(String(place.reviews) + ' reviews');
   if (place.open_status) meta.push(String(place.open_status));
@@ -357,6 +357,40 @@ function createPlaceCard(place) {
     website.rel = 'noopener noreferrer';
     website.textContent = 'Website ↗';
     links.append(website);
+  }
+  if (place.cost_for_two !== null && place.cost_for_two !== undefined) {
+    const cost = document.createElement('p');
+    cost.className = 'place-card-meta';
+    cost.textContent = 'Provider cost for two: ₹' + place.cost_for_two;
+    body.append(cost);
+  }
+  if (Array.isArray(place.menu_items) && place.menu_items.length) {
+    const menu = document.createElement('div');
+    menu.className = 'place-card-menu';
+    const menuTitle = document.createElement('strong');
+    menuTitle.textContent = 'Published menu prices';
+    menu.append(menuTitle);
+    const list = document.createElement('ul');
+    place.menu_items.slice(0, 6).forEach((item) => {
+      const line = document.createElement('li');
+      const amount = item.price !== null && item.price !== undefined ? ' — ₹' + item.price : ' — price not listed';
+      const veg = item.veg === true ? ' · Veg' : item.veg === false ? ' · Non-veg' : '';
+      line.textContent = String(item.name || 'Menu item') + amount + veg;
+      list.append(line);
+    });
+    menu.append(list);
+    const freshness = document.createElement('small');
+    freshness.textContent = place.menu_updated ? 'Menu data updated: ' + place.menu_updated : 'Menu prices are periodically refreshed, not live POS prices.';
+    menu.append(freshness);
+    body.append(menu);
+  }
+  if (place.source_url && /^https?:\/\//i.test(place.source_url)) {
+    const sourceLink = document.createElement('a');
+    sourceLink.href = place.source_url;
+    sourceLink.target = '_blank';
+    sourceLink.rel = 'noopener noreferrer';
+    sourceLink.textContent = 'Menu / source ↗';
+    links.append(sourceLink);
   }
   body.append(links);
   const source = document.createElement('small');
