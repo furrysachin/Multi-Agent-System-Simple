@@ -9,7 +9,6 @@ from urllib.parse import quote
 import operator
 import airportsdata
 
-import certifi
 import psycopg
 from psycopg.rows import dict_row
 from dotenv import load_dotenv
@@ -20,11 +19,9 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from tools.flight_tool import parse_route
 from travel_planner.budget import summarize_budget, planning_envelopes, reconcile_provider_costs
 from travel_planner.quality import find_unsupported_prices, find_unsupported_route_claims, evidence_to_text, compact_writer_input, extract_writer_text, writer_model_candidates, build_research_fallback, sanitize_report_text
-from travel_planner.providers import collect_free_travel_context, search_public_flight_fares
-from travel_planner.flight_cards import build_flight_cards
-from travel_planner.busplease import search_buses
+from travel_planner.dataset_engine import recommend as recommend_dataset
 from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_days, extract_traveler_count, is_one_way_request
-from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
+from travel_planner.observability import normalize_llm_usage
 from travel_planner.agent_runtime import safe_agent_node
 from travel_planner.writer import invoke_freemodel_writer
 
@@ -37,9 +34,6 @@ def _airport_city(iata: str | None) -> str | None:
     return airport.get("city") or airport.get("name") or iata
 
 load_dotenv()
-os.environ["SSL_CERT_FILE"] = certifi.where()
-os.environ["REQUESTS_CA_BUNDLE"] = certifi.where()
-
 FREEMODEL_API_KEY = os.getenv("FREEMODEL_API_KEY")
 if not FREEMODEL_API_KEY:
     raise ValueError("FREEMODEL_API_KEY is missing. Add it to .env.")
@@ -167,84 +161,62 @@ def request_analyzer(state: TravelState):
     return {"request_context": context}
 
 def flight_agent(state: TravelState):
-    """Search actual displayed airfare offers; flight-status feeds are not ticket-price APIs."""
+    """Recommend flights from the locally trained historical Indian flight dataset."""
     context = state.get("request_context", {})
-    return {
-        "flight_results": search_public_flight_fares(
-            context.get("origin_iata"),
-            context.get("destination_iata"),
-            context.get("departure_date"),
-            context.get("return_date") or context.get("checkout_date"),
-            context.get("travelers", 1),
-        )
-    }
+    origin = context.get("origin_city") or ""
+    destination = context.get("destination_city") or ""
+    query = f"{origin} to {destination} {context.get('departure_date') or ''}"
+    result = recommend_dataset("flights", query, limit=8)
+    result["route"] = {"origin": origin, "destination": destination}
+    return {"flight_results": result}
+
 
 def free_provider_agent(state: TravelState):
-    """Collect best-effort weather, fares, hotel offers, train schedules, local places, route estimates and optional Amadeus TEST offers."""
+    """Load offline category datasets; this node makes no network calls."""
     context = state.get("request_context", {})
     if context.get("date_range_valid") is False:
-        return {"live_provider_context": {"status": "skipped", "reason": "Invalid departure/return date range."}}
-    origin_city = context.get("origin_city")
-    destination_city = context.get("destination_city")
-    transport_destination_city = "Goa" if context.get("destination_iata") == "GOI" else destination_city
-    departure_date = context.get("departure_date")
-    return_date = context.get("return_date")
-    checkout_date = context.get("checkout_date") or return_date
-    result = collect_free_travel_context(
-        origin=origin_city,
-        destination=destination_city,
-        departure_date=departure_date,
-        travelers=context.get("travelers", 1),
-        origin_iata=context.get("origin_iata"),
-        destination_iata=context.get("destination_iata"),
-        return_date=return_date,
-        trip_days=context.get("days"),
-    )
-    if origin_city and destination_city and departure_date:
-        result["busplease_buses"] = search_buses(
-            origin_city, transport_destination_city, departure_date
-        )
-        if return_date:
-            result["busplease_return_buses"] = search_buses(
-                transport_destination_city, origin_city, return_date
-            )
-    else:
-        result["busplease_buses"] = {
-            "status": "not_requested",
-            "provider": "BusPlease",
-            "reason": "Recognized origin city, destination city and departure date are required.",
-        }
-    return {"live_provider_context": result}
+        return {"live_provider_context": {"status": "skipped_invalid_dates"}}
+    destination = context.get("destination_city") or state.get("user_query", "")
+    origin = context.get("origin_city") or ""
+    budget = context.get("budget_amount")
+    query = state.get("user_query", "")
+    datasets = {
+        "hotels": recommend_dataset("hotels", query, city=destination, budget=budget, limit=8),
+        "trains": recommend_dataset("trains", f"{origin} {destination} {query}", limit=8),
+        "buses": recommend_dataset("buses", f"{origin} {destination} {query}", limit=8),
+        "food": recommend_dataset("food", query, city=destination, limit=10),
+        "sightseeing": recommend_dataset("sightseeing", query, city=destination, limit=12),
+        "cabs": recommend_dataset("cabs", f"{origin} {destination} {query}", limit=6),
+    }
+    return {"live_provider_context": {"mode": "offline_datasets_only", "datasets": datasets}}
+
 
 def accommodation_agent(state: TravelState):
-    """Produce hotel-card data only from exact-date structured provider offers."""
-    return {"accommodation_results": _hotel_cards_from_provider_context(state.get("live_provider_context", {}))}
+    """Hotel agent: return only rows from the trained local hotel dataset."""
+    datasets = state.get("live_provider_context", {}).get("datasets", {})
+    return {"accommodation_results": (datasets.get("hotels") or {}).get("items", [])}
 
 
 def transport_agent(state: TravelState):
-    """Collect route-specific flight, bus and train provider results without web-search dumps."""
-    provider = state.get("live_provider_context", {})
-    return {
-        "transport_results": {
-            "flight_fares": state.get("flight_results"),
-            "outbound_buses": provider.get("busplease_buses"),
-            "return_buses": provider.get("busplease_return_buses"),
-            "outbound_trains": provider.get("indian_trains"),
-            "return_trains": provider.get("indian_return_trains"),
-        }
-    }
+    """Transport agent: historical flight, train, bus and cab dataset results."""
+    datasets = state.get("live_provider_context", {}).get("datasets", {})
+    return {"transport_results": {
+        "flights": state.get("flight_results", {}),
+        "trains": datasets.get("trains", {}),
+        "buses": datasets.get("buses", {}),
+        "cabs": datasets.get("cabs", {}),
+    }}
 
 
 def food_agent(state: TravelState):
-    """Select only provider-resolved restaurant and cafe cards."""
-    places = _place_cards_from_provider_context(state.get("live_provider_context", {}))
-    return {"food_results": [place for place in places if place.get("category") in {"restaurant", "cafe"}]}
+    datasets = state.get("live_provider_context", {}).get("datasets", {})
+    return {"food_results": (datasets.get("food") or {}).get("items", [])}
 
 
 def sightseeing_agent(state: TravelState):
-    """Select only provider-resolved attraction and tour cards."""
-    places = _place_cards_from_provider_context(state.get("live_provider_context", {}))
-    return {"sightseeing_results": [place for place in places if place.get("category") in {"attraction", "activity"}]}
+    datasets = state.get("live_provider_context", {}).get("datasets", {})
+    return {"sightseeing_results": (datasets.get("sightseeing") or {}).get("items", [])}
+
 
 
 def budget_agent(state: TravelState):
@@ -285,75 +257,22 @@ def budget_agent(state: TravelState):
 
 
 def budget_reconcile_agent(state: TravelState):
-    """Reconcile provider-backed hotel and bus costs after all research agents finish."""
+    """Historical dataset observations are not confirmed trip costs."""
     context = state.get("request_context", {})
-    provider = state.get("live_provider_context", {})
-    summary = reconcile_provider_costs(
-        provider,
-        travelers=context.get("travelers", 1),
-        currency=context.get("budget_currency") or "INR",
-        total_budget=context.get("budget_amount"),
-        flight_results=state.get("flight_results"),
-        return_date=context.get("return_date"),
-        return_required=context.get("return_date_basis") != "one_way",
-    )
-    lines = [
-        f"User-stated group budget: {summary.currency} {context.get('budget_amount'):,.2f}." if isinstance(context.get("budget_amount"), (int, float)) else "No total group budget supplied.",
-        f"Provider-backed subtotal: {summary.currency} {summary.group_total:,.2f}." if summary.group_total is not None else "No comparable numeric provider costs were returned.",
-        f"Provider-backed per-person subtotal: {summary.currency} {summary.per_person:,.2f}." if summary.per_person is not None else "Per-person subtotal unavailable.",
-    ]
-    if summary.items:
-        lines.append("Sourced cost lines:")
-        for item in summary.items:
-            group_amount = item.amount
-            if item.scope == "per_person":
-                group_amount = item.amount * context.get("travelers", 1)
-            lines.append(f"- {item.category}: {item.description}; {item.currency} {item.amount:,.2f} ({item.scope}; group contribution {group_amount:,.2f}; {item.evidence}). Source: {item.source_url or 'provider result without a direct URL'}.")
-    food_payload = provider.get("indiarestros_restaurants") or {}
-    food_references = []
-    for place in food_payload.get("places") or []:
-        if not isinstance(place, dict):
-            continue
-        name = place.get("name") or "Restaurant"
-        if place.get("cost_for_two") is not None:
-            food_references.append(f"- {name}: provider-listed cost for two INR {place.get('cost_for_two')} (not a full-trip food total).")
-        for dish in (place.get("menu_items") or [])[:3]:
-            if isinstance(dish, dict) and isinstance(dish.get("price"), (int, float)):
-                food_references.append(f"- {name} — {dish.get('name')}: INR {dish.get('price')} (published menu item; date {dish.get('menu_date') or 'not returned'}).")
-    if food_references:
-        lines.append("Food price references (not added to the trip subtotal):")
-        lines.extend(food_references[:12])
-    activity_payload = provider.get("bookingcom_attractions") or {}
-    ticket_references = []
-    for activity in activity_payload.get("places") or []:
-        if not isinstance(activity, dict) or activity.get("price") is None:
-            continue
-        ticket_references.append(
-            f"- {activity.get('name')}: {activity.get('currency') or 'provider currency'} {activity.get('price')} (listed ticket price; date/slot availability not confirmed; not added to trip subtotal)."
-        )
-    if ticket_references:
-        lines.append("Activity ticket price references (not added to the trip subtotal):")
-        lines.extend(ticket_references[:8])
-    lines.append("Missing required categories: " + (", ".join(summary.missing_categories) if summary.missing_categories else "none") + ".")
-    if summary.complete and summary.remaining is not None:
-        lines.append(f"Remaining after all required sourced costs: {summary.currency} {summary.remaining:,.2f}.")
-    else:
-        lines.append("Remaining budget is not calculated because one or more required categories lack comparable numeric provider costs.")
     return {
-        "budget_results": "\\n".join(lines),
         "budget_summary": {
             "total_budget": context.get("budget_amount"),
-            "currency": summary.currency,
+            "currency": context.get("budget_currency") or "INR",
             "travelers": context.get("travelers", 1),
-            "envelopes": planning_envelopes(context.get("budget_amount"), summary.currency) if isinstance(context.get("budget_amount"), (int, float)) and context.get("budget_amount") > 0 else {},
-            "verified_group_total": summary.group_total,
-            "verified_per_person": summary.per_person,
-            "remaining": summary.remaining,
-            "complete": summary.complete,
-            "missing_categories": summary.missing_categories,
-            "items": [item.model_dump() for item in summary.items],
+            "verified_group_total": None,
+            "remaining": None,
+            "complete": False,
+            "price_basis": "historical_dataset_only",
+            "note": "No live prices or inventory are queried.",
         },
+        "budget_results": "Historical dataset prices only; no live prices, inventory or availability are queried.",
     }
+
 
 
 def _writer_safe_card(card: dict) -> dict:
@@ -432,31 +351,11 @@ def _writer_safe_transport(payload: object, item_keys: tuple[str, ...]) -> dict:
 
 
 def _writer_source_names(provider_context: dict, flight_results: object) -> list[str]:
-    """Expose familiar source names, never API gateway/internal provider labels, to the writer."""
-    sources = set()
-    if isinstance(flight_results, dict) and flight_results.get("status") == "public_fare_results":
-        sources.add("Skyscanner")
-    for key, label in (
-        ("public_hotel_offers", "Skyscanner"),
-        ("bookingcom_hotels", "Booking.com"),
-        ("bookingcom_attractions", "Booking.com"),
-        ("busplease_buses", "BusPlease"),
-        ("busplease_return_buses", "BusPlease"),
-        ("indian_trains", "Indian Railways"),
-        ("indian_return_trains", "Indian Railways"),
-        ("weather", "Open-Meteo"),
-        ("road_route", "OpenStreetMap routing"),
-        ("indiarestros_restaurants", "IndiaRestros"),
-        ("indiarestros_dishes", "IndiaRestros"),
-        ("attractions", "Google Maps"),
-        ("restaurants", "Google Maps"),
-        ("cafes", "Google Maps"),
-    ):
-        payload = provider_context.get(key)
-        if isinstance(payload, dict) and payload.get("status") not in {"not_requested", "not_configured", "provider_error"}:
-            if payload.get("status") not in (None, "", "no_fares_found", "no_hotels_found", "no_places_found", "no_dishes_found"):
-                sources.add(label)
-    return sorted(sources)
+    datasets = provider_context.get("datasets", {}) if isinstance(provider_context, dict) else {}
+    if any(isinstance(value, dict) and value.get("status") == "dataset_results" for value in datasets.values()):
+        return ["Downloaded Indian travel datasets (local files)"]
+    return []
+
 
 
 def final_agent(state: TravelState):
@@ -473,17 +372,12 @@ def final_agent(state: TravelState):
                 "budget_currency", "duration_warning",
             ) if context.get(key) is not None
         },
-        "flight_fares": _writer_safe_transport(state.get("flight_results"), ("flights", "itineraries")),
-        "buses_outbound": _writer_safe_transport(provider.get("busplease_buses"), ("buses",)),
-        "buses_return": _writer_safe_transport(provider.get("busplease_return_buses"), ("buses",)),
-        "trains_outbound": _writer_safe_transport(provider.get("indian_trains"), ("trains",)),
-        "trains_return": _writer_safe_transport(provider.get("indian_return_trains"), ("trains",)),
+        "flight_fares": _writer_safe_transport(state.get("flight_results"), ("items",)),
+        "dataset_transport": _writer_safe_card(state.get("transport_results", {})),
         "hotels": [_writer_safe_card(card) for card in (state.get("accommodation_results") or hotel_cards)[:6]],
         "places": [_writer_safe_card(card) for card in (
             (state.get("sightseeing_results") or []) + (state.get("food_results") or [])
         )[:18]],
-        "weather": _writer_safe_transport(provider.get("weather"), ("daily", "forecast")),
-        "road_route": _writer_safe_transport(provider.get("road_route"), ("routes",)),
         "sources": _writer_source_names(provider, state.get("flight_results")),
         "budget": {
             key: (state.get("budget_summary") or {}).get(key)
@@ -501,7 +395,7 @@ def final_agent(state: TravelState):
         },
     }
     prompt = f"""
-Create the final travel plan for this exact request. The evidence object is the ONLY factual source.
+Create the final travel plan for this exact request. The evidence object is the ONLY factual source. Every transport, hotel, food and place row is a historical local-dataset record, not live inventory.
 EVIDENCE:
 {compact_writer_input(evidence, 8500)}
 
@@ -521,14 +415,14 @@ OUTPUT CONTRACT:
   ## 11. Sources and Verification
 - State dates, inclusive calendar days, nights, traveller count and the user-provided budget accurately.
 - Write a useful dated itinerary for every calendar day. Use only named attractions and restaurants in the evidence. Where evidence has no named stop, use practical time blocks such as arrival, check-in, rest, meal break and transfer buffer; do not invent venues.
-- Mention only transport options actually present in the structured evidence. Separate outbound from return. For a round-trip flight itinerary, its first leg is outbound and its second leg is return; never split one round-trip fare into invented per-leg prices. Include provider-returned booking-site names and quote age/time where present. A flight result is a fare search, not a confirmed booking. Train schedules are not seat availability. Bus fares/seats are provider listings that can change.
-- Mention only hotels present in the evidence. Do not call a listing an available room unless the evidence explicitly says so. Exact-date totals must not be confused with per-night prices.
-- Mention only places present in the evidence. Ratings, opening hours, ticket prices, restaurant prices and distances must be copied exactly from matching evidence fields.
-- Use provider-backed numeric prices only. Do not create estimates, allocations, averages, totals or remaining budget from missing categories. The budget evidence contains one selected transport plan; never add alternative flight, train and bus options together. Show the user-provided group budget and per-person budget if supplied. If a hotel line says its total is before taxes/fees, preserve that qualification. If provider costs are partial, label their sum "partial provider-backed subtotal" and never present it as the full trip cost. Show a remaining balance only when the budget evidence marks it complete.
+- Mention only transport options actually present in the structured evidence. Separate outbound from return. For a round-trip flight itinerary, its first leg is outbound and its second leg is return; never split one round-trip fare into invented per-leg prices. Include provider-returned booking-site names and quote age/time where present. Flight, train, bus and cab rows are historical dataset examples only. Never imply current schedules, fares, seat availability or bookability.
+- Mention only hotels present in the evidence. Do not call a listing an available room unless the evidence explicitly says so. Hotel prices are historical dataset observations, not exact-date room quotes; do not multiply them into a current stay total.
+- Mention only places present in the evidence. Ratings, ticket prices and restaurant prices must be copied only when present in matching dataset rows. Do not invent image URLs, coordinates, opening hours or distances.
+- Use only numeric prices present in local dataset rows and label them as historical dataset values. Never claim they are current. Do not create estimates, allocations, averages, totals or remaining budget from missing categories. The budget evidence contains one selected transport plan; never add alternative flight, train and bus options together. Show the user-provided group budget and per-person budget if supplied. If a hotel line says its total is before taxes/fees, preserve that qualification. Never calculate a trip total or remaining balance from historical samples. Show a remaining balance only when the budget evidence marks it complete.
 - Do not output raw URLs, raw JSON, code blocks, API payloads, citation counters, source dumps, model names, API gateway labels, diagnostics, "not available", "not provided", "not verified", "unknown", or generic fallback disclaimers. Missing fields must simply be omitted.
-- In Sources and Verification, use only the human-readable names in evidence.sources. Never expose internal API gateway names or raw provider keys.
+- In Sources and Verification, state that results came from local downloaded datasets and show dataset snapshot caveats.
 - Do not output Markdown image embeds or HTML image tags. The client renders the exact provider photo on the matching structured hotel/place card.
-- Do not claim that the map, a photo, a booking or a ticket exists unless the structured evidence supports it. The client renders provider-backed cards, photos and map pins separately.
+- Do not claim that the map, a photo, a booking or a ticket exists unless the structured evidence supports it. The client renders local-dataset cards, source images and coordinates only when those fields exist in downloaded rows.
 - Keep the language polished, concise and specific. No generic filler, no duplicated facts, no extra sections and no text outside the report.
 """
     try:
@@ -623,38 +517,22 @@ def verification_agent(state: TravelState):
 
 workflow = StateGraph(TravelState)
 workflow.add_node("request_analyzer", request_analyzer)
-# Independent research workers run concurrently with bounded retries and deadlines.
-workflow.add_node("flight_agent", safe_agent_node(
-    "flight_agent", flight_agent, "flight_results", timeout_seconds=25, max_attempts=2,
-    fallback="[Flight research unavailable; no fare or seat availability verified.]",
-))
-workflow.add_node("free_provider_agent", safe_agent_node(
-    "free_provider_agent", free_provider_agent, "live_provider_context", timeout_seconds=120, max_attempts=1,
-    fallback={"status": "provider_error"},
-))
+workflow.add_node("flight_agent", safe_agent_node("flight_agent", flight_agent, "flight_results", timeout_seconds=20, max_attempts=1, fallback={"status":"dataset_missing","items":[]}))
+workflow.add_node("free_provider_agent", safe_agent_node("dataset_loader", free_provider_agent, "live_provider_context", timeout_seconds=45, max_attempts=1, fallback={"mode":"offline_datasets_only","datasets":{}}))
 workflow.add_node("accommodation_agent", accommodation_agent)
 workflow.add_node("transport_agent", transport_agent)
 workflow.add_node("food_agent", food_agent)
 workflow.add_node("sightseeing_agent", sightseeing_agent)
-workflow.add_node("budget_agent", safe_agent_node(
-    "budget_agent", budget_agent, "budget_results", timeout_seconds=5, max_attempts=1,
-    fallback="Budget validation unavailable; do not calculate a total or remaining balance.",
-))
-# The final writer returns a complete response; the stream emits it only after verification.
+workflow.add_node("budget_agent", budget_agent)
 workflow.add_node("budget_reconcile_agent", budget_reconcile_agent)
 workflow.add_node("final_agent", final_agent)
 workflow.add_node("verification_agent", verification_agent)
 workflow.add_edge(START, "request_analyzer")
-# Provider calls run in parallel first. Deterministic specialist agents then
-# normalize only those structured results; Tavily search snippets are not treated as live inventory.
 for specialist in ["flight_agent", "free_provider_agent", "budget_agent"]:
     workflow.add_edge("request_analyzer", specialist)
 for specialist in ["accommodation_agent", "transport_agent", "food_agent", "sightseeing_agent"]:
     workflow.add_edge(["flight_agent", "free_provider_agent", "budget_agent"], specialist)
-workflow.add_edge(
-    ["accommodation_agent", "transport_agent", "food_agent", "sightseeing_agent"],
-    "budget_reconcile_agent",
-)
+workflow.add_edge(["accommodation_agent", "transport_agent", "food_agent", "sightseeing_agent"], "budget_reconcile_agent")
 workflow.add_edge("budget_reconcile_agent", "final_agent")
 workflow.add_edge("final_agent", "verification_agent")
 workflow.add_edge("verification_agent", END)
@@ -702,9 +580,7 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
         }
     config = {"configurable": {"thread_id": thread_id}}
     result = travel_graph.invoke(_initial_state(user_input), config=config)
-    provider_usage = summarize_provider_usage(result.get("live_provider_context", {}))
     metrics = {
-        **provider_usage,
         "latency_ms": round((time.perf_counter() - started_at) * 1000, 1),
         "llm_calls": result.get("llm_calls", 0),
         "llm_usage": result.get("llm_usage") or None,
