@@ -259,8 +259,10 @@ def _hotel_research_items(value: object) -> list[dict]:
     ]
 
 def _provider_places(provider_context: dict, category: str) -> list[dict]:
-    """Read only named places actually returned by the Google Maps provider."""
+    """Read named places from the configured public provider results only."""
     payload = provider_context.get(category) or {}
+    if payload.get("status") != "place_results" and category == "restaurants":
+        payload = provider_context.get("indiarestros_restaurants") or {}
     if payload.get("status") != "place_results":
         return []
     places = []
@@ -272,8 +274,20 @@ def _provider_places(provider_context: dict, category: str) -> list[dict]:
             continue
         item = {"title": name.strip()}
         address = place.get("address") or place.get("full_address") or place.get("formatted_address")
-        if address:
-            item["summary"] = str(address)
+        summary_parts = [str(address)] if address else []
+        menu_items = place.get("menu_items") or []
+        priced_items = [
+            f"{dish.get('name')} ₹{dish.get('price')}"
+            for dish in menu_items
+            if isinstance(dish, dict) and isinstance(dish.get("price"), (int, float))
+        ][:4]
+        if priced_items:
+            summary_parts.append("published menu prices: " + ", ".join(priced_items))
+        cost_for_two = place.get("cost_for_two")
+        if cost_for_two is not None:
+            summary_parts.append(f"provider cost for two ₹{cost_for_two}")
+        if summary_parts:
+            item["summary"] = "; ".join(summary_parts)
         url = place.get("website") or place.get("url") or place.get("place_url")
         if isinstance(url, str) and url.startswith(("https://", "http://")):
             item["url"] = url
@@ -282,6 +296,41 @@ def _provider_places(provider_context: dict, category: str) -> list[dict]:
             item["rating"] = rating
         places.append(item)
     return places
+
+
+def _provider_hotels(provider_context: dict) -> list[dict]:
+    """Extract date-specific public hotel offers without losing tax-inclusive totals."""
+    payload = provider_context.get("public_hotel_offers") or {}
+    if payload.get("status") != "public_hotel_results":
+        return []
+    hotels = []
+    for hotel in payload.get("hotels") or []:
+        if not isinstance(hotel, dict):
+            continue
+        name = hotel.get("name") or hotel.get("hotel_name") or hotel.get("title")
+        if not isinstance(name, str) or not name.strip():
+            continue
+        amount = hotel.get("price_with_taxes")
+        tax_label = "taxes included" if amount is not None else "tax status not returned"
+        if amount is None:
+            amount = hotel.get("price")
+        currency = payload.get("currency") or "INR"
+        summary = [str(hotel.get("area") or hotel.get("address") or "Area not returned")]
+        if amount is not None:
+            summary.append(f"provider total stay price {currency} {amount} ({tax_label})")
+        summary.append(f"dates {payload.get('check_in')} to {payload.get('check_out')}")
+        offers = hotel.get("offers") or []
+        offer_url = next((offer.get("url") for offer in offers if isinstance(offer, dict) and isinstance(offer.get("url"), str) and offer.get("url").startswith("https://")), None) if isinstance(offers, list) else None
+        url = offer_url or hotel.get("booking_url") or hotel.get("url")
+        item = {"title": name.strip(), "summary": "; ".join(summary)}
+        if isinstance(url, str) and url.startswith(("https://", "http://")):
+            item["url"] = url
+        if hotel.get("rating") is not None:
+            item["rating"] = hotel.get("rating")
+        hotels.append(item)
+    return hotels
+
+
 
 
 def _render_research_item(item: dict) -> str:
@@ -323,7 +372,7 @@ def build_research_fallback(state: dict) -> str:
     provider_context = state.get("live_provider_context") or {}
     attractions = _provider_places(provider_context, "attractions") or _tavily_items(state.get("sightseeing_results"))
     food_places = (_provider_places(provider_context, "restaurants") + _provider_places(provider_context, "cafes")) or _tavily_items(state.get("food_results"))
-    hotels = _provider_places(provider_context, "hotels") or _hotel_research_items(state.get("accommodation_results"))
+    hotels = _provider_hotels(provider_context) or _hotel_research_items(state.get("accommodation_results"))
 
     lines = [
         f"# {origin} → {destination} | {duration} | {travelers} traveler(s) | {budget_text}",
