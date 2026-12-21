@@ -104,6 +104,9 @@ def search_bookingcom_hotels(
     currency: str = "INR",
     limit: int = 12,
     room_rate_limit: int = 4,
+    latitude: float | None = None,
+    longitude: float | None = None,
+    radius: float = 15,
 ) -> dict[str, Any]:
     """Search hotels and verify exact-date room rates for a bounded shortlist."""
     if not (destination and checkin and checkout):
@@ -111,8 +114,7 @@ def search_bookingcom_hotels(
     if not os.getenv("APISH_API_KEY"):
         return {"status": "not_configured", "provider": "Booking.com via API.SH"}
     try:
-        search = _request("/booking/v1/search", {
-            "q": destination,
+        search_params: dict[str, Any] = {
             "adults": max(1, min(int(adults), 20)),
             "rooms": max(1, min(int(rooms), 10)),
             "currency": currency.upper(),
@@ -120,7 +122,12 @@ def search_bookingcom_hotels(
             "limit": max(1, min(int(limit), 25)),
             "fresh": 1,
             "raw": 0,
-        })
+        }
+        if latitude is not None and longitude is not None:
+            search_params.update({"latitude": float(latitude), "longitude": float(longitude), "radius": max(1, min(float(radius), 100))})
+        else:
+            search_params["q"] = destination
+        search = _request("/booking/v1/search", search_params)
         hotels = [dict(hotel) for hotel in (search.get("hotels") or []) if isinstance(hotel, dict)]
         calls = [{"endpoint": "/booking/v1/search", "credits_used": search.get("credits_used"), "cached": search.get("cached")}]
         enriched = 0
