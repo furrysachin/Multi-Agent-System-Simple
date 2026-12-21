@@ -490,6 +490,7 @@ def test_one_way_flight_quote_covers_only_outbound_transport():
         {},
         travelers=1,
         currency="INR",
+        return_required=False,
         flight_results={
             "status": "public_fare_results",
             "adults": 1,
