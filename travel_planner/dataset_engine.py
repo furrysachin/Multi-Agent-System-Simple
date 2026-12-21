@@ -130,7 +130,7 @@ def recommend(category,query,city=None,budget=None,limit=8):
     distances,indices=bundle["ranker"].kneighbors(vector,n_neighbors=n); results=[]
     for distance,index in zip(distances[0],indices[0]):
         row=json.loads(frame.iloc[[int(index)]].to_json(orient="records",date_format="iso"))[0]
-        if city and row.get("city") and city.casefold() not in str(row["city"]).casefold(): continue
+        if city and (not row.get("city") or city.casefold() not in str(row["city"]).casefold()): continue
         if budget is not None and row.get("price") is not None and float(row["price"])>budget: continue
         row["recommendation_score"]=round(1-float(distance),4); row["source"]="local_dataset"; row["price_type"]="historical_dataset_value"
         results.append(row)
