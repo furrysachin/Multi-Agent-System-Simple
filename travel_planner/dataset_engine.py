@@ -112,7 +112,18 @@ def train_category(category):
         # Bound supervised price training to keep memory predictable on an 8 GB laptop.
         sample=price_rows.sample(n=min(50000,len(price_rows)),random_state=42)
         encoder=OneHotEncoder(handle_unknown="ignore",sparse_output=True)
-        features=encoder.fit_transform(sample[["city","location","category"]].fillna(""))
+        price_features={
+            "hotels":["city","location","property_type","room_type","hotel_star_rating"],
+            "flights":["origin","destination","operator","flight_number","category_detail","stops","departure_time","arrival_time","duration","days_left"],
+            "trains":["origin","destination","train_number","category_detail","distance","train_type"],
+            "buses":["origin","destination","operator","category_detail","departure_time","arrival_time","duration"],
+            "food":["city","location","category_detail"],
+            "sightseeing":["city","location","category_detail"],
+            "cabs":["city","origin","destination","vehicle_type","category_detail","surge_multiplier"],
+        }[category]
+        feature_columns=[column for column in price_features if column in sample.columns]
+        feature_frame=sample[feature_columns].fillna("").astype(str)
+        features=encoder.fit_transform(feature_frame)
         x_train,x_test,y_train,y_test=train_test_split(features,sample.price,test_size=0.2,random_state=42)
         model_args={"n_estimators":60,"max_depth":18,"min_samples_leaf":3,"max_features":"sqrt","n_jobs":1,"random_state":42}
         evaluator=RandomForestRegressor(**model_args).fit(x_train,y_train)
