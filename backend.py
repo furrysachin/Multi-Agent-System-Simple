@@ -288,6 +288,7 @@ def budget_reconcile_agent(state: TravelState):
             "total_budget": context.get("budget_amount"),
             "currency": summary.currency,
             "travelers": context.get("travelers", 1),
+            "envelopes": planning_envelopes(context.get("budget_amount"), summary.currency) if isinstance(context.get("budget_amount"), (int, float)) and context.get("budget_amount") > 0 else {},
             "verified_group_total": summary.group_total,
             "verified_per_person": summary.per_person,
             "remaining": summary.remaining,
