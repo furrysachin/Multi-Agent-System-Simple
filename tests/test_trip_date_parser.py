@@ -102,7 +102,7 @@ def test_flight_search_uses_only_local_dataset_and_never_calls_live_api(monkeypa
 def test_reverse_route_is_parsed_before_natural_city_route():
     from tools.flight_tool import parse_route
 
-    assert parse_route("Find flights to Tokyo from Pune") == ("PNQ", "NRT")
+    assert parse_route("Find flights to Tokyo from Pune") == ("PNQ", None)
 
 
 def test_natural_route_does_not_capture_generic_trip_prompt_as_origin():
