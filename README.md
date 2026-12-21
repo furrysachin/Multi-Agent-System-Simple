@@ -76,6 +76,14 @@ pip install -r requirements-dataset.txt
 
 ### Dataset acquisition (one-time, not used by the running app)
 
+To avoid filling the Windows system drive, you can store raw datasets, cleaned Parquet files and model binaries on another drive before downloading:
+
+```powershell
+$env:TRAVEL_DATA_DIR = "D:\\TravelData"
+```
+
+The same variable must be set in the terminal used to train and run the app.
+
 Install the dataset extras, then download the public datasets (KaggleHub supports public dataset downloads without storing a Kaggle token):
 
 ```powershell
