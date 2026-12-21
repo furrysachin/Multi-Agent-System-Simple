@@ -134,7 +134,6 @@ function normalizeReportMarkdown(markdown) {
     .replace(/<img\b[^>]*>/gi, '')
     // Keep named Markdown links clickable; hide only naked URLs from prose.
     .replace(/(?<!\]\()https?:\/\/[^\s)]+/gi, '')
-    .replace(/https?:\/\/[^\s)]+/gi, '')
     .replace(/\\&/g, '&')
     .replace(/&#x20;/gi, '%20')
     .replace(/<br\s*\/?>/gi, ' · ');
