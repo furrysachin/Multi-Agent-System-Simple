@@ -54,7 +54,7 @@ def clean_frame(frame,category):
         "flights":["flight","class","days_left","departure_date","route","additional_info"],
         "trains":["train_no","train_type","from_station_name","to_station_name","distance","running_days","classes"],
         "buses":["bus_type","is_ac","is_sleeper","departure_date","scrape_date","duration_min","fare_max","num_reviews","seats_available","total_seats","via","service_id"],
-        "food":["cuisines","average_cost_for_two","approx_cost_for_two","votes","online_order","table_booking","restaurant_type","price_range"],
+        "food":["country_code","country","cuisines","average_cost_for_two","approx_cost_for_two","votes","online_order","table_booking","restaurant_type","price_range"],
         "sightseeing":["place","entry_fee","review_count","visit_duration","state"],
         "cabs":["vehicle_type","pickup_location","drop_location","surge_multiplier","distance","ride_type"],
     }
