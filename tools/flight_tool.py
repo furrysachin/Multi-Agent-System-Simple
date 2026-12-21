@@ -38,7 +38,11 @@ def resolve_location_to_iata(location: str | None) -> str | None:
 def parse_route(query: str) -> tuple[str | None, str | None]:
     explicit = re.search(r"\b([A-Z]{3})\s*(?:to|→|-)\s*([A-Z]{3})\b", query)
     if explicit:
-        return explicit.group(1).upper(), explicit.group(2).upper()
+        origin, destination = explicit.group(1).upper(), explicit.group(2).upper()
+        return (
+            origin if origin in _AIRPORTS else None,
+            destination if destination in _AIRPORTS else None,
+        )
     cities = extract_city_route(query)
     if cities:
         return resolve_location_to_iata(cities[0]), resolve_location_to_iata(cities[1])
