@@ -19,9 +19,7 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.config import get_stream_writer
 from langgraph.checkpoint.postgres import PostgresSaver
 
-from tools.tavily_tool import tavily_search
 from tools.flight_tool import parse_route
-from travel_planner.research import build_research_queries
 from travel_planner.budget import summarize_budget, planning_envelopes, reconcile_provider_costs
 from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices, find_unsupported_route_claims, evidence_to_text, compact_writer_input, describe_writer_error, extract_writer_text, writer_model_candidates, build_research_fallback
@@ -85,10 +83,10 @@ class TravelState(TypedDict, total=False):
     user_query: str
     request_context: dict
     flight_results: object
-    accommodation_results: str
-    transport_results: str
-    food_results: str
-    sightseeing_results: str
+    accommodation_results: object
+    transport_results: object
+    food_results: object
+    sightseeing_results: object
     budget_results: str
     budget_summary: dict
     live_provider_context: dict
@@ -228,19 +226,36 @@ def free_provider_agent(state: TravelState):
         }
     return {"live_provider_context": result}
 
-def _research_agent(name: str):
-    def run(state: TravelState):
-        context = state.get("request_context", {})
-        research_destination = "Goa (Dabolim area)" if context.get("destination_iata") == "GOI" else (context.get("destination_city") or state["user_query"])
-        queries = build_research_queries(
-            origin=context.get("origin_city") or "not supplied",
-            destination=research_destination,
-            dates=context.get("dates", "not supplied"),
-            travelers=context.get("travelers", 1),
-        )
-        result = tavily_search(queries[name], max_results=5)
-        return {f"{name}_results": result}
-    return run
+def accommodation_agent(state: TravelState):
+    """Produce hotel-card data only from exact-date structured provider offers."""
+    return {"accommodation_results": _hotel_cards_from_provider_context(state.get("live_provider_context", {}))}
+
+
+def transport_agent(state: TravelState):
+    """Collect route-specific flight, bus and train provider results without web-search dumps."""
+    provider = state.get("live_provider_context", {})
+    return {
+        "transport_results": {
+            "flight_fares": state.get("flight_results"),
+            "outbound_buses": provider.get("busplease_buses"),
+            "return_buses": provider.get("busplease_return_buses"),
+            "outbound_trains": provider.get("indian_trains"),
+            "return_trains": provider.get("indian_return_trains"),
+        }
+    }
+
+
+def food_agent(state: TravelState):
+    """Select only provider-resolved restaurant and cafe cards."""
+    places = _place_cards_from_provider_context(state.get("live_provider_context", {}))
+    return {"food_results": [place for place in places if place.get("category") in {"restaurant", "cafe"}]}
+
+
+def sightseeing_agent(state: TravelState):
+    """Select only provider-resolved attraction and tour cards."""
+    places = _place_cards_from_provider_context(state.get("live_provider_context", {}))
+    return {"sightseeing_results": [place for place in places if place.get("category") in {"attraction", "activity"}]}
+
 
 def budget_agent(state: TravelState):
     context = state.get("request_context", {})
@@ -401,8 +416,10 @@ def final_agent(state: TravelState):
         "buses_return": _writer_safe_transport(provider.get("busplease_return_buses"), ("buses",)),
         "trains_outbound": _writer_safe_transport(provider.get("indian_trains"), ("trains",)),
         "trains_return": _writer_safe_transport(provider.get("indian_return_trains"), ("trains",)),
-        "hotels": [_writer_safe_card(card) for card in hotel_cards[:6]],
-        "places": [_writer_safe_card(card) for card in place_cards[:18]],
+        "hotels": [_writer_safe_card(card) for card in (state.get("accommodation_results") or hotel_cards)[:6]],
+        "places": [_writer_safe_card(card) for card in (
+            (state.get("sightseeing_results") or []) + (state.get("food_results") or [])
+        )[:18]],
         "weather": _writer_safe_transport(provider.get("weather"), ("daily", "forecast")),
         "road_route": _writer_safe_transport(provider.get("road_route"), ("routes",)),
         "budget": {
@@ -521,22 +538,10 @@ workflow.add_node("free_provider_agent", safe_agent_node(
     "free_provider_agent", free_provider_agent, "live_provider_context", timeout_seconds=65, max_attempts=2,
     fallback={"status": "unavailable", "reason": "Provider research timed out or failed."},
 ))
-workflow.add_node("accommodation_agent", safe_agent_node(
-    "accommodation_agent", _research_agent("accommodation"), "accommodation_results", timeout_seconds=30, max_attempts=2,
-    fallback="[Accommodation research unavailable; live rooms and prices are not verified.]",
-))
-workflow.add_node("transport_agent", safe_agent_node(
-    "transport_agent", _research_agent("transport"), "transport_results", timeout_seconds=30, max_attempts=2,
-    fallback="[Transport research unavailable; schedules and fares are not verified.]",
-))
-workflow.add_node("food_agent", safe_agent_node(
-    "food_agent", _research_agent("food"), "food_results", timeout_seconds=30, max_attempts=2,
-    fallback="[Food research unavailable; venue details are not verified.]",
-))
-workflow.add_node("sightseeing_agent", safe_agent_node(
-    "sightseeing_agent", _research_agent("sightseeing"), "sightseeing_results", timeout_seconds=30, max_attempts=2,
-    fallback="[Sightseeing research unavailable; hours and ticket prices are not verified.]",
-))
+workflow.add_node("accommodation_agent", accommodation_agent)
+workflow.add_node("transport_agent", transport_agent)
+workflow.add_node("food_agent", food_agent)
+workflow.add_node("sightseeing_agent", sightseeing_agent)
 workflow.add_node("budget_agent", safe_agent_node(
     "budget_agent", budget_agent, "budget_results", timeout_seconds=5, max_attempts=1,
     fallback="Budget validation unavailable; do not calculate a total or remaining balance.",
@@ -547,16 +552,16 @@ workflow.add_node("budget_reconcile_agent", budget_reconcile_agent)
 workflow.add_node("final_agent", final_agent)
 workflow.add_node("verification_agent", verification_agent)
 workflow.add_edge(START, "request_analyzer")
-# Fan out from the analyzer to all specialist agents in parallel.
-for specialist in [
-    "flight_agent", "free_provider_agent", "accommodation_agent", "transport_agent",
-    "food_agent", "sightseeing_agent", "budget_agent"
-]:
+# Provider calls run in parallel first. Deterministic specialist agents then
+# normalize only those structured results; Tavily search snippets are not treated as live inventory.
+for specialist in ["flight_agent", "free_provider_agent", "budget_agent"]:
     workflow.add_edge("request_analyzer", specialist)
-workflow.add_edge([
-    "flight_agent", "free_provider_agent", "accommodation_agent", "transport_agent",
-    "food_agent", "sightseeing_agent", "budget_agent"
-], "budget_reconcile_agent")
+for specialist in ["accommodation_agent", "transport_agent", "food_agent", "sightseeing_agent"]:
+    workflow.add_edge(["flight_agent", "free_provider_agent", "budget_agent"], specialist)
+workflow.add_edge(
+    ["accommodation_agent", "transport_agent", "food_agent", "sightseeing_agent"],
+    "budget_reconcile_agent",
+)
 workflow.add_edge("budget_reconcile_agent", "final_agent")
 workflow.add_edge("final_agent", "verification_agent")
 workflow.add_edge("verification_agent", END)
@@ -868,10 +873,10 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     stage_names = {
         "flight_agent": "Flight fare research",
         "free_provider_agent": "Flight/hotel fares, trains, buses, weather, places and route APIs",
-        "accommodation_agent": "Accommodation research",
-        "transport_agent": "Outbound and return transport research",
-        "food_agent": "Food and cafe research",
-        "sightseeing_agent": "Sightseeing research",
+        "accommodation_agent": "Date-matched hotel options",
+        "transport_agent": "Outbound and return transport options",
+        "food_agent": "Provider-backed restaurants and cafes",
+        "sightseeing_agent": "Provider-backed sightseeing options",
         "budget_agent": "Initial budget validation",
         "budget_reconcile_agent": "Provider-backed budget reconciliation",
     }
