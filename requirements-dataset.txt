@@ -1,1 +1,1 @@
-pandas>=2.2,<3\nnumpy>=1.26\nscikit-learn>=1.5\njoblib>=1.4\npyarrow>=17\nkaggle>=1.6\n
+pandas>=2.2,<3\nnumpy>=1.26\nscikit-learn>=1.5\njoblib>=1.4\npyarrow>=17\nkagglehub>=0.3.1\n
