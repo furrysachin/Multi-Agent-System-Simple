@@ -51,5 +51,6 @@ jobs:
             ${{ github.workspace }}/.travel-data/processed/
             ${{ github.workspace }}/.travel-data/models/travel/
             ${{ github.workspace }}/.travel-data/training_report.json
+            ${{ github.workspace }}/.travel-data/reports/phase1/
           if-no-files-found: error
           retention-days: 30
