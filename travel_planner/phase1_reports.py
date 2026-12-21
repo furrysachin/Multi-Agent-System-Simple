@@ -28,8 +28,8 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
     ]
     cleaning_lines = [
         "# Data cleaning report", "",
-        "| Category | Input rows | Output rows | Missing names removed | Duplicate rows removed | Price outliers flagged | Price model status |",
-        "|---|---:|---:|---:|---:|---:|---|",
+        "| Category | Input rows | Output rows | Missing names removed | Country-filtered rows | Duplicate rows removed | Price outliers flagged | Price model status |",
+        "|---|---:|---:|---:|---:|---:|---:|---|",
     ]
     comparison_lines = ["# Model comparison", ""]
     evaluation_lines = [
@@ -59,8 +59,9 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
         )
         cleaning_lines.append(
             f"| {category} | {clean.get('input_rows', '—')} | {n} | "
-            f"{clean.get('missing_names_removed', 0)} | {clean.get('duplicates_removed', 0)} | "
-            f"{clean.get('price_outliers_flagged', 0)} | {row.get('price_model_status', 'NOT_REPORTED')} |"
+            f"{clean.get('missing_names_removed', 0)} | {clean.get('country_filter_removed', 0)} | "
+            f"{clean.get('duplicates_removed', 0)} | {clean.get('price_outliers_flagged', 0)} | "
+            f"{row.get('price_model_status', 'NOT_REPORTED')} |"
         )
 
         comparison = row.get("model_comparison") or []
