@@ -482,7 +482,6 @@ def final_agent(state: TravelState):
                 for item in (state.get("budget_summary") or {}).get("items", [])
                 if isinstance(item, dict)
             ]
-        }
         },
     }
     prompt = f"""
