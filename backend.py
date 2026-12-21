@@ -24,7 +24,7 @@ from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
 from travel_planner.budget import summarize_budget, planning_envelopes
 from travel_planner.schemas import CostLine
-from travel_planner.quality import validate_sources, find_unsupported_prices, evidence_to_text, compact_writer_input, describe_writer_error, extract_writer_text, writer_model_candidates, build_research_fallback
+from travel_planner.quality import validate_sources, find_unsupported_prices, find_unsupported_route_claims, evidence_to_text, compact_writer_input, describe_writer_error, extract_writer_text, writer_model_candidates, build_research_fallback
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
 from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_days
@@ -364,10 +364,16 @@ def verification_agent(state: TravelState):
         state.get("transport_results", ""), state.get("food_results", ""),
         state.get("sightseeing_results", ""), state.get("live_provider_context", {}),
     )
-    warnings = find_unsupported_prices(state.get("final_answer", ""), evidence)
     final_answer = state.get("final_answer", "")
+    price_warnings = find_unsupported_prices(final_answer, evidence)
+    route_warnings = find_unsupported_route_claims(
+        final_answer,
+        state.get("sightseeing_results", ""),
+        state.get("live_provider_context", {}),
+    )
+    warnings = price_warnings + [f"Unsupported distance/time claim: {item}" for item in route_warnings]
     if warnings:
-        final_answer += "\n\n**Verification note:** The following displayed price(s) could not be matched to retrieved research and should be treated as unverified: " + ", ".join(warnings) + "."
+        final_answer += "\n\n**Verification note:** The following price or route claim(s) could not be matched to evidence and should be treated as unverified: " + ", ".join(warnings) + "."
     return {"verification_warnings": warnings, "final_answer": final_answer}
 
 workflow = StateGraph(TravelState)
@@ -675,7 +681,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     yield {"type": "status", "stage": "research", "agent": node, "status": outcome, "content": message}
                 if node == "verification_agent" and node_update.get("verification_warnings"):
                     warnings = ", ".join(node_update["verification_warnings"])
-                    yield {"type": "token", "content": "\n\n**Verification note:** Some displayed prices could not be matched to retrieved research and remain unverified: " + warnings + "."}
+                    yield {"type": "token", "content": "\n\n**Verification note:** Some displayed price or route claims could not be matched to retrieved evidence and remain unverified: " + warnings + "."}
             required = set(stage_names)
             if required.issubset(completed):
                 yield {"type": "status", "stage": "writing", "content": "Research complete. Writing and verifying your trip plan…"}
