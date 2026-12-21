@@ -22,7 +22,7 @@ ALIASES={
 "latitude":["latitude","lat"],"longitude":["longitude","lon","lng"],
 "image_url":["image_url","image","photo","photo_url","thumbnail","picture"],
 "booking_url":["booking_url","url","website","link"],
-"category":["category","type","cuisine","amenities","description","features","transport_type","class"]}
+"category":["category","type","cuisine","amenities","description","features","transport_type","class"],\n"origin":["origin","source_city","from_city","departure_city","source"],"destination":["destination","destination_city","to_city","arrival_city"],\n"operator":["operator","airline","bus_operator","carrier"],"departure_time":["departure_time","departure"],"arrival_time":["arrival_time","arrival"],\n"duration":["duration","time_taken","travel_duration"],"stops":["stops","number_of_stops","stop_count"],"train_number":["train_number","train_no"],"flight_number":["flight_number","flight","flight_no"]}
 def _map_columns(columns):
     normalized={re.sub(r"[^a-z0-9]+","_",str(c).strip().lower()).strip("_"):str(c) for c in columns}
     return {target:normalized[key] for target,choices in ALIASES.items() for key in [next((re.sub(r"[^a-z0-9]+","_",v).strip("_") for v in choices if re.sub(r"[^a-z0-9]+","_",v).strip("_") in normalized),None)] if key}
@@ -60,7 +60,7 @@ def clean_frame(frame,category):
     before=len(out); key=out.name.str.casefold()+"|"+out.city.str.casefold()+"|"+out.location.str.casefold()
     out=out.loc[~key.duplicated()].copy()
     out["category_name"]=category; out["price_label"]="Historical dataset value — not a live quote"
-    out["search_text"]=(out.name+" "+out.city+" "+out.location+" "+out.category).str.casefold().str.strip()
+    search_fields=[c for c in ("name","city","location","category","origin","destination","operator","train_number","flight_number","departure_time","arrival_time","duration","stops") if c in out]\n    out["search_text"]=out[search_fields].fillna("").astype(str).agg(" ".join,axis=1).str.casefold().str.strip()
     return out.reset_index(drop=True),{"input_rows":start,"output_rows":len(out),"missing_names_removed":missing_names,"duplicates_removed":before-len(out),"missing_prices":int(out.price.isna().sum()),"missing_ratings":int(out.rating.isna().sum()),"missing_coordinates":int((out.latitude.isna()|out.longitude.isna()).sum())}
 def train_category(category):
     if category not in CATEGORIES: raise ValueError(f"Unknown category: {category}")
@@ -75,7 +75,7 @@ def train_category(category):
     if len(price_rows)>=30:
         features=pd.get_dummies(price_rows[["city","location","category"]].fillna(""),dummy_na=True)
         price_model={"columns":list(features.columns),"model":RandomForestRegressor(n_estimators=120,random_state=42,min_samples_leaf=2,n_jobs=-1).fit(features,price_rows.price)}
-    joblib.dump({"category":category,"vectorizer":vectorizer,"ranker":ranker,"records":frame.to_dict("records"),"rows":len(frame),"price_model":price_model},MODELS/f"{category}.joblib",compress=3)
+    joblib.dump({"category":category,"vectorizer":vectorizer,"ranker":ranker,"records":__import__("json").loads(frame.to_json(orient="records",date_format="iso")),"rows":len(frame),"price_model":price_model},MODELS/f"{category}.joblib",compress=3)
     return {"category":category,"status":"trained","rows":len(frame),"cleaning":stats}
 def train_all(): return [train_category(c) for c in CATEGORIES]
 def recommend(category,query,city=None,budget=None,limit=8):
