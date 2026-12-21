@@ -62,7 +62,7 @@ def clean_frame(frame,category):
     if len(values)>=20:
         q1,q3=values.quantile([.25,.75]); spread=q3-q1
         if spread>0: out.loc[(out.price<max(0,q1-3*spread))|(out.price>q3+3*spread),"price"]=np.nan
-    before=len(out); key=out.name.str.casefold()+"|"+out.city.str.casefold()+"|"+out.location.str.casefold()
+    before=len(out); key=(out.name.str.casefold()+"|"+out.city.str.casefold()+"|"+out.location.str.casefold()+"|"+out.get("origin",pd.Series("",index=out.index)).fillna("").astype(str).str.casefold()+"|"+out.get("destination",pd.Series("",index=out.index)).fillna("").astype(str).str.casefold()+"|"+out.get("train_number",pd.Series("",index=out.index)).fillna("").astype(str)+"|"+out.get("flight_number",pd.Series("",index=out.index)).fillna("").astype(str))
     out=out.loc[~key.duplicated()].copy()
     out["category_name"]=category; out["price_label"]="Historical dataset value — not a live quote"
     search_fields=[c for c in ("name","city","location","category","category_detail","origin","destination","operator","train_number","flight_number","departure_time","arrival_time","duration","stops") if c in out]
