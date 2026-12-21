@@ -481,7 +481,7 @@ def _display_provider_value(value: object) -> str:
     """Turn nested provider fields into short display text instead of Python dict dumps."""
     if isinstance(value, dict):
         parts = []
-        for key in ("name", "display_name", "airport", "station", "city", "iata", "code",
+        for key in ("name", "display_name", "iata", "code", "airport", "station", "city",
                     "time", "scheduled", "local", "departure_time", "arrival_time",
                     "amount", "value", "currency", "formatted", "text", "terminal"):
             if value.get(key) not in (None, ""):
