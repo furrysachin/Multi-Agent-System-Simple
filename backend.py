@@ -93,7 +93,7 @@ def request_analyzer(state: TravelState):
     departure_date = trip_dates[0] if trip_dates else None
     return_date = trip_dates[1] if len(trip_dates) > 1 else None
     explicit_return_date = bool(return_date)
-    one_way_request = bool(re.search(r"\\b(?:one[- ]way|single[- ]journey)\\b", query, re.I)) and not explicit_return_date
+    one_way_request = bool(re.search(r"\b(?:one[- ]way|single[- ]journey)\b", query, re.I)) and not explicit_return_date
     checkout_date = return_date
     nights = None
     declared_days = trip_days
