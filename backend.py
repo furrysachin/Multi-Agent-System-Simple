@@ -22,7 +22,7 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from tools.tavily_tool import tavily_search
 from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
-from travel_planner.budget import summarize_budget, planning_envelopes
+from travel_planner.budget import summarize_budget, planning_envelopes, reconcile_provider_costs
 from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices, find_unsupported_route_claims, evidence_to_text, compact_writer_input, describe_writer_error, extract_writer_text, writer_model_candidates, build_research_fallback
 from travel_planner.providers import collect_free_travel_context
@@ -254,100 +254,30 @@ def budget_agent(state: TravelState):
     }
 
 
-def _provider_amount(value):
-    """Parse a provider-returned numeric amount without inventing a currency."""
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return float(value)
-    if isinstance(value, str):
-        match = re.search(r"\\d[\\d,]*(?:\\.\\d{1,2})?", value)
-        if match:
-            try:
-                return float(match.group(0).replace(",", ""))
-            except ValueError:
-                return None
-    if isinstance(value, dict):
-        return _provider_amount(value.get("amount") or value.get("value") or value.get("total"))
-    return None
-
-
 def budget_reconcile_agent(state: TravelState):
-    """Reconcile provider-returned hotel and live bus prices after all research agents finish."""
+    """Reconcile provider-backed hotel and bus costs after all research agents finish."""
     context = state.get("request_context", {})
-    provider = state.get("live_provider_context", {})
-    currency = context.get("budget_currency") or "INR"
-    travelers = context.get("travelers", 1)
-    items: list[CostLine] = []
-
-    hotels_payload = provider.get("public_hotel_offers") or {}
-    if hotels_payload.get("status") == "public_hotel_results":
-        priced = []
-        for hotel in hotels_payload.get("hotels") or []:
-            if not isinstance(hotel, dict):
-                continue
-            amount = _provider_amount(hotel.get("price_with_taxes"))
-            if amount is None and hotel.get("price_type") == "total":
-                amount = _provider_amount(hotel.get("price"))
-            if amount is None:
-                continue
-            offers = hotel.get("offers") or []
-            source_url = next((offer.get("url") for offer in offers
-                               if isinstance(offer, dict) and isinstance(offer.get("url"), str)
-                               and offer.get("url").startswith("https://")), None) if isinstance(offers, list) else None
-            priced.append((amount, hotel, source_url))
-        if priced:
-            amount, hotel, source_url = min(priced, key=lambda row: row[0])
-            items.append(CostLine(
-                category="stay",
-                description=f"{hotel.get('name') or 'Provider hotel'}; {hotels_payload.get('check_in')} to {hotels_payload.get('check_out')}; tax-inclusive total where returned",
-                amount=amount,
-                currency=str(hotels_payload.get("currency") or "INR").upper(),
-                scope="group",
-                evidence="provider_quote",
-                source_url=source_url,
-            ))
-
-    for key, category, label in (
-        ("busplease_buses", "outbound_transport", "Outbound BusPlease fare"),
-        ("busplease_return_buses", "return_transport", "Return BusPlease fare"),
-    ):
-        payload = provider.get(key) or {}
-        if payload.get("status") != "bus_results":
-            continue
-        fares = []
-        for bus in payload.get("buses") or []:
-            if not isinstance(bus, dict):
-                continue
-            amount = _provider_amount(bus.get("fare_inr") or bus.get("fare") or bus.get("price_per_seat"))
-            if amount is None:
-                continue
-            url = bus.get("book_url") or bus.get("booking_url") or payload.get("search_url")
-            fares.append((amount, bus, url if isinstance(url, str) and url.startswith("https://") else None))
-        if fares:
-            amount, bus, source_url = min(fares, key=lambda row: row[0])
-            items.append(CostLine(
-                category=category,
-                description=f"{label}: {bus.get('operator') or bus.get('name') or 'provider bus'}; lowest listed fare per seat",
-                amount=amount,
-                currency="INR",
-                scope="per_person",
-                evidence="provider_quote",
-                source_url=source_url,
-            ))
-
-    summary = summarize_budget(items, travelers=travelers, currency=currency, total_budget=context.get("budget_amount"))
+    summary = reconcile_provider_costs(
+        state.get("live_provider_context", {}),
+        travelers=context.get("travelers", 1),
+        currency=context.get("budget_currency") or "INR",
+        total_budget=context.get("budget_amount"),
+    )
     lines = [
-        f"User-stated group budget: {currency} {context.get('budget_amount'):,.2f}." if isinstance(context.get("budget_amount"), (int, float)) else "No total group budget supplied.",
-        f"Provider-backed subtotal: {currency} {summary.group_total:,.2f}." if summary.group_total is not None else "No comparable numeric provider costs were returned.",
-        f"Provider-backed per-person subtotal: {currency} {summary.per_person:,.2f}." if summary.per_person is not None else "Per-person subtotal unavailable.",
+        f"User-stated group budget: {summary.currency} {context.get('budget_amount'):,.2f}." if isinstance(context.get("budget_amount"), (int, float)) else "No total group budget supplied.",
+        f"Provider-backed subtotal: {summary.currency} {summary.group_total:,.2f}." if summary.group_total is not None else "No comparable numeric provider costs were returned.",
+        f"Provider-backed per-person subtotal: {summary.currency} {summary.per_person:,.2f}." if summary.per_person is not None else "Per-person subtotal unavailable.",
     ]
-    if items:
+    if summary.items:
         lines.append("Sourced cost lines:")
-        for item in items:
-            group_amount = item.amount * travelers if item.scope == "per_person" else item.amount
+        for item in summary.items:
+            group_amount = item.amount * summary.items[0].amount if False else item.amount
+            if item.scope == "per_person":
+                group_amount = item.amount * context.get("travelers", 1)
             lines.append(f"- {item.category}: {item.description}; {item.currency} {item.amount:,.2f} ({item.scope}; group contribution {group_amount:,.2f}; {item.evidence}). Source: {item.source_url or 'provider result without a direct URL'}.")
     lines.append("Missing required categories: " + (", ".join(summary.missing_categories) if summary.missing_categories else "none") + ".")
     if summary.complete and summary.remaining is not None:
-        lines.append(f"Remaining after all required sourced costs: {currency} {summary.remaining:,.2f}.")
+        lines.append(f"Remaining after all required sourced costs: {summary.currency} {summary.remaining:,.2f}.")
     else:
         lines.append("Remaining budget is not calculated because one or more required categories lack comparable numeric provider costs.")
     return {
@@ -355,13 +285,13 @@ def budget_reconcile_agent(state: TravelState):
         "budget_summary": {
             "total_budget": context.get("budget_amount"),
             "currency": summary.currency,
-            "travelers": travelers,
+            "travelers": context.get("travelers", 1),
             "verified_group_total": summary.group_total,
             "verified_per_person": summary.per_person,
             "remaining": summary.remaining,
             "complete": summary.complete,
             "missing_categories": summary.missing_categories,
-            "items": [item.model_dump() for item in items],
+            "items": [item.model_dump() for item in summary.items],
         },
     }
 
