@@ -50,7 +50,7 @@ function decorateReportSections(element) {
   });
 
   const weatherHeading = Array.from(element.querySelectorAll('h2')).find((heading) =>
-    /^8\./.test(heading.textContent.trim())
+    /^weather\b/i.test(heading.textContent.trim())
   );
   if (weatherHeading) {
     let node = weatherHeading.nextElementSibling;
@@ -103,25 +103,13 @@ function normalizeReportMarkdown(markdown) {
 }
 
 function renderAssistantMarkdown(element, markdown) {
+  const normalizedMarkdown = normalizeReportMarkdown(markdown);
   if (window.marked && window.DOMPurify) {
-    const normalizedMarkdown = normalizeReportMarkdown(markdown);
     element.innerHTML = window.DOMPurify.sanitize(
       window.marked.parse(normalizedMarkdown, { breaks: true, gfm: true })
     );
     // Final guard: image elements are allowed only in provider-backed cards below.
     element.querySelectorAll('img').forEach((image) => image.remove());
-    element.querySelectorAll('img').forEach((image) => {
-      image.loading = 'lazy';
-      image.decoding = 'async';
-      image.referrerPolicy = 'no-referrer';
-      image.classList.add('report-photo');
-      image.onerror = () => {
-        const note = document.createElement('span');
-        note.className = 'photo-unavailable';
-        note.textContent = 'Photo not available from source';
-        image.replaceWith(note);
-      };
-    });
     bindReportImages(element);
     decorateReportSections(element);
 
@@ -144,7 +132,7 @@ function renderAssistantMarkdown(element, markdown) {
       link.classList.add('report-link');
     });
   } else {
-    element.textContent = markdown;
+    element.textContent = normalizedMarkdown;
   }
 }
 
@@ -223,6 +211,12 @@ function renderBudgetCard(container, summary) {
     status.textContent = 'No comparable provider costs were returned. Remaining budget is intentionally hidden.';
   }
   section.append(status);
+  if (summary.verified_per_person !== null && summary.verified_per_person !== undefined) {
+    const perPerson = document.createElement('p');
+    perPerson.className = 'budget-summary-status';
+    perPerson.textContent = 'Provider-backed per person: ' + summary.currency + ' ' + formatMoney(summary.verified_per_person);
+    section.append(perPerson);
+  }
 
   if (Array.isArray(summary.items) && summary.items.length) {
     const costs = document.createElement('ul');
@@ -267,7 +261,7 @@ function renderBudgetCard(container, summary) {
     row.append(meta, track);
     section.append(row);
   });
-  insertReportSection(container, section, /^9\./);
+  insertReportSection(container, section, /^10\./);
 }
 
 function renderHotelCards(container, hotels) {
