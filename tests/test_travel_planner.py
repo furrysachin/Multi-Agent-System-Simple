@@ -167,8 +167,8 @@ def test_research_fallback_uses_structured_evidence_without_raw_payloads():
         "transport_results": '{"transport_results":"raw JSON must never be shown"}',
     })
     assert "# Pune → Goa" in report
-    assert "### Day 1 — 2027-01-05" in report
-    assert "### Day 3 — 2027-01-07" in report
+    assert "### Day 1 — Goa — 2027-01-05" in report
+    assert "### Day 3 — Goa — 2027-01-07" in report
     assert "Fort Aguada" in report
     assert "Fisherman's Wharf" in report
     assert "## 11. Sources and Verification" in report
