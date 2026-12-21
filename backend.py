@@ -613,7 +613,7 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 "meal_plan": offer.get("meal_plan"),
                 "source_fetched_at": hotel.get("room_rate_retrieved_at") or booking_payload.get("source_fetched_at"),
             })
-            if isinstance(amount, (int, float)):
+            if isinstance(amount, (int, float)) and tax_inclusive:
                 seen_names.add(name.casefold().strip())
 
     payload = provider_context.get("public_hotel_offers") or {}
