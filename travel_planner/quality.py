@@ -582,7 +582,7 @@ def build_research_fallback(state: dict) -> str:
     if context.get("duration_warning"):
         lines.extend(["", f"> **Date/duration validation:** {context['duration_warning']}"])
 
-    lines.extend(["", "## 2. Destination Highlights", ""])
+    lines.extend(["", "## 2. Destination Photo Gallery", ""])
     lines.extend("- " + _render_research_item(item) for item in attractions[:6])
     if "goa" in str(destination).casefold():
         lines.append("Geography: Baga and Calangute are in North Goa; group South Goa stops separately.")
