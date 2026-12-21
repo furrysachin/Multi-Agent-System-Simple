@@ -47,8 +47,21 @@ def load_raw(category):
     return pd.concat(frames,ignore_index=True) if frames else pd.DataFrame()
 def clean_frame(frame,category):
     if frame.empty: return pd.DataFrame(),{"input_rows":0,"output_rows":0}
-    mapping=_map_columns(frame.columns); out=frame.copy()
+    mapping=_map_columns(frame.columns); out=pd.DataFrame(index=frame.index)
     for field,source in mapping.items(): out[field]=frame[source]
+    extras={
+        "hotels":["property_id","hotel_brand","hotel_star_rating","site_review_count","property_type","room_type","room_area","image_count","guest_recommendation"],
+        "flights":["flight","class","days_left","departure_date","route","additional_info"],
+        "trains":["train_no","train_type","from_station_name","to_station_name","distance","running_days","classes"],
+        "buses":["bus_type","is_ac","is_sleeper","departure_date","scrape_date","duration_min","fare_max","num_reviews","seats_available","total_seats","via","service_id"],
+        "food":["cuisines","average_cost_for_two","approx_cost_for_two","votes","online_order","table_booking","restaurant_type","price_range"],
+        "sightseeing":["place","entry_fee","review_count","visit_duration","state"],
+        "cabs":["vehicle_type","pickup_location","drop_location","surge_multiplier","distance","ride_type"],
+    }
+    lookup={re.sub(r"[^a-z0-9]+","_",str(col).strip().lower()).strip("_"):str(col) for col in frame.columns}
+    for extra in extras.get(category,[]):
+        key=re.sub(r"[^a-z0-9]+","_",extra).strip("_")
+        if key in lookup and extra not in out: out[extra]=frame[lookup[key]]
     for field in ("name","city","location","category","image_url","booking_url"):
         if field not in out: out[field]=""
         out[field]=out[field].fillna("").astype(str).str.strip()
