@@ -2,6 +2,8 @@
 from __future__ import annotations
 import re
 from pathlib import Path
+from functools import lru_cache
+import json
 from typing import Any
 import joblib
 import numpy as np
@@ -11,6 +13,7 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_absolute_error, mean_squared_error
+from sklearn.preprocessing import OneHotEncoder
 
 ROOT=Path(__file__).resolve().parents[1]
 RAW=ROOT/"data"/"raw"; PROCESSED=ROOT/"data"/"processed"; MODELS=ROOT/"models"/"travel"
@@ -80,7 +83,7 @@ def train_category(category):
     if frame.empty: return {"category":category,"status":"no_dataset","cleaning":stats}
     PROCESSED.mkdir(parents=True,exist_ok=True); MODELS.mkdir(parents=True,exist_ok=True)
     frame.to_parquet(PROCESSED/f"{category}.parquet",index=False)
-    vectorizer=TfidfVectorizer(ngram_range=(1,2),max_features=50000)
+    vectorizer=TfidfVectorizer(ngram_range=(1,2),max_features=20000,dtype=np.float32,sublinear_tf=True)
     matrix=vectorizer.fit_transform(frame.search_text.fillna("").tolist())
     ranker=NearestNeighbors(metric="cosine",algorithm="brute").fit(matrix)
     price_rows=frame.dropna(subset=["price"]); price_model=None
@@ -95,16 +98,22 @@ def train_category(category):
     joblib.dump({"category":category,"vectorizer":vectorizer,"ranker":ranker,"records":__import__("json").loads(frame.to_json(orient="records",date_format="iso")),"rows":len(frame),"price_model":price_model},MODELS/f"{category}.joblib",compress=3)
     return {"category":category,"status":"trained","rows":len(frame),"cleaning":stats,"price_model_evaluation":(price_model or {}).get("evaluation") }
 def train_all(): return [train_category(c) for c in CATEGORIES]
+@lru_cache(maxsize=7)
+def _load_processed(category):
+    return pd.read_parquet(PROCESSED/f"{category}.parquet")
+
 def recommend(category,query,city=None,budget=None,limit=8):
     path=MODELS/f"{category}.joblib"
-    if not path.exists(): return {"status":"dataset_missing","category":category,"items":[]}
-    bundle=joblib.load(path); text=" ".join(x for x in (query,city or "") if x).casefold()
+    data_path=PROCESSED/f"{category}.parquet"
+    if not path.exists() or not data_path.exists(): return {"status":"dataset_missing","category":category,"items":[]}
+    bundle=joblib.load(path); frame=_load_processed(category)
+    text=" ".join(x for x in (query,city or "") if x).casefold()
     vector=bundle["vectorizer"].transform([text]); n=min(max(limit*5,limit),bundle["rows"])
     distances,indices=bundle["ranker"].kneighbors(vector,n_neighbors=n); results=[]
     for distance,index in zip(distances[0],indices[0]):
-        row=dict(bundle["records"][int(index)])
+        row=json.loads(frame.iloc[[int(index)]].to_json(orient="records",date_format="iso"))[0]
         if city and row.get("city") and city.casefold() not in str(row["city"]).casefold(): continue
-        if budget is not None and pd.notna(row.get("price")) and float(row["price"])>budget: continue
+        if budget is not None and row.get("price") is not None and float(row["price"])>budget: continue
         row["recommendation_score"]=round(1-float(distance),4); row["source"]="local_dataset"; row["price_type"]="historical_dataset_value"
         results.append(row)
         if len(results)>=limit: break
