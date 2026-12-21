@@ -38,7 +38,16 @@ flowchart TD
 | Sightseeing | Indian places-to-visit dataset | Place names/reviews and coordinates only if present | Entry fee/opening hours are not assumed |
 | Cabs | Indian cab fare sample | Historical sample fare patterns where city coverage exists | No live cab quote or dispatch |
 
-Dataset sources and caveats are listed in `data/dataset_manifest.json`. Source licenses and terms must be checked on the dataset pages before redistribution or commercial use. The application never invents missing image URLs, coordinates, ratings, fares or links.
+Dataset sources and caveats are listed in `data/dataset_manifest.json`. Initial public sources:
+- Hotels: [Goibibo Indian Hotels (4,000 records)](https://www.kaggle.com/datasets/PromptCloudHQ/hotels-on-goibibo) and [Hotels in India 2023](https://www.kaggle.com/datasets/andrewgeorgeissac/hotels-in-india-dataset-2023).
+- Flights: [Indian airline fare dataset](https://www.kaggle.com/datasets/rohitgrewal/airlines-flights-data).
+- Trains: [Indian railway schedule, fare and availability snapshot](https://www.kaggle.com/datasets/bhavyarajdev/indian-railways-schedule-prices-availability-data).
+- Buses: [CityFlow city-bus sample](https://www.kaggle.com/datasets/satyakidas07/cityflow-bus-service-metro-cities) (not intercity coach coverage).
+- Food: [Zomato restaurant dataset](https://www.kaggle.com/datasets/shrutimehta/zomato-restaurants-data).
+- Sightseeing: [Indian places-to-visit reviews](https://www.kaggle.com/datasets/ritvik1909/indian-places-to-visit-reviews-data).
+- Cabs: [Indian city cab fare sample](https://www.kaggle.com/datasets/jessiasusanjohn/cab-fares-surge-pricing-in-cities-india).
+
+Dataset names/slugs can change or be removed by their owners; the downloader records failures rather than silently substituting unrelated data. Check each dataset's license and terms before redistribution or commercial use. The application never invents missing image URLs, coordinates, ratings, fares or links.
 
 ## Data cleaning and training
 
