@@ -426,9 +426,9 @@ def _provider_hotels(provider_context: dict) -> list[dict]:
                 if tax_inclusive_amount is not None:
                     summary.append(f"provider total stay price {currency} {amount} (taxes included)")
                 elif total_amount is not None:
-                    summary.append(f"provider total stay price {currency} {amount}")
+                    summary.append(f"provider total stay price {currency} {amount} before taxes/fees")
                 else:
-                    summary.append(f"displayed provider total {currency} {amount}")
+                    summary.append(f"displayed provider total {currency} {amount} before taxes/fees")
             summary.append(f"dates {payload.get('check_in')} to {payload.get('check_out')}")
             offers = hotel.get("offers") or []
             offer_url = next((offer.get("url") for offer in offers if isinstance(offer, dict) and isinstance(offer.get("url"), str) and offer.get("url").startswith("https://")), None) if isinstance(offers, list) else None
