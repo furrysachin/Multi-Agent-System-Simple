@@ -357,12 +357,13 @@ def parse_route(query: str):
         return None, None
 
     # Direct IATA code route: DAC to NRT
-    codes = re.findall(r"\b[A-Z]{3}\b", q)
+    codes = [
+        code.upper() for code in re.findall(r"\b[A-Z]{3}\b", q)
+        if code.upper() in AIRPORTS
+    ]
 
     if len(codes) >= 2:
-        dep = codes[0].upper()
-        arr = codes[1].upper()
-        return dep, arr
+        return codes[0], codes[1]
 
     # Prefer the shared deterministic city parser so trailing dates and party details
     # cannot become part of the destination string.
