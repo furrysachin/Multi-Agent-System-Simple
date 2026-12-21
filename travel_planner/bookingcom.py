@@ -85,6 +85,8 @@ def _best_room_offer(room_payload: dict[str, Any], adults: int) -> dict[str, Any
         "price_text": offer.get("price_text"),
         "price_per_night_text": offer.get("price_per_night_text"),
         "total_with_taxes": offer.get("total_with_taxes"),
+        "excluded_charges": offer.get("excluded_charges") or [],
+        "included_charges": offer.get("included_charges") or [],
         "tax_inclusive": tax_inclusive,
         "cancellation_type": offer.get("cancellation_type"),
         "free_cancellation": offer.get("free_cancellation"),
