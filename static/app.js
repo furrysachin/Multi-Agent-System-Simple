@@ -364,12 +364,12 @@ function renderDatasetTransportCards(container, transport) {
         card.append(routeLine);
       }
       const details = [
-        item.train_number ? 'Train no. ' + item.train_number : null,
+        item.train_number ? 'Train no. ' + item.train_number : null,\n      item.category_detail ? 'Class/type: ' + item.category_detail : null,
         item.operator ? 'Operator: ' + item.operator : null,
         item.departure_time ? 'Departure: ' + item.departure_time : null,
         item.arrival_time ? 'Arrival: ' + item.arrival_time : null,
         item.duration ? 'Duration: ' + item.duration : null,
-        item.price !== null && item.price !== undefined ? 'Historical dataset fare: ₹' + Number(item.price).toLocaleString() : null
+        item.price !== null && item.price !== undefined ? (item.fare_max !== null && item.fare_max !== undefined ? 'Historical dataset fare range: ₹' + Number(item.price).toLocaleString() + '–₹' + Number(item.fare_max).toLocaleString() : 'Historical dataset fare: ₹' + Number(item.price).toLocaleString()) : null
       ].filter(Boolean);
       if (details.length) {
         const meta = document.createElement('p');
