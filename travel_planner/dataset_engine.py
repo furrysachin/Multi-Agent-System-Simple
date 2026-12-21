@@ -28,7 +28,7 @@ ALIASES={
 "image_url":["image_url","imageurl","image_link","image","photo","photo_url","thumbnail","picture"],
 "booking_url":["booking_url","url","website","link","pageurl","property_url","property_page_url"],
 "category":["category","type","cuisine","cuisines","amenities","hotel_facilities","bus_type","description","hotel_description","features","transport_type","class"],
-"origin":["origin","source_city","from_city","departure_city","source"],"destination":["destination","destination_city","to_city","arrival_city","drop_location"],
+"origin":["origin","source_city","from_city","departure_city","source","from_station_name","source_station_name"],"destination":["destination","destination_city","to_city","arrival_city","drop_location","to_station_name","destination_station_name"],
 "operator":["operator","airline","bus_operator","carrier"],"departure_time":["departure_time","departure"],"arrival_time":["arrival_time","arrival"],
 "duration":["duration","duration_min","time_taken","travel_duration"],"stops":["stops","number_of_stops","stop_count"],"train_number":["train_number","train_no"],"flight_number":["flight_number","flight","flight_no"]}
 def _map_columns(columns):
