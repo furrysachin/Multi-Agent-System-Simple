@@ -259,8 +259,9 @@ def budget_agent(state: TravelState):
 def budget_reconcile_agent(state: TravelState):
     """Reconcile provider-backed hotel and bus costs after all research agents finish."""
     context = state.get("request_context", {})
+    provider = state.get("live_provider_context", {})
     summary = reconcile_provider_costs(
-        state.get("live_provider_context", {}),
+        provider,
         travelers=context.get("travelers", 1),
         currency=context.get("budget_currency") or "INR",
         total_budget=context.get("budget_amount"),
@@ -358,12 +359,14 @@ Rules:
 - OpenTripMap results are POI discovery only; no live opening hours, admission prices or booking availability.
 - API.SH Skyscanner flight and hotel results are public displayed offers. State the retrieval/cached metadata and displayed currency; prices and availability can change and nothing is booked.\n- API.SH Google Maps place results can support cafe/restaurant/attraction recommendations; preserve provider names, addresses, ratings, review counts and URLs where present. Do not claim current open status unless explicitly returned.\n- API.SH Google Maps Photos results provide source photo URLs; attach each photo only to the exact matching provider place. If no photo is returned, show a placeholder rather than substituting stock imagery.\n- The `sightseeing_routes` provider data contains point-to-point Google Maps Distance Matrix estimates from the explicitly named Goa International Airport (Dabolim) reference point to returned attraction coordinates. State that this is airport-to-attraction, not hotel-to-attraction, and show distance/duration only when the individual route status is `ok`. OSRM polylines are road geometry only and must be labelled separately from Google Maps distance/time values.\n- Google Maps/OSRM route values are estimates for the specified mode; never describe a driving route as public transit. A map pin is not a route line; do not draw or imply route geometry unless the provider supplies geometry.\n- API.SH Indian Rail results are public schedules/indicative fares only, not seat availability, PNR or booking.\n- BusPlease results are live provider-listed bus departures, operator, bus type, departure/arrival times, fares, seats-left counts, boarding/drop points and booking links. State that availability and fares can change; the traveller must recheck on the provider seat page. This application only searches and never books or pays.\n- Amadeus TEST offers are cached/limited test data, NOT live production fares or bookable inventory. Label them TEST and never mix them with public live search results.\n- Open-Meteo weather is a forecast with a limited horizon; do not present it as certainty.\n- OSRM city-centre routes and exact-coordinate route geometry are driving-only; the Goa airport-to-attraction polylines use provider-returned coordinates. OSRM public demo has no production SLA and its duration is not a guaranteed ETA.\n- OpenTripMap results are POI discovery only; no live opening hours, admission prices or availability.\n- Amadeus TEST offers are cached/limited test data, NOT live production fares or bookable inventory. Label them TEST and never mix them with live prices.
 - Do not invent fares, timetables, prices, ratings, opening hours, room availability or URLs. Quote only evidence actually present and label its source and retrieval status.
+- Cite sources with a readable Markdown link only when an exact HTTP(S) URL is present in supplied evidence. Never output bare citation counters or labels such as google.com+1 or booking.com+2, or invented URLs; if no URL is supplied, state the provider/source name as plain text.
+- Keep Markdown tables rectangular: every row must have the same number of columns as the header, do not add empty trailing columns, and never put raw HTML br tags inside cells. Use bullets or cards instead of wide tables except for the weather table.
 - Never claim a reservation or ticket is booked. Provide official/provider links where available.
 - Budget calculations must be based only on numeric, comparable, sourced costs. Separate group total from per-person amounts. If required categories are missing, say so and do not fabricate a remaining balance. You may show budget engine planning envelopes as adjustable targets only, never as quotes or actual costs.
 - Mention outbound AND return transport. Explain that train/flight fare APIs need provider credentials or approved access if not configured.
 - FORMAT THE FINAL ANSWER AS A PREMIUM, PHOTO-RICH TRAVEL REPORT. This is a mandatory fixed output contract for every new trip-planning request. Use the exact section order and headings below; do not omit sections. For a small follow-up/revision, answer directly without restarting the full report.
   # [Origin] → [Destination]
-  Add a compact subtitle with travel dates, traveller count and nights/days. Start with a destination hero photo using Markdown image syntax only when a real provider-supplied image URL exists in the evidence. Never invent image URLs or use unrelated stock photos.
+  Add a compact subtitle with travel dates, traveller count and nights/days. Do not emit Markdown image syntax or raw HTML image tags; the client renders images only from structured provider-backed hotel/place cards.
   ## 1. Trip Overview
   Show route, dates, calendar days, nights, travellers, total budget and trip status in a compact snapshot. Put duration/date conflicts and assumptions here.
   ## 2. Destination Photo Gallery
@@ -387,9 +390,9 @@ Rules:
   ## 11. Booking Checklist
   Use actionable Markdown checkboxes for outbound/return transport, hotel, local transport, timed tickets/activities, documents and final provider rechecks. State clearly that the application does not book, hold seats or take payments.
 - PHOTO AND VISUAL EVIDENCE RULES:
-  - Markdown images must use only exact HTTP(S) photo URLs returned in supplied provider evidence. Use the actual matching photo for the matching destination/place/hotel/restaurant. Never make up image URLs, use random images, or attach a photo to a place it does not depict.
-  - Prefer distinct photos for hero, gallery, hotel cards, itinerary and restaurants. Do not duplicate an image merely to fill a layout.
-  - If an image is unavailable, render a clear "Photo not provided by source" note; never let a broken URL appear as a fake image.
+  - Never output Markdown image embeds or HTML image tags anywhere in the report. Hotel and place photos are rendered exclusively from the structured provider card payloads; this prevents an attraction photo from being attached to a hotel.
+  - A card image may be used only when it is returned on the exact matching provider hotel/place record. Never copy a photo URL between entities or use stock imagery.
+  - If a matching provider photo is absent or invalid, the client displays a "Photo not provided by source" placeholder.
   - Keep the report in the exact numbered order above. The client renders provider-backed hotel/place cards, an interactive Leaflet map and a budget dashboard alongside the written report. Do not claim a map/photo/card exists unless the client received the required provider data.
   - Transport, hotel and restaurant cards must contain only source-backed links. Never invent a booking URL.
 - Keep each section concise, specific and non-repetitive. Prefer readable tables for comparisons and short bullets for actions. Avoid giant paragraphs, repeated caveats, generic filler, or dumping raw provider JSON.
