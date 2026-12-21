@@ -619,6 +619,11 @@ def train_category(category):
         raise ValueError(f"Unknown category: {category}")
     source_audit = audit_category_sources(category, RAW)
     frame, stats = clean_frame(load_raw(category), category)
+    source_audit["rows_after_loader"] = stats.get("input_rows", 0)
+    if category == "trains" and source_audit.get("primary_fare_source_rows") is not None:
+        source_audit["loader_level_fare_rows_removed"] = max(
+            0, source_audit["primary_fare_source_rows"] - stats.get("input_rows", 0)
+        )
     stats["source_audit"] = source_audit
     if frame.empty:
         return {"category": category, "status": "no_dataset", "cleaning": stats}
