@@ -99,7 +99,46 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
 
     quality_lines.extend([
         "",
-        "## Per-column missingness",
+        "## Raw source file audit",
+        "",
+        "| Category | Source files | Total source rows | Primary fare rows |",
+        "|---|---:|---:|---:|",
+    ])
+    for category in ("flights", "trains", "buses", "hotels", "food", "sightseeing"):
+        audit = ((categories.get(category) or {}).get("cleaning") or {}).get("source_audit") or {}
+        quality_lines.append(
+            f"| {category} | {audit.get('source_file_count', 0)} | "
+            f"{audit.get('raw_source_file_rows_total', 0)} | "
+            f"{audit.get('primary_fare_source_rows') or '—'} |"
+        )
+    quality_lines.extend([
+        "",
+        "Raw source rows are reported per downloaded file; a category with multiple source files may include overlapping entities or auxiliary review/schedule files.",
+        "",
+        "## Raw file-level missingness (top 10 columns per file)",
+        "",
+        "| Category | File | Column | Missing rows | Missing % |",
+        "|---|---|---|---:|---:|",
+    ])
+    for category in ("flights", "trains", "buses", "hotels", "food", "sightseeing"):
+        audit = ((categories.get(category) or {}).get("cleaning") or {}).get("source_audit") or {}
+        for file_audit in audit.get("files", []):
+            if file_audit.get("status") != "audited":
+                continue
+            missing_counts = file_audit.get("missing_counts") or {}
+            total_rows = int(file_audit.get("rows") or 0)
+            top_columns = sorted(
+                missing_counts.items(), key=lambda item: item[1], reverse=True
+            )[:10]
+            for column, count in top_columns:
+                pct = 100 * count / total_rows if total_rows else 0
+                quality_lines.append(
+                    f"| {category} | {file_audit.get('file')} | {column} | {count} | {pct:.2f}% |"
+                )
+    quality_lines.extend([
+        "",
+        "## Per-column missingness (cleaned data)",
+
         "",
         "| Category | Column | Missing rows | Missing % |",
         "|---|---|---:|---:|",
