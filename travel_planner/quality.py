@@ -482,9 +482,11 @@ def _display_provider_value(value: object) -> str:
     if isinstance(value, dict):
         parts = []
         for key in ("name", "display_name", "iata", "code", "airport", "station", "city",
-                    "time", "scheduled", "local", "departure_time", "arrival_time",
-                    "legs", "segments", "outbound", "return", "itinerary",
-                    "amount", "value", "currency", "formatted", "text", "terminal"):
+                    "origin", "destination", "from", "to", "airline", "carrier", "flight_number",
+                    "departure_date", "arrival_date", "time", "scheduled", "local",
+                    "departure_time", "arrival_time", "duration", "legs", "segments",
+                    "outbound", "return", "itinerary", "amount", "value", "currency",
+                    "formatted", "text", "terminal"):
             if value.get(key) not in (None, ""):
                 rendered = _display_provider_value(value[key])
                 if rendered and rendered not in parts:
