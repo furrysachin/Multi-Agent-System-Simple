@@ -336,6 +336,8 @@ def _writer_safe_transport(payload: object, item_keys: tuple[str, ...]) -> dict:
         "name", "airline", "flight_number", "operator", "bus_type", "train_name",
         "train_number", "departure", "arrival", "departure_time", "arrival_time",
         "duration", "price", "fare", "currency", "seats_left",
+        "estimated_price", "estimated_price_mae", "estimated_price_label",
+        "price_label", "price_type",
         "from", "to", "origin", "destination", "departure_station", "arrival_station",
         "legs", "segments", "outbound", "return", "itinerary", "offers",
         "price_formatted", "quote_time", "quote_age_minutes",
