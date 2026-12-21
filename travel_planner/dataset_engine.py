@@ -572,21 +572,29 @@ def recommend(category,query,city=None,budget=None,limit=8):
     vector=bundle["vectorizer"].transform([text])
     if vector.nnz == 0:
         return {"status":"no_match","category":category,"items":[],"dataset_rows":bundle["rows"]}
-    # Score the full sparse corpus so city filtering does not miss relevant rows.
+    # Filter by destination first, then rank only matching sparse rows.
+    normalized_city=(city or "").casefold().strip()
+    if normalized_city:
+        city_values=frame["city"].fillna("").astype(str).str.casefold()
+        candidate_indices=np.flatnonzero(
+            city_values.str.contains(re.escape(normalized_city),regex=True).to_numpy()
+        )
+    else:
+        candidate_indices=np.arange(len(frame))
+    if not len(candidate_indices):
+        return {"status":"no_match","category":category,"items":[],"dataset_rows":bundle["rows"]}
     from sklearn.metrics.pairwise import cosine_similarity
-    scores=cosine_similarity(vector,bundle["ranker"]._fit_X).ravel()
+    candidate_matrix=bundle["ranker"]._fit_X[candidate_indices]
+    scores=cosine_similarity(vector,candidate_matrix).ravel()
     order=np.argsort(-scores)
     results=[]
-    normalized_city=(city or "").casefold().strip()
-    for index in order:
+    for position in order:
+        index=candidate_indices[int(position)]
         row=json.loads(frame.iloc[[int(index)]].to_json(orient="records",date_format="iso"))[0]
-        row_city=str(row.get("city") or "").casefold()
-        if normalized_city and normalized_city not in row_city:
-            continue
         row_price=row.get("price")
         if budget is not None and row_price is not None and float(row_price)>budget:
             continue
-        row["recommendation_score"]=round(float(scores[index]),4)
+        row["recommendation_score"]=round(float(scores[int(position)]),4)
         row["source"]="local_dataset"
         row["price_type"]="historical_dataset_value"
         # Never present a model estimate as an observed/live price.
