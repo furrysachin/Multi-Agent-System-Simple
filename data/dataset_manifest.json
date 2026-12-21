@@ -15,9 +15,11 @@
     "price": "Historical fare observation; not live fare or seat inventory."
   },
   "trains": {
-    "kaggle": "harsh16/indian-railways-time-table-for-trains-available",
-    "description": "Indian Railways static timetable from 2015; schedule reference only, not a current service calendar or live status.",
-    "price": "No fare field in this source; price is omitted rather than estimated."
+    "kaggle": "bhavyarajdev/indian-railways-schedule-prices-availability-data",
+    "description": "Indian Railways dataset with 326,643 fare/availability observations across 533 train services plus 3,292 train schedules; fields include train numbers, stations, class, distance, duration and fare components.",
+    "price": "Historical fare observations from downloaded snapshot; not date-specific current quote.",
+    "additional_kaggle": [],
+    "availability": "Seat availability fields are preserved only as *_at_scrape snapshots and never shown as current inventory."
   },
   "buses": {
     "github_files": [
