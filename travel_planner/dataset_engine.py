@@ -12,7 +12,7 @@ import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.neighbors import NearestNeighbors
 from sklearn.ensemble import RandomForestRegressor
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import train_test_split, GroupShuffleSplit
 from sklearn.metrics import mean_absolute_error, mean_squared_error
 from sklearn.preprocessing import OneHotEncoder
 
@@ -408,10 +408,17 @@ def clean_frame(frame,category):
         out.loc[~out["latitude"].between(6, 38), "latitude"] = np.nan
         out.loc[~out["longitude"].between(68, 98), "longitude"] = np.nan
     out.loc[out.price<=0,"price"]=np.nan
+    # Flag statistical price outliers for audit/model filtering, but keep source
+    # values visible: premium hotels and long-haul fares can be legitimate outliers.
+    out["price_outlier_flag"] = False
     values=out.price.dropna()
     if len(values)>=20:
         q1,q3=values.quantile([.25,.75]); spread=q3-q1
-        if spread>0: out.loc[(out.price<max(0,q1-3*spread))|(out.price>q3+3*spread),"price"]=np.nan
+        if spread>0:
+            out["price_outlier_flag"] = (
+                out.price.notna()
+                & ((out.price < max(0,q1-3*spread)) | (out.price > q3+3*spread))
+            )
     # Keep separate dated departures, room types, train classes and bus services.
     before = len(out)
     identity_fields = {
@@ -450,7 +457,10 @@ def train_category(category):
     vectorizer=TfidfVectorizer(ngram_range=(1,2),max_features=20000,dtype=np.float32,sublinear_tf=True)
     matrix=vectorizer.fit_transform(frame.search_text.fillna("").tolist())
     ranker=NearestNeighbors(metric="cosine",algorithm="brute").fit(matrix)
-    price_rows=frame.dropna(subset=["price"]); price_model=None
+    price_rows=frame.dropna(subset=["price"])
+    if "price_outlier_flag" in price_rows:
+        price_rows=price_rows[~price_rows["price_outlier_flag"]]
+    price_model=None
     if len(price_rows)>=30:
         # Bound supervised price training to keep memory predictable on an 8 GB laptop.
         sample=price_rows.sample(n=min(50000,len(price_rows)),random_state=42)
@@ -466,7 +476,28 @@ def train_category(category):
         feature_columns=[column for column in price_features if column in sample.columns] or ["category"]
         feature_frame=sample[feature_columns].fillna("").astype(str)
         features=encoder.fit_transform(feature_frame)
-        x_train,x_test,y_train,y_test=train_test_split(features,sample.price,test_size=0.2,random_state=42)
+        group_fields={
+            "hotels":["property_id","name","city","location"],
+            "flights":["flight_number","flight","operator","origin","destination","route"],
+            "trains":["train_number","origin","destination","category_detail"],
+            "buses":["service_id","operator","origin","destination","bus_type"],
+            "food":["name","city","location"],
+            "sightseeing":["name","city","location"],
+        }[category]
+        group_fields=[column for column in group_fields if column in sample.columns]
+        groups=(
+            sample[group_fields].fillna("").astype(str).agg("|".join,axis=1)
+            if group_fields else pd.Series(np.arange(len(sample)),index=sample.index)
+        )
+        if groups.nunique() >= 5:
+            splitter=GroupShuffleSplit(n_splits=1,test_size=0.2,random_state=42)
+            train_idx,test_idx=next(splitter.split(features,sample.price,groups=groups))
+            x_train,x_test=features[train_idx],features[test_idx]
+            y_train,y_test=sample.price.iloc[train_idx],sample.price.iloc[test_idx]
+        else:
+            x_train,x_test,y_train,y_test=train_test_split(
+                features,sample.price,test_size=0.2,random_state=42
+            )
         model_args={"n_estimators":60,"max_depth":18,"min_samples_leaf":3,"max_features":"sqrt","n_jobs":1,"random_state":42}
         evaluator=RandomForestRegressor(**model_args).fit(x_train,y_train)
         predicted=evaluator.predict(x_test)
