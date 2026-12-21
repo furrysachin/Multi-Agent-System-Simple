@@ -563,14 +563,10 @@ def build_research_fallback(state: dict) -> str:
     budget = context.get("budget_amount")
     currency = context.get("budget_currency") or "INR"
     provider = state.get("live_provider_context") or {}
-    hotels = _provider_hotels(provider)
-    attractions = _provider_places(provider, "attractions")
-    attractions += _provider_places(provider, "bookingcom_attractions")
-    food = (
-        _provider_places(provider, "restaurants")
-        + _provider_places(provider, "indiarestros_restaurants")
-        + _provider_places(provider, "cafes")
-    )
+    datasets = provider.get("datasets") or {}
+    hotels = (datasets.get("hotels") or {}).get("items", []) if datasets else _provider_hotels(provider)
+    attractions = (datasets.get("sightseeing") or {}).get("items", []) if datasets else (_provider_places(provider, "attractions") + _provider_places(provider, "bookingcom_attractions"))
+    food = (datasets.get("food") or {}).get("items", []) if datasets else (_provider_places(provider, "restaurants") + _provider_places(provider, "indiarestros_restaurants") + _provider_places(provider, "cafes"))
     def unique(items):
         result, seen = [], set()
         for item in items:
@@ -617,15 +613,21 @@ def build_research_fallback(state: dict) -> str:
         lines.append("Geography: Baga and Calangute are in North Goa; group South Goa stops separately.")
 
     lines.extend(["", "## 3. Outbound and Return Transport", ""])
-    transport_sections = [
-        ("Flight — Outbound / Return", state.get("flight_results"), ("flights", "itineraries")),
-        ("Bus — Outbound", provider.get("busplease_buses"), ("buses",)),
-        ("Bus — Return", provider.get("busplease_return_buses"), ("buses",)),
-        ("Train — Outbound", provider.get("indian_trains"), ("trains",)),
-        ("Train — Return", provider.get("indian_return_trains"), ("trains",)),
-    ]
-    for label, payload, keys in transport_sections:
-        lines.extend(_transport_fallback_lines(label, payload, keys))
+    transport_datasets = {
+        "Flight": state.get("flight_results") or {},
+        "Train": datasets.get("trains") or {},
+        "Bus": datasets.get("buses") or {},
+        "Cab": datasets.get("cabs") or {},
+    }
+    for label, payload in transport_datasets.items():
+        items = payload.get("items", []) if isinstance(payload, dict) else []
+        for item in items[:5]:
+            route_text = " → ".join(str(item.get(key)) for key in ("origin", "destination") if item.get(key))
+            detail = " · ".join(str(item.get(key)) for key in ("operator", "train_number", "flight_number", "departure_time", "arrival_time", "duration") if item.get(key))
+            price = item.get("price")
+            if price is not None:
+                detail = (detail + " · " if detail else "") + f"Historical dataset value: INR {price}"
+            lines.append(f"- {label}: {item.get('name') or item.get('airline') or item.get('train_name') or item.get('bus_name') or item.get('cab_type') or 'Dataset record'}" + (f" · {route_text}" if route_text else "") + (f" · {detail}" if detail else "") + " · Historical record; not live inventory.")
 
     lines.extend(["", "## 4. Hotel Options", ""])
     lines.extend("- " + _render_research_item(item) for item in hotels[:6])
@@ -659,15 +661,11 @@ def build_research_fallback(state: dict) -> str:
             return False
 
     map_has_coordinates = any(
-        has_coordinates(place)
-        for key in ("attractions", "cafes", "restaurants", "indiarestros_restaurants",
-                    "bookingcom_attractions", "airports", "railway_stations")
-        for place in ((provider.get(key) or {}).get("places") or [])
-    ) or any(
-        has_coordinates(hotel)
-        for key in ("bookingcom_hotels", "public_hotel_offers")
-        for hotel in ((provider.get(key) or {}).get("hotels") or [])
-    )
+        has_coordinates(item)
+        for payload in datasets.values()
+        for item in (payload.get("items") or [])
+        if isinstance(payload, dict)
+    ) if datasets else False
     route = provider.get("road_route") or {}
     if map_has_coordinates:
         lines.append("Map pins use provider-returned coordinates.")
