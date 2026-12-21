@@ -14,7 +14,10 @@ def sanitize_report_text(answer: str) -> str:
     missing_data = re.compile(
         r"\b(?:not available|not provided|not supplied|not returned|not verified|"
         r"not confirmed|unavailable|unknown|not configured|not requested|"
-        r"no results found|no fares found|no hotels found)\b",
+        r"no results found|no fares found|no hotels found|no flights found|"
+        r"no trains found|no buses found|no restaurants found|no attractions found|"
+        r"no total group budget supplied|no budget supplied|"
+        r"no (?:named )?(?:attraction|restaurant|hotel|transport|fare|route|place|option|result)s? (?:was|were|found|returned|available))\b",
         re.I,
     )
     cleaned = []
