@@ -301,7 +301,22 @@ function renderHotelCards(container, hotels) {
       noLink.textContent = 'Booking link not provided';
       body.append(noLink);
     }
-    const details = [hotel.area, hotel.price ? `Total stay: ${hotel.price}${hotel.tax_status === 'tax_inclusive' ? ' (taxes included)' : ' (tax status not returned)'}` : null, hotel.rating, hotel.booking_provider ? `Offer: ${hotel.booking_provider}` : null].filter(Boolean);
+    const rateStatus = hotel.room_rate_status === 'available' ? 'Exact-date room rate returned' :
+      hotel.room_rate_status === 'sold_out' ? 'Sold out for selected dates' :
+      hotel.room_rate_status === 'rate_not_confirmed' ? 'Exact-date rate not returned' :
+      hotel.room_rate_status === 'public_displayed_offer' ? 'Public displayed offer; availability can change' : null;
+    const taxLabel = hotel.tax_status === 'tax_inclusive' ? 'taxes included' :
+      hotel.tax_status === 'tax_excluded' ? 'taxes/fees not included' : 'tax status not returned';
+    const details = [
+      hotel.area,
+      hotel.price ? 'Total stay: ' + hotel.price + ' (' + taxLabel + ')' : (hotel.booking_provider ? 'Exact-date room price not returned' : null),
+      hotel.rating,
+      hotel.booking_provider ? 'Offer: ' + hotel.booking_provider : null,
+      rateStatus,
+      hotel.room_name,
+      hotel.free_cancellation === true ? 'Free cancellation' : null,
+      hotel.meal_plan
+    ].filter(Boolean);
     if (details.length) {
       const meta = document.createElement('p');
       meta.className = 'hotel-card-meta';
