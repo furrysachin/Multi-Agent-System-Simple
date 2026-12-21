@@ -356,6 +356,14 @@ def clean_frame(frame,category):
         errors="coerce",
     )
 
+    # The all-India sightseeing guide labels its Google score explicitly.
+    # Prefer that validated 0-5 source value when present instead of allowing
+    # another generic rating column to mask it during alias resolution.
+    if category == "sightseeing" and "Google review rating" in out:
+        google_rating = pd.to_numeric(out["Google review rating"], errors="coerce")
+        valid_google_rating = google_rating.between(0, 5)
+        out.loc[valid_google_rating, "rating"] = google_rating[valid_google_rating]
+
     # Coordinates must be strictly numeric; never extract digits from IDs.
     for field in ("latitude", "longitude"):
         out[field] = pd.to_numeric(out[field], errors="coerce")
