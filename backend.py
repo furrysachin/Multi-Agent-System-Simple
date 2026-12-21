@@ -83,7 +83,7 @@ class TravelState(TypedDict, total=False):
 
 def request_analyzer(state: TravelState):
     query = state["user_query"]
-    travelers_match = re.search(r"\b(\d{1,2})\s*(?:people|persons|travelers?|travellers?|adults?|लोग)\b", query, re.I)
+    traveler_count = extract_traveler_count(query)
     budget_match = re.search(r"(₹|INR|USD|\$|EUR|€|¥)\s?([\d,]+)", query, re.I)
     origin_iata, destination_iata = parse_route(query)
     city_route = extract_city_route(query)
