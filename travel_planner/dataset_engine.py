@@ -521,6 +521,7 @@ def train_category(category):
             "rmse":round(float(mean_squared_error(y_test,predicted)**0.5),2),
             "mae_pct_of_median":round(mae/median_target,4),
             "baseline_median_mae":round(baseline_mae,2),
+            "beats_median_baseline":bool(mae < baseline_mae),
             "test_rows":len(y_test),
             "training_sample_rows":len(sample),
         }
@@ -576,7 +577,7 @@ def recommend(category,query,city=None,budget=None,limit=8):
         if row_price is None and price_model:
             metrics=price_model.get("evaluation",{})
             relative_error=metrics.get("mae_pct_of_median")
-            if relative_error is not None and relative_error <= 0.35:
+            if relative_error is not None and relative_error <= 0.35 and metrics.get("beats_median_baseline"):
                 features=pd.DataFrame([{
                     column: row.get(column, "")
                     for column in price_model["feature_columns"]
