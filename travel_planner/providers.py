@@ -395,7 +395,7 @@ def search_public_flight_fares(origin_iata: str | None, destination_iata: str | 
     return {"status": "public_fare_results" if flights else "no_fares_found",
             "provider": "API.SH Skyscanner Flights", "origin": origin_iata,
             "destination": destination_iata, "departure_date": departure_date,
-            "return_date": return_date, "adults": max(1, min(adults, 9)),
+            "return_date": return_date, "adults": max(1, min(adults, 9)), "requested_adults": adults,
             "currency": data.get("currency", "INR"),
             "search_complete": data.get("complete"), "flights": flights[:12],
             "cached": data.get("cached"), "source_fetched_at": data.get("fetched_at"),
