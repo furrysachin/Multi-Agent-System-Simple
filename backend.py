@@ -542,8 +542,8 @@ workflow.add_node("flight_agent", safe_agent_node(
     fallback="[Flight research unavailable; no fare or seat availability verified.]",
 ))
 workflow.add_node("free_provider_agent", safe_agent_node(
-    "free_provider_agent", free_provider_agent, "live_provider_context", timeout_seconds=65, max_attempts=2,
-    fallback={"status": "unavailable", "reason": "Provider research timed out or failed."},
+    "free_provider_agent", free_provider_agent, "live_provider_context", timeout_seconds=120, max_attempts=1,
+    fallback={"status": "provider_error"},
 ))
 workflow.add_node("accommodation_agent", accommodation_agent)
 workflow.add_node("transport_agent", transport_agent)
