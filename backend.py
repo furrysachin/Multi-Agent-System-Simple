@@ -249,6 +249,8 @@ def budget_agent(state: TravelState):
 def budget_reconcile_agent(state: TravelState):
     """Historical dataset observations are not confirmed trip costs."""
     context = state.get("request_context", {})
+    provider = state.get("live_provider_context", {})
+    dataset_categories = provider.get("datasets", {})
     return {
         "budget_summary": {
             "total_budget": context.get("budget_amount"),
@@ -258,6 +260,7 @@ def budget_reconcile_agent(state: TravelState):
             "remaining": None,
             "complete": False,
             "price_basis": "historical_dataset_only",
+            "dataset_categories_loaded": len(dataset_categories),
             "note": "No live prices or inventory are queried.",
         },
         "budget_results": "Historical dataset prices only; no live prices, inventory or availability are queried.",
