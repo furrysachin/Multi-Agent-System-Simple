@@ -440,8 +440,16 @@ def final_agent(state: TravelState):
         "budget": {
             key: (state.get("budget_summary") or {}).get(key)
             for key in ("total_budget", "currency", "travelers", "verified_group_total",
-                        "verified_per_person", "remaining", "complete", "items")
+                        "verified_per_person", "remaining", "complete")
             if (state.get("budget_summary") or {}).get(key) not in (None, "", [], {})
+        } | {
+            "items": [
+                {field: item.get(field) for field in ("category", "description", "amount", "currency", "scope", "evidence")
+                 if item.get(field) not in (None, "", [], {})}
+                for item in (state.get("budget_summary") or {}).get("items", [])
+                if isinstance(item, dict)
+            ]
+        }
         },
     }
     prompt = f"""
