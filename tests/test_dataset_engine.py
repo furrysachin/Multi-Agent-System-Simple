@@ -114,3 +114,41 @@ def test_flight_deduplication_preserves_distinct_departure_dates():
     assert set(cleaned["departure_date"]) == {"2027-01-05", "2027-01-06"}
     assert set(cleaned["price"]) == {4500, 4700}
     assert report["input_rows"] == 2
+
+def test_price_model_is_used_only_as_a_labelled_estimate_when_holdout_error_is_low(tmp_path, monkeypatch):
+    raw = tmp_path / "raw"
+    processed = tmp_path / "processed"
+    models = tmp_path / "models"
+    (raw / "hotels").mkdir(parents=True)
+    rows = [
+        {
+            "hotel_name": f"Central Hotel {index}",
+            "city": "Pune",
+            "address": "Central",
+            "property_type": "hotel",
+            "price": 1000 + index * 2,
+            "rating": 4.0,
+        }
+        for index in range(40)
+    ]
+    rows.append({
+        "hotel_name": "Unpriced Central Hotel",
+        "city": "Pune",
+        "address": "Central",
+        "property_type": "hotel",
+        "price": None,
+        "rating": 4.0,
+    })
+    pd.DataFrame(rows).to_csv(raw / "hotels" / "sample.csv", index=False)
+    monkeypatch.setattr(dataset_engine, "RAW", raw)
+    monkeypatch.setattr(dataset_engine, "PROCESSED", processed)
+    monkeypatch.setattr(dataset_engine, "MODELS", models)
+
+    report = dataset_engine.train_category("hotels")
+    result = dataset_engine.recommend("hotels", "Central Hotel", city="Pune", limit=50)
+    unpriced = next(row for row in result["items"] if row["name"] == "Unpriced Central Hotel")
+
+    assert report["price_model_evaluation"]["mae_pct_of_median"] <= 0.35
+    assert unpriced["price"] is None
+    assert unpriced["estimated_price"] > 0
+    assert unpriced["estimated_price_label"] == "Model estimate; not a live quote"
