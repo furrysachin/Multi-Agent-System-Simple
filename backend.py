@@ -21,6 +21,7 @@ from tools.flight_tool import parse_route
 from travel_planner.budget import summarize_budget, planning_envelopes, reconcile_provider_costs
 from travel_planner.quality import find_unsupported_prices, find_unsupported_route_claims, evidence_to_text, compact_writer_input, extract_writer_text, writer_model_candidates, build_research_fallback, sanitize_report_text
 from travel_planner.providers import collect_free_travel_context, search_public_flight_fares
+from travel_planner.flight_cards import build_flight_cards
 from travel_planner.busplease import search_buses
 from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_days, extract_traveler_count
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
@@ -974,92 +975,6 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
     return cards
 
 
-def _flight_cards_from_results(payload: object) -> list[dict]:
-    """Build safe flight cards with separate legs and exact provider booking links."""
-    if not isinstance(payload, dict) or payload.get("status") != "public_fare_results":
-        return []
-    rows = payload.get("flights") or payload.get("itineraries") or []
-    cards = []
-
-    def location(value):
-        if not isinstance(value, dict):
-            return {"name": str(value)} if value else {}
-        name = value.get("name") or value.get("city") or value.get("iata") or value.get("code")
-        code = value.get("iata") or value.get("code")
-        return {"name": name, "code": code} if name else {}
-
-    def display_time(value):
-        return str(value) if isinstance(value, str) else None
-
-    for itinerary in rows:
-        if not isinstance(itinerary, dict):
-            continue
-        legs = []
-        for index, leg in enumerate(itinerary.get("legs") or []):
-            if not isinstance(leg, dict):
-                continue
-            origin = location(leg.get("origin"))
-            destination = location(leg.get("destination"))
-            airlines = leg.get("airlines") or []
-            airline_names = [
-                item.get("name") or item.get("display_name") or item.get("code")
-                for item in airlines if isinstance(item, dict)
-            ]
-            segments = leg.get("segments") or []
-            flight_numbers = [
-                str(item.get("flight_number") or item.get("flightNumber"))
-                for item in segments if isinstance(item, dict)
-                and (item.get("flight_number") or item.get("flightNumber"))
-            ]
-            legs.append({
-                "direction": "Outbound" if index == 0 else "Return" if index == 1 else f"Leg {index + 1}",
-                "origin": origin,
-                "destination": destination,
-                "departure": display_time(leg.get("departure")),
-                "arrival": display_time(leg.get("arrival")),
-                "duration_minutes": leg.get("duration_minutes"),
-                "stops": leg.get("stops"),
-                "airlines": list(dict.fromkeys(str(name) for name in airline_names if name)),
-                "flight_numbers": flight_numbers[:4],
-            })
-        offers = []
-        for offer in (itinerary.get("offers") or [])[:4]:
-            if not isinstance(offer, dict):
-                continue
-            url = offer.get("url")
-            if not isinstance(url, str) or not url.startswith("https://"):
-                continue
-            booking_sites = offer.get("booking_sites") or []
-            offers.append({
-                "booking_sites": [str(site) for site in booking_sites if site][:3] if isinstance(booking_sites, list) else [],
-                "price": offer.get("price"),
-                "price_formatted": offer.get("price_formatted"),
-                "url": url,
-                "quote_time": offer.get("quote_time"),
-                "quote_age_minutes": offer.get("quote_age_minutes"),
-            })
-        price = itinerary.get("price")
-        if price is None and offers:
-            offer_prices = [offer.get("price") for offer in offers if isinstance(offer.get("price"), (int, float))]
-            price = min(offer_prices) if offer_prices else None
-        cards.append({
-            "price": price,
-            "price_formatted": itinerary.get("price_formatted"),
-            "currency": payload.get("currency") or "INR",
-            "adults": payload.get("adults"),
-            "legs": legs,
-            "offers": offers,
-            "total_duration_minutes": itinerary.get("total_duration_minutes"),
-            "max_stops": itinerary.get("max_stops"),
-            "tags": itinerary.get("tags") or [],
-            "cached": payload.get("cached"),
-            "fetched_at": payload.get("fetched_at") or payload.get("retrieved_at"),
-        })
-        if len(cards) >= 6:
-            break
-    return cards
-
-
 def stream_travel_agent(user_input: str, thread_id: str | None = None):
     """Yield stage updates, LLM token chunks and final usage metrics over SSE."""
     started_at = time.perf_counter()
@@ -1161,7 +1076,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "type": "done",
         "thread_id": thread_id,
         "needs_input": False,
-        "flight_cards": _flight_cards_from_results(flight_results),
+        "flight_cards": build_flight_cards(flight_results),
         "hotel_cards": _hotel_cards_from_provider_context(provider_context),
         "place_cards": _place_cards_from_provider_context(provider_context),
         "map_points": [
