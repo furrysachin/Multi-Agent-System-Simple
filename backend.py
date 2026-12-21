@@ -372,7 +372,7 @@ Rules:
   ## 2. Destination Photo Gallery
   The client inserts provider-backed attraction photo cards here. Do not emit Markdown images or HTML image tags. Include only concise captions and say when provider photos were not returned.
   ## 3. Outbound and Return Transport
-  Clearly separate outbound and return options. For each sourced flight/train/bus/road option include provider, exact route/terminal, departure and arrival, duration, fare, fare scope, availability status and real provider URL. Mark missing fields "Not available / Not verified". Never confuse flight status with ticket fares or schedules with seat availability.
+  Clearly separate outbound and return options. Use mode-first subheadings so the client can render transport cards, for example "### Flight — Outbound", "### Train — Return" or "### Bus — Outbound". For each sourced option include provider, exact route/terminal, departure and arrival, duration, fare, fare scope, availability status and real provider URL. Mark missing fields "Not available / Not verified". Never confuse flight status with ticket fares or schedules with seat availability.
   ## 4. Hotel Options
   The client inserts structured provider-backed hotel cards and matching photos here. Show 2–4 options only when returned. Include name, area, exact guest/date match, check-in/check-out, total stay price, currency, taxes, rating/reviews, amenities, cancellation and booking link only when sourced. Never attach a different property's photo or reuse one property's image for another.
   ## 5. Sightseeing
