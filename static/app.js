@@ -250,8 +250,8 @@ function renderBudgetCard(container, summary) {
   if (summary.verified_group_total !== null && summary.verified_group_total !== undefined && Number.isFinite(Number(summary.verified_group_total))) {
     const verified = document.createElement('p');
     verified.className = 'budget-summary-status';
-    verified.textContent = 'Provider-backed trip subtotal: ' + currency + ' ' +
-      formatMoney(summary.verified_group_total);
+    verified.textContent = (summary.complete === true ? 'Provider-backed trip total: ' : 'Provider-backed partial subtotal: ') +
+      currency + ' ' + formatMoney(summary.verified_group_total);
     section.append(verified);
   }
   if (summary.verified_per_person !== null && summary.verified_per_person !== undefined && Number.isFinite(Number(summary.verified_per_person))) {
