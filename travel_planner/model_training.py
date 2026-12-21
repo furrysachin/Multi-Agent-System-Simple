@@ -163,6 +163,11 @@ def _split_indices(
         raise RuntimeError("Grouped split contamination detected.")
     return train_idx, validation_idx, test_idx, {
         "method": "grouped_entity",
+        "time_split_fallback_reason": (
+            "No available source date column met the minimum 80% valid-date coverage "
+            "and eight-unique-date requirements."
+            if time_columns else "No category-specific travel/snapshot date field is available."
+        ),
         "group_columns": [column for column in (
             "property_id", "name", "city", "location", "flight_number",
             "flight", "operator", "origin", "destination", "train_number",
