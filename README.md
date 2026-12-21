@@ -79,7 +79,7 @@ pip install -r requirements-dataset.txt
 To avoid filling the Windows system drive, you can store raw datasets, cleaned Parquet files and model binaries on another drive before downloading:
 
 ```powershell
-$env:TRAVEL_DATA_DIR = "D:\\TravelData"
+$env:TRAVEL_DATA_DIR = "D:\TravelData"
 ```
 
 The same variable must be set in the terminal used to train and run the app.
