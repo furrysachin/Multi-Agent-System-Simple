@@ -171,3 +171,37 @@ def test_chronological_split_balances_rows_without_splitting_same_date():
     assert train_dates.isdisjoint(validation_dates)
     assert train_dates.isdisjoint(test_dates)
     assert validation_dates.isdisjoint(test_dates)
+
+
+
+def test_train_fare_snapshot_split_uses_timestamp_not_calendar_day():
+    timestamps = (
+        ["2026-01-01T00:00:00Z"] * 90
+        + [
+            timestamp
+            for hour in range(1, 10)
+            for timestamp in [f"2026-01-01T{hour:02d}:00:00Z"] * 5
+        ]
+    )
+    frame = pd.DataFrame({
+        "name": [f"Train {index}" for index in range(len(timestamps))],
+        "origin": ["PUNE"] * len(timestamps),
+        "destination": ["MAO"] * len(timestamps),
+        "train_number": [f"{10000 + index}" for index in range(len(timestamps))],
+        "fare_snapshot_at": timestamps,
+        "price": np.arange(len(timestamps), dtype=float) + 100,
+    })
+
+    train_idx, validation_idx, test_idx, split = _split_indices(frame, "trains")
+
+    assert split["method"] == "chronological"
+    assert split["split_granularity"] == "timestamp"
+    assert 0.65 <= len(train_idx) / len(frame) <= 0.75
+    assert 0.10 <= len(validation_idx) / len(frame) <= 0.20
+    assert 0.10 <= len(test_idx) / len(frame) <= 0.20
+    train_times = set(frame.iloc[train_idx]["fare_snapshot_at"])
+    validation_times = set(frame.iloc[validation_idx]["fare_snapshot_at"])
+    test_times = set(frame.iloc[test_idx]["fare_snapshot_at"])
+    assert train_times.isdisjoint(validation_times)
+    assert train_times.isdisjoint(test_times)
+    assert validation_times.isdisjoint(test_times)
