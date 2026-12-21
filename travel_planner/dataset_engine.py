@@ -73,8 +73,8 @@ def load_raw(category):
     # Keep every Indian fare observation (station-pair + class + snapshot).
     # Joining only schedule terminal stations drops intermediate-station fares.
     if category == "trains":
-        schedule_files = list(folder.glob("*schedules.csv"))
-        fare_files = list(folder.glob("*price_data.csv"))
+        schedule_files = list(folder.rglob("*schedules.csv"))
+        fare_files = list(folder.rglob("*price_data.csv"))
 
         if schedule_files and fare_files:
             schedules = read_file(schedule_files[0])
@@ -158,7 +158,7 @@ def load_raw(category):
     if category == "sightseeing":
         master_frames = []
 
-        for path in folder.glob("*.xlsx"):
+        for path in folder.rglob("*.xlsx"):
             frame = read_file(path)
             if frame.empty or "name" not in frame.columns:
                 continue
@@ -221,7 +221,7 @@ def load_raw(category):
             master_frames.append(master)
 
         # Aggregate the large review dataset using only the required columns.
-        review_files = list(folder.glob("*Review_db.csv"))
+        review_files = list(folder.rglob("*Review_db.csv"))
         if master_frames and review_files:
             reviews = read_file(
                 review_files[0], usecols=["Place", "Rating"]
@@ -251,7 +251,7 @@ def load_raw(category):
                 master_frames[index] = master
 
         # Include other sightseeing files, but never concatenate the raw review rows.
-        for path in folder.glob("*"):
+        for path in folder.rglob("*"):
             if path.suffix.lower() not in {".csv", ".parquet", ".json"}:
                 continue
             if "review_db" in path.name.casefold():
@@ -277,10 +277,10 @@ def load_raw(category):
         )
 
     files = [
-        *folder.glob("*.csv"),
-        *folder.glob("*.parquet"),
-        *folder.glob("*.json"),
-        *folder.glob("*.xlsx"),
+        *folder.rglob("*.csv"),
+        *folder.rglob("*.parquet"),
+        *folder.rglob("*.json"),
+        *folder.rglob("*.xlsx"),
     ]
     frames = []
 
