@@ -13,6 +13,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.neighbors import NearestNeighbors
 import hashlib
 from travel_planner.model_training import train_price_model
+from travel_planner.source_audit import audit_category_sources
 
 ROOT=Path(__file__).resolve().parents[1]
 DATA_ROOT=Path(os.getenv("TRAVEL_DATA_DIR", str(ROOT/"data"))).expanduser().resolve()
@@ -615,7 +616,9 @@ def clean_frame(frame,category):
 def train_category(category):
     if category not in CATEGORIES:
         raise ValueError(f"Unknown category: {category}")
+    source_audit = audit_category_sources(category, RAW)
     frame, stats = clean_frame(load_raw(category), category)
+    stats["source_audit"] = source_audit
     if frame.empty:
         return {"category": category, "status": "no_dataset", "cleaning": stats}
 
