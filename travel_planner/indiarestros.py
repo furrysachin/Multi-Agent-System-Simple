@@ -73,10 +73,22 @@ def search_restaurants(city: str, limit: int = 12) -> dict[str, Any]:
     """Search keyless IndiaRestros records for restaurants/cafes in a city."""
     if not city or city.casefold() in {"unknown", "not supplied"}:
         return {"status": "not_requested", "provider": "IndiaRestros"}
-    payload = _request("/restaurants", {"city": _city_slug(city), "limit": max(1, min(limit, 30))})
+    payload = _request("/restaurants", {"near": city, "limit": max(1, min(limit, 30))})
     rows = _rows(payload, "results", "restaurants", "data")
     places = []
-    for row in rows:
+    for original in rows:
+        row = dict(original)
+        restaurant_id = row.get("id")
+        if restaurant_id:
+            try:
+                detail = _request(f"/restaurants/{quote(str(restaurant_id), safe='')}")
+                if isinstance(detail.get("restaurant"), dict):
+                    detail = detail["restaurant"]
+                elif isinstance(detail.get("data"), dict):
+                    detail = detail["data"]
+                row.update(detail)
+            except (requests.RequestException, ValueError, TypeError):
+                pass
         name = row.get("name") or row.get("restaurant_name") or row.get("title")
         if not name:
             continue
@@ -103,6 +115,7 @@ def search_restaurants(city: str, limit: int = 12) -> dict[str, Any]:
             "cost_for_two": row.get("cost_for_two") or row.get("price_for_two"),
             "opening_hours": row.get("opening_hours") or row.get("hours"),
             "open_now": row.get("open_now"),
+            "sources": row.get("sources") or row.get("facts"),
             "photo_url": _photo_url(row),
             "website": (row.get("website") or {}).get("v") if isinstance(row.get("website"), dict) else row.get("website"),
             "url": url,
