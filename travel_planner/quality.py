@@ -5,9 +5,32 @@ from datetime import date, timedelta
 PRICE_PATTERN = re.compile(r"(?:₹|INR|USD|EUR|¥|£)\s?\d[\d,]*(?:\.\d{1,2})?", re.I)
 
 def find_unsupported_prices(answer: str, source_text: str) -> list[str]:
-    """Return displayed price strings absent from the collected evidence."""
-    evidence = source_text.casefold()
-    return [match.group(0) for match in PRICE_PATTERN.finditer(answer) if match.group(0).casefold() not in evidence]
+    """Compare normalized amounts so provider JSON numbers match formatted report prices."""
+    from decimal import Decimal, InvalidOperation
+
+    def amount_key(value: str):
+        try:
+            return Decimal(value.replace(",", "").strip()).quantize(Decimal("0.01"))
+        except (InvalidOperation, AttributeError):
+            return None
+
+    evidence = source_text or ""
+    supported = {
+        amount_key(match.group(0).split()[-1].replace("₹", "").replace("$", "").replace("€", "").replace("¥", "").replace("£", ""))
+        for match in PRICE_PATTERN.finditer(evidence)
+    }
+    field_pattern = re.compile(
+        r"(?i)[\"']?(?:price|fare|amount|cost_for_two|ticket_price|total_price|budget_amount)[\"']?\\s*:\\s*[\"']?([\\d,]+(?:\\.\\d{1,2})?)"
+    )
+    supported.update(amount_key(match.group(1)) for match in field_pattern.finditer(evidence))
+    supported.discard(None)
+
+    warnings = []
+    for match in PRICE_PATTERN.finditer(answer or ""):
+        token = re.search(r"[\\d,]+(?:\\.\\d{1,2})?", match.group(0))
+        if not token or amount_key(token.group(0)) not in supported:
+            warnings.append(match.group(0))
+    return warnings
 
 ROUTE_CLAIM_PATTERN = re.compile(
     r"\b(?P<value>\d+(?:\.\d+)?)\s*[- ]?\s*"
