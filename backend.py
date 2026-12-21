@@ -964,8 +964,9 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     context = request_analyzer(_initial_state(user_input))["request_context"]
     if context.get("preflight_question"):
         yield {"type": "token", "content": context["preflight_question"]}
-        yield {"type": "done", "thread_id": thread_id, "hotel_cards": [], "place_cards": [],
-               "map_points": [], "road_route": {}, "budget_summary": {}, "agent_statuses": {},
+        yield {"type": "done", "thread_id": thread_id, "needs_input": True,
+               "hotel_cards": [], "place_cards": [], "map_points": [], "road_route": {},
+               "budget_summary": {}, "agent_statuses": {},
                "metrics": {"latency_ms": round((time.perf_counter() - started_at) * 1000, 1)}}
         return
     config = {"configurable": {"thread_id": thread_id}}
@@ -1046,6 +1047,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     yield {
         "type": "done",
         "thread_id": thread_id,
+        "needs_input": False,
         "hotel_cards": _hotel_cards_from_provider_context(provider_context),
         "place_cards": _place_cards_from_provider_context(provider_context),
         "map_points": [
