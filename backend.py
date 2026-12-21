@@ -565,7 +565,7 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
 
     booking_payload = provider_context.get("bookingcom_hotels") or {}
     if booking_payload.get("status") == "hotel_results":
-        for hotel in booking_payload.get("hotels") or []:
+        for hotel in (booking_payload.get("hotels") or [])[:4]:
             if not isinstance(hotel, dict):
                 continue
             name = hotel.get("name") or hotel.get("title")
@@ -613,7 +613,8 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 "meal_plan": offer.get("meal_plan"),
                 "source_fetched_at": hotel.get("room_rate_retrieved_at") or booking_payload.get("source_fetched_at"),
             })
-            seen_names.add(name.casefold().strip())
+            if isinstance(amount, (int, float)):
+                seen_names.add(name.casefold().strip())
 
     payload = provider_context.get("public_hotel_offers") or {}
     if payload.get("status") == "public_hotel_results":
