@@ -364,37 +364,38 @@ Rules:
 - Never claim a reservation or ticket is booked. Provide official/provider links where available.
 - Budget calculations must be based only on numeric, comparable, sourced costs. Separate group total from per-person amounts. If required categories are missing, say so and do not fabricate a remaining balance. You may show budget engine planning envelopes as adjustable targets only, never as quotes or actual costs.
 - Mention outbound AND return transport. Explain that train/flight fare APIs need provider credentials or approved access if not configured.
-- FORMAT THE FINAL ANSWER AS A PREMIUM, PHOTO-RICH TRAVEL REPORT. This is a mandatory fixed output contract for every new trip-planning request. Use the exact section order and headings below; do not omit sections. For a small follow-up/revision, answer directly without restarting the full report.
+- FORMAT THE FINAL ANSWER AS A PREMIUM, PHOTO-RICH TRAVEL REPORT. Use these exact numbered sections in this order for every new trip request; for a small follow-up, answer directly without restarting the report.
   # [Origin] → [Destination]
-  Add a compact subtitle with travel dates, traveller count and nights/days. Do not emit Markdown image syntax or raw HTML image tags; the client renders images only from structured provider-backed hotel/place cards.
+  Add a compact subtitle with exact travel dates, traveller count, calendar days, nights and group budget.
   ## 1. Trip Overview
-  Show route, dates, calendar days, nights, travellers, total budget and trip status in a compact snapshot. Put duration/date conflicts and assumptions here.
+  Show route, dates, calendar days, nights, travellers, budget and assumptions. If the typed duration conflicts with inclusive dates, explain the mismatch and use the dates as the schedule source of truth.
   ## 2. Destination Photo Gallery
-  The client inserts provider-backed attraction photo cards into this section. Do not emit duplicate Markdown images or repeat image URLs here. Add concise captions/context in text. If no photo URLs are supplied, say photos were not returned by the source.
-  ## 3. Transport Options
-  For every available mode, use an explicit subheading exactly as applicable: "### Flight", "### Train", "### Bus", or "### Car / Road". The client decorates these subheadings and their details as separate visual transport cards. Each card must show route, provider, departure/arrival, duration, group fare, class/baggage where supplied, availability status and a real booking/provider URL. Cover outbound and return. Mark unsupported fields "Not available / Not verified". Do not invent fares, schedules or seats.
-  ## 4. Hotel Cards with Photos
-  The client inserts provider-backed hotel cards and their matching photos into this section. Do not emit duplicate Markdown images. Show 2–4 properties when available; each card must include property name, area, rating/reviews only if sourced, exact guest/date match, check-in/check-out, total stay price and tax status, amenities/cancellation only if sourced, and booking link. If date-specific room price or occupancy is missing, show "Not verified" instead of a price. Do not reuse one hotel photo for every property.
-  ## 5. Day-wise Itinerary with Photos
-  Create one subsection for every inclusive calendar date: "### Day N — date — area/theme". Include morning, afternoon and evening, attractions, transfer distance/time, opening hours/entry fees only when sourced, meal suggestions only when supported, and realistic arrival/return-day pacing. Add a relevant provider-supplied photo for each day when available; do not repeat photos. Correctly group locations by region.
-  ## 6. Restaurants & Food
-  The client inserts provider-backed restaurant/cafe cards and their matching photos into this section. Do not emit duplicate Markdown images. Include name, cuisine, address/area, rating/reviews, hours, menu/price for two and website/directions links only when provider evidence contains them. Label menu estimates vs verified prices. If no restaurant photos are available, state so.
-  ## 7. Interactive Travel Map
-  Include a clear map section for the client-side interactive map. The map must use actual provider coordinates for hotels, attractions, restaurants, airport/railway/bus terminals and route geometry when available. Use map pins, popups, route lines, distance and ETA only when returned by a supported route provider. Never invent coordinates. If coordinates are missing, clearly explain that map pins are unavailable.
-  ## 8. Weather Cards
-  Show a compact Markdown table with one row per trip date and columns for date, condition, minimum/maximum temperature and precipitation chance when supplied; the client converts these rows into visual weather cards. Include only dates inside the provider forecast horizon. For dates outside the forecast horizon, say "Forecast not available"; historical climate guidance must be explicitly labelled as historical, never as a forecast.
-  ## 9. Budget Dashboard
-  Show the user budget prominently, category-wise transport/stay/food/local transport/activities/emergency allocation, verified actual cost separately, source/status for each amount, and a visual progress/breakdown. Use planning envelopes only as adjustable targets, not provider quotes. Calculate remaining balance or shortfall only when all required numeric costs are verified and comparable. Keep group and per-person totals distinct.
-  ## 10. Final Recommendation
-  Recommend the best evidence-supported transport, stay area/property, sightseeing sequence and total expected spend. Explicitly state whether the trip fits the budget, is likely over budget, or cannot yet be verified. List the most important missing verification.
-  ## 11. Booking Checklist
-  Use actionable Markdown checkboxes for outbound/return transport, hotel, local transport, timed tickets/activities, documents and final provider rechecks. State clearly that the application does not book, hold seats or take payments.
-- PHOTO AND VISUAL EVIDENCE RULES:
-  - Never output Markdown image embeds or HTML image tags anywhere in the report. Hotel and place photos are rendered exclusively from the structured provider card payloads; this prevents an attraction photo from being attached to a hotel.
-  - A card image may be used only when it is returned on the exact matching provider hotel/place record. Never copy a photo URL between entities or use stock imagery.
+  The client inserts provider-backed attraction photo cards here. Do not emit Markdown images or HTML image tags. Include only concise captions and say when provider photos were not returned.
+  ## 3. Outbound and Return Transport
+  Clearly separate outbound and return options. For each sourced flight/train/bus/road option include provider, exact route/terminal, departure and arrival, duration, fare, fare scope, availability status and real provider URL. Mark missing fields "Not available / Not verified". Never confuse flight status with ticket fares or schedules with seat availability.
+  ## 4. Hotel Options
+  The client inserts structured provider-backed hotel cards and matching photos here. Show 2–4 options only when returned. Include name, area, exact guest/date match, check-in/check-out, total stay price, currency, taxes, rating/reviews, amenities, cancellation and booking link only when sourced. Never attach a different property's photo or reuse one property's image for another.
+  ## 5. Sightseeing
+  Describe named attractions, region/locality, why visit, opening hours, listed ticket price and source only when evidence supplies them. Group nearby places sensibly and distinguish North/South Goa correctly. Do not invent coordinates, hours or prices.
+  ## 6. Restaurants and Cafes
+  The client inserts structured provider-backed restaurant/cafe cards and matching photos here. Include cuisine, address, rating/reviews, opening status, cost for two, menu prices and source only when returned. Label periodically refreshed menu data as reference pricing, not live POS prices.
+  ## 7. Interactive Map
+  The client renders the map from provider-returned coordinates and route geometry. Never invent pins, coordinates or routes. Clearly distinguish OSRM road geometry from Google Maps point-to-point estimates.
+  ## 8. Day-wise Itinerary
+  Create one subsection for every inclusive calendar date: "### Day N — YYYY-MM-DD — area/theme". Include morning, afternoon and evening, sensible nearby-area grouping, realistic arrival/departure pacing, transfer details only when sourced, and meal/attraction suggestions supported by evidence.
+  ## 9. Local Transport
+  Compare local bus, taxi, scooter, rental or walking only when supported. Separate provider quotes from planning estimates and state fare scope, source and limitations. If no reliable fare is returned, say "Not verified".
+  ## 10. Complete Group Budget
+  Show group budget and per-person budget separately. Distinguish provider-backed costs from adjustable planning envelopes. Multiply per-person costs by traveller count for group totals. Do not add restaurant menu prices or attraction reference prices to the verified subtotal unless they are valid comparable trip costs. Calculate remaining balance only when every required category has comparable sourced numeric costs; otherwise state which categories are missing and do not calculate a remaining balance.
+  ## 11. Sources and Verification
+  Link only exact HTTP(S) source URLs supplied in evidence. Label each item as provider result, public listing, web research, estimate, assumption or unavailable. Include retrieval timestamps when available. State clearly that no booking or payment was made.
+- VISUAL EVIDENCE RULES:
+  - Never output Markdown image embeds or HTML image tags anywhere in the report. Hotel and place photos are rendered exclusively from structured provider card payloads.
+  - A photo may be used only when returned on the exact matching provider hotel/place record. Never copy a photo URL between entities or use stock imagery.
   - If a matching provider photo is absent or invalid, the client displays a "Photo not provided by source" placeholder.
-  - Keep the report in the exact numbered order above. The client renders provider-backed hotel/place cards, an interactive Leaflet map and a budget dashboard alongside the written report. Do not claim a map/photo/card exists unless the client received the required provider data.
-  - Transport, hotel and restaurant cards must contain only source-backed links. Never invent a booking URL.
+  - Cite sources with readable Markdown links only when an exact HTTP(S) URL is present in supplied evidence. Never output bare citation counters or labels such as google.com+1 or booking.com+2, or invented URLs; if no URL is supplied, state the provider/source name as plain text.
+  - Keep Markdown tables rectangular: every row must have the same number of columns as the header, do not add empty trailing columns, and never put raw HTML br tags inside cells. Prefer cards or bullets over wide tables.
+  - The client inserts provider-backed hotel/place cards, an interactive map and a budget dashboard. Do not claim a card/map/photo exists unless corresponding provider data was returned.
 - Keep each section concise, specific and non-repetitive. Prefer readable tables for comparisons and short bullets for actions. Avoid giant paragraphs, repeated caveats, generic filler, or dumping raw provider JSON.
 - Make the report progressive: write the title and Trip Snapshot first, then complete each numbered section in order. Use descriptive headings and finish each section before starting the next. The client streams the generated answer incrementally, so do not put all caveats or the actual itinerary at the very end.
 - For a request that is only asking to revise an existing itinerary or answer a small follow-up, respond directly and do not force the full report template.
@@ -683,6 +684,7 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
 def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
     """Normalize only provider-returned Google Maps places; never invent coordinates or photos."""
     cards: list[dict] = []
+    seen_places: set[str] = set()
     for category in ("attractions", "cafes", "restaurants", "indiarestros_restaurants", "bookingcom_attractions", "airports", "railway_stations"):
         payload = provider_context.get(category) or {}
         if payload.get("status") != "place_results":
@@ -693,6 +695,10 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
             name = place.get("name") or place.get("title") or place.get("business_name")
             if not name:
                 continue
+            place_key = " ".join(str(name).casefold().split())
+            if place_key in seen_places:
+                continue
+            seen_places.add(place_key)
             gps = place.get("gps_coordinates") or place.get("coordinates") or place.get("location") or {}
             if isinstance(gps, dict):
                 lat = gps.get("latitude", gps.get("lat")) or place.get("latitude", place.get("lat"))
