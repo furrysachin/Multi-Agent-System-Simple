@@ -101,7 +101,7 @@ def _split_indices(
     time_columns = {
         "hotels": ("check_in_date", "checkin_date", "travel_date", "date", "scrape_date"),
         "flights": ("departure_date",),
-        "trains": ("journey_date", "fare_snapshot_at"),
+        "trains": ("journey_date", "departure_date", "fare_snapshot_at"),
         "buses": ("departure_date", "scrape_date"),
     }.get(category, ())
 
