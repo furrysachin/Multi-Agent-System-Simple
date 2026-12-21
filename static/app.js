@@ -364,7 +364,8 @@ function renderDatasetTransportCards(container, transport) {
         card.append(routeLine);
       }
       const details = [
-        item.train_number ? 'Train no. ' + item.train_number : null,\n      item.category_detail ? 'Class/type: ' + item.category_detail : null,
+        item.train_number ? 'Train no. ' + item.train_number : null,
+      item.category_detail ? 'Class/type: ' + item.category_detail : null,
         item.operator ? 'Operator: ' + item.operator : null,
         item.departure_time ? 'Departure: ' + item.departure_time : null,
         item.arrival_time ? 'Arrival: ' + item.arrival_time : null,
