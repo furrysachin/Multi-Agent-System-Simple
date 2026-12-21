@@ -33,7 +33,7 @@ ALIASES={
 "category":["category","type","cuisine","cuisines","amenities","hotel_facilities","bus_type","description","hotel_description","features","transport_type","class","train_class","class_name"],
 "origin":["origin","source_city","from_city","departure_city","source","from_station_name","source_station_name","station_from","stationfrom","fromstncode"],"destination":["destination","destination_city","to_city","arrival_city","drop_location","to_station_name","destination_station_name","station_to"],
 "operator":["operator","airline","bus_operator","carrier"],"departure_time":["departure_time","departure"],"arrival_time":["arrival_time","arrival"],
-"duration":["duration","duration_min","time_taken","travel_duration"],"stops":["stops","number_of_stops","stop_count"],"train_number":["train_number","train_no","trainnumber"],"flight_number":["flight_number","flight","flight_no"]}
+"duration":["duration","duration_min","time_taken","travel_duration","time_needed_to_visit_in_hrs"],"stops":["stops","number_of_stops","stop_count"],"train_number":["train_number","train_no","trainnumber"],"flight_number":["flight_number","flight","flight_no"]}
 def _map_columns(columns):
     normalized={re.sub(r"[^a-z0-9]+","_",str(c).strip().lower()).strip("_"):str(c) for c in columns}
     return {target:normalized[key] for target,choices in ALIASES.items() for key in [next((re.sub(r"[^a-z0-9]+","_",v).strip("_") for v in choices if re.sub(r"[^a-z0-9]+","_",v).strip("_") in normalized),None)] if key}
