@@ -610,7 +610,7 @@ def collect_free_travel_context(origin: str | None, destination: str,
     if os.getenv("APISH_API_KEY"):
         photo_call_records: list[dict[str, Any]] = []
         photo_places_enriched = 0
-        for category, max_photos in (("attractions", 2), ("restaurants", 1), ("cafes", 1)):
+        for category, max_photos in (("attractions", 4), ("restaurants", 2), ("cafes", 2), ("indiarestros_restaurants", 2)):
             payload = result.get(category) or {}
             if payload.get("status") != "place_results":
                 continue
