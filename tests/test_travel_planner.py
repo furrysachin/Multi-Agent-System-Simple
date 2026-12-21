@@ -147,62 +147,66 @@ def test_writer_value_error_diagnostic_is_actionable_and_redacts_credentials():
     assert "[REDACTED]" in diagnostic
 
 
-def test_research_fallback_contains_days_and_preserves_collected_evidence():
+
+def test_research_fallback_uses_structured_evidence_without_raw_payloads():
     from travel_planner.quality import build_research_fallback
 
     report = build_research_fallback({
         "request_context": {
-            "origin_city": "Goa",
-            "destination_city": "Delhi",
-            "days": 5,
-            "travelers": 2,
-            "budget_amount": None,
-            "dates": "Not provided",
+            "origin_city": "Pune", "destination_city": "Goa",
+            "departure_date": "2027-01-05", "return_date": "2027-01-07",
+            "days": 3, "nights": 2, "travelers": 2,
         },
-        "transport_results": "Provider transport evidence",
-        "sightseeing_results": "Verified sightseeing research snippet",
-        "accommodation_results": "Hotel research snippet",
+        "live_provider_context": {
+            "attractions": {"status": "place_results", "provider": "Maps",
+                            "places": [{"name": "Fort Aguada", "address": "Candolim, Goa"}]},
+            "restaurants": {"status": "place_results", "provider": "Maps",
+                            "places": [{"name": "Fisherman's Wharf", "address": "Cavelossim, Goa"}]},
+        },
+        "flight_results": {"status": "no_fares_found", "provider": "Skyscanner"},
+        "transport_results": '{"transport_results":"raw JSON must never be shown"}',
     })
-    assert "# Goa → Delhi | 5 days" in report
-    assert "### Day 1" in report
-    assert "### Day 5" in report
-    assert "Provider transport evidence" in report
-    assert "Verified sightseeing research snippet" in report
-    assert "Hotel research snippet" in report
-    assert "No ticket or hotel has been booked." in report
-    assert "₹" not in report
+    assert "# Pune → Goa" in report
+    assert "### Day 1 — 2027-01-05" in report
+    assert "### Day 3 — 2027-01-07" in report
+    assert "Fort Aguada" in report
+    assert "Fisherman's Wharf" in report
+    assert "## 11. Sources and Verification" in report
+    assert "raw JSON must never be shown" not in report
+    assert "https://" not in report
+    assert "Not available" not in report
 
 
 
-def test_two_day_fallback_builds_specific_evidence_backed_itinerary_and_keeps_transport():
+def test_fallback_renders_structured_transport_without_status_feed_or_urls():
     from travel_planner.quality import build_research_fallback
 
     report = build_research_fallback({
         "request_context": {
-            "origin_city": "Goa", "destination_city": "Delhi", "days": 2,
-            "travelers": 1, "dates": "Not provided",
+            "origin_city": "Pune", "destination_city": "Goa", "days": 2,
+            "travelers": 1, "departure_date": "2027-01-05",
+            "return_date": "2027-01-06", "nights": 1,
         },
-        "flight_results": "Live flights from GOI to DEL\\nAirline: Air India\\nStatus: scheduled",
-        "transport_results": "Rome2Rio route research for Goa to Delhi",
-        "sightseeing_results": (
-            "WEB SEARCH RESULTS ONLY\\n\\n"
-            "1. Red Fort\\nSource: https://example.com/red-fort\\nSummary: Historic fort in Delhi.\\n\\n"
-            "2. India Gate\\nSource: https://example.com/india-gate\\nSummary: War memorial in New Delhi."
-        ),
-        "food_results": (
-            "WEB SEARCH RESULTS ONLY\\n\\n"
-            "1. Dolma Aunty Momos\\nSource: https://example.com/dolma\\nSummary: Lajpat Nagar food stop."
-        ),
+        "flight_results": {
+            "status": "public_fare_results", "provider": "Skyscanner",
+            "origin": "PNQ", "destination": "GOI",
+            "flights": [{"airline": "Example Air", "departure_time": "08:00",
+                         "arrival_time": "09:15", "price": 4200, "currency": "INR",
+                         "booking_url": "https://example.com/book"}],
+        },
+        "live_provider_context": {
+            "busplease_return_buses": {"status": "bus_results", "provider": "BusPlease",
+                                       "origin": "Goa", "destination": "Pune",
+                                       "journey_date": "2027-01-06",
+                                       "buses": [{"operator": "Example Bus", "departure_time": "20:00",
+                                                  "arrival_time": "06:00", "fare": 900}]}
+        },
     })
-    assert "### Day 1 — Delhi" in report
-    assert "### Day 2 — Delhi" in report
-    assert "Red Fort" in report
-    assert "India Gate" in report
-    assert "Dolma Aunty Momos" in report
-    assert "Live flights from GOI to DEL" in report
-    assert "Rome2Rio route research for Goa to Delhi" in report
-    assert "https://example.com/red-fort" in report
-    assert "Flight-status records are not ticket fares" in report
+    assert "Example Air" in report
+    assert "Example Bus" in report
+    assert "Flight-status records" not in report
+    assert "https://example.com/book" not in report
+    assert "raw JSON" not in report
 
 
 def test_fallback_uses_provider_places_when_available():
@@ -220,47 +224,25 @@ def test_fallback_uses_provider_places_when_available():
 
 
 
-def test_fallback_extracts_nested_delhi_attractions_and_food_from_realistic_tavily_snippets():
+
+def test_fallback_does_not_promote_generic_web_articles_to_places_or_hotels():
     from travel_planner.quality import build_research_fallback
 
-    sightseeing = """WEB SEARCH RESULTS ONLY
-1. 76 Places To Visit In Delhi NCR In 2026
-Source: https://traveltriangle.com/blog/tourist-places-in-delhi
-Summary: # 76 Places To Visit In Delhi NCR To Explore In 2026
-### 1. Red Fort – Pride Of Mughal Dynasty
-* Location: Netaji Subhash Marg, New Delhi
-* Entry fee: INR 35 for Indians
-### 2. India Gate
-* Location: New Delhi"""
-
-    food = """WEB SEARCH RESULTS ONLY
-1. 13 Most Famous Places In Delhi For Food
-Source: https://www.thedelhitours.com/blog/famous-food-places-in-delhi
-Summary: # Famous Food Places in Delhi
-## 2- Dolma Aunty ke Momos, Lajpat Nagar
-A plate costs roughly INR 80–190."""
-
-    accommodation = """WEB SEARCH RESULTS ONLY
-1. THE LODHI, NEW DELHI — THE COMPLETE GUIDE
-Source: https://southdelhi.com/the-lodhi-new-delhi-complete-guide
-Summary: # The Lodhi, Lodhi Colony
-Starting Price: INR 22,000–60,000 per night.
-2. OYO Home Prime Residency, Near Max Hospital
-Source: https://example.com/oyo-prime
-Summary: One-day stay policy; confirm availability."""
-
     report = build_research_fallback({
-        "request_context": {"origin_city": "Goa", "destination_city": "Delhi", "days": 2},
-        "sightseeing_results": sightseeing,
-        "food_results": food,
-        "accommodation_results": accommodation,
+        "request_context": {
+            "origin_city": "Pune", "destination_city": "Delhi", "days": 2,
+            "departure_date": "2027-01-05", "return_date": "2027-01-06",
+            "nights": 1, "travelers": 1,
+        },
+        "sightseeing_results": "1. Google directions API documentation\\nSource: https://example.com/docs",
+        "food_results": "1. Restaurant menu guide\\nSource: https://example.com/menu",
+        "accommodation_results": "1. Booking API documentation\\nSource: https://example.com/hotels",
     })
-    assert "Red Fort" in report
-    assert "India Gate" in report
-    assert "Dolma Aunty ke Momos" in report
-    assert "THE LODHI" in report
-    assert "OYO Home Prime Residency" in report
-    assert "https://traveltriangle.com/blog/tourist-places-in-delhi" in report
+    assert "Google directions API documentation" not in report
+    assert "Restaurant menu guide" not in report
+    assert "Booking API documentation" not in report
+    assert "https://" not in report
+
 
 def test_planning_envelopes_are_targets_and_sum_to_group_budget():
     from travel_planner.budget import planning_envelopes
@@ -295,13 +277,24 @@ def test_fallback_includes_all_inclusive_calendar_days_and_dates():
     assert "No additional trip details are required" in report
 
 
-def test_fallback_uses_budget_targets_without_claiming_quotes():
+
+def test_fallback_shows_user_budget_without_inventing_cost_allocations():
     from travel_planner.quality import build_research_fallback
+
     report = build_research_fallback({
-        "request_context": {"origin_city": "Pune", "destination_city": "Goa", "days": 2, "budget_amount": 25000, "budget_currency": "INR"},
-        "budget_results": "Planning envelopes (targets only, NOT provider quotes): Accommodation INR 8,000",
+        "request_context": {
+            "origin_city": "Pune", "destination_city": "Goa", "days": 2,
+            "departure_date": "2027-01-05", "return_date": "2027-01-06",
+            "nights": 1, "travelers": 2, "budget_amount": 25000,
+            "budget_currency": "INR",
+        },
+        "budget_summary": {"verified_group_total": None, "remaining": None, "complete": False},
     })
-    assert "targets only, NOT provider quotes" in report
+    assert "Group budget: INR 25,000" in report
+    assert "Budget per person: INR 12,500" in report
+    assert "Transport (round trip)" not in report
+    assert "remaining budget" not in report.casefold()
+
 
 def test_duration_only_derives_checkout_after_calendar_days_minus_one():
     from datetime import date
@@ -403,3 +396,16 @@ def test_budget_reconcile_agent_initializes_provider_from_langgraph_state():
     ]
     assert provider_reads
     assert all(node.lineno > provider_assignment.lineno for node in provider_reads)
+
+def test_extract_city_route_supports_arrow_separators():
+    from travel_planner.date_parser import extract_city_route
+
+    assert extract_city_route("Pune → Goa") == ("Pune", "Goa")
+    assert extract_city_route("Pune -> Goa | 5 days") == ("Pune", "Goa")
+    assert extract_city_route("Plan a 4 day trip from Pune → Zangilan") == ("Pune", "Zangilan")
+
+
+def test_extract_city_route_does_not_capture_prompt_prefix_for_arrow_route():
+    from travel_planner.date_parser import extract_city_route
+
+    assert extract_city_route("Plan a trip from New Delhi → Goa for 2 people") == ("New Delhi", "Goa")
