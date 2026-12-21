@@ -247,21 +247,21 @@ function renderBudgetCard(container, summary) {
     formatMoney(Number(summary.total_budget) / travelers);
   section.append(perPersonTarget);
 
-  if (Number.isFinite(Number(summary.verified_group_total))) {
+  if (summary.verified_group_total !== null && summary.verified_group_total !== undefined && Number.isFinite(Number(summary.verified_group_total))) {
     const verified = document.createElement('p');
     verified.className = 'budget-summary-status';
     verified.textContent = 'Provider-backed trip subtotal: ' + currency + ' ' +
       formatMoney(summary.verified_group_total);
     section.append(verified);
   }
-  if (Number.isFinite(Number(summary.verified_per_person))) {
+  if (summary.verified_per_person !== null && summary.verified_per_person !== undefined && Number.isFinite(Number(summary.verified_per_person))) {
     const verifiedPerson = document.createElement('p');
     verifiedPerson.className = 'budget-summary-status';
     verifiedPerson.textContent = 'Provider-backed per person: ' + currency + ' ' +
       formatMoney(summary.verified_per_person);
     section.append(verifiedPerson);
   }
-  if (summary.complete === true && Number.isFinite(Number(summary.remaining))) {
+  if (summary.complete === true && summary.remaining !== null && summary.remaining !== undefined && Number.isFinite(Number(summary.remaining))) {
     const remaining = document.createElement('p');
     remaining.className = 'budget-summary-status';
     remaining.textContent = 'Remaining budget: ' + currency + ' ' + formatMoney(summary.remaining);
@@ -339,13 +339,12 @@ function renderHotelCards(container, hotels) {
     }
     const rateStatus = hotel.room_rate_status === 'available' ? 'Exact-date room rate returned' :
       hotel.room_rate_status === 'sold_out' ? 'Sold out for selected dates' :
-      hotel.room_rate_status === 'rate_not_confirmed' ? 'Exact-date rate not returned' :
       hotel.room_rate_status === 'public_displayed_offer' ? 'Public displayed offer; availability can change' : null;
     const taxLabel = hotel.tax_status === 'tax_inclusive' ? 'taxes included' :
-      hotel.tax_status === 'tax_excluded' ? 'taxes/fees not included' : 'tax status not returned';
+      hotel.tax_status === 'tax_excluded' ? 'taxes/fees not included' : null;
     const details = [
       hotel.area,
-      hotel.price ? 'Total stay: ' + hotel.price + ' (' + taxLabel + ')' : (hotel.booking_provider ? 'Exact-date room price not returned' : null),
+      hotel.price ? 'Total stay: ' + hotel.price + (taxLabel ? ' (' + taxLabel + ')' : '') : null,
       hotel.rating,
       hotel.booking_provider ? 'Offer: ' + hotel.booking_provider : null,
       rateStatus,
@@ -407,10 +406,13 @@ function createPlaceCard(place) {
     const route = place.route_from_reference;
     const routeNote = document.createElement('p');
     routeNote.className = 'place-card-route';
-    const origin = route.origin || 'Provider route reference';
+    const origin = route.origin;
     const mode = route.mode || 'driving';
-    routeNote.textContent = `From ${origin}: ${route.distance || 'distance unavailable'} · ${route.duration || 'duration unavailable'} (${mode}; Google Maps estimate)`;
-    body.append(routeNote);
+    const routeDetails = [route.distance, route.duration].filter(Boolean).join(' · ');
+    if (routeDetails) {
+      routeNote.textContent = (origin ? 'From ' + origin + ': ' : '') + routeDetails + ' (' + mode + '; Google Maps estimate)';
+      body.append(routeNote);
+    }
   }
   const links = document.createElement('div');
   links.className = 'place-card-links';
