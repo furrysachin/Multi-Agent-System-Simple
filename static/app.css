@@ -377,3 +377,11 @@ textarea::placeholder { color: #a1a7a1; }
   font-size: 11px;
   line-height: 1.45;
 }
+
+
+.map-route-note {
+  margin: 9px 0 14px;
+  color: #68776d;
+  font-size: 11px;
+  line-height: 1.5;
+}
