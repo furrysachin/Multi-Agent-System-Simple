@@ -909,12 +909,6 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
             required = set(stage_names)
             if required.issubset(completed):
                 yield {"type": "status", "stage": "writing", "content": "Research complete. Writing and verifying your trip plan…"}
-        elif mode == "messages":
-            message, metadata = chunk
-            if metadata.get("langgraph_node") == "final_agent":
-                token = getattr(message, "content", "")
-                if isinstance(token, str) and token:
-                    yield {"type": "token", "content": token}
     provider_usage = summarize_provider_usage(provider_context)
     yield {
         "type": "done",
