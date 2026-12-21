@@ -582,3 +582,34 @@ def test_budget_selects_one_cheapest_round_trip_mode_without_double_counting():
     assert len(summary.items) == 1
     assert summary.items[0].category == "round_trip_transport"
     assert "Indian Railways round trip" in summary.items[0].description
+
+
+def test_dataset_fallback_renders_normalized_local_records():
+    from travel_planner.quality import build_research_fallback
+
+    report = build_research_fallback({
+        "request_context": {
+            "origin_city": "Pune", "destination_city": "Goa",
+            "departure_date": "2027-01-05", "return_date": "2027-01-06",
+            "days": 2, "nights": 1, "travelers": 2, "budget_amount": 25000,
+        },
+        "live_provider_context": {
+            "datasets": {
+                "hotels": {"items": [{"name": "Goa Beach Stay", "city": "Goa", "location": "Baga", "price": 2200, "rating": 4.2}]},
+                "sightseeing": {"items": [{"name": "Fort Aguada", "city": "Goa", "latitude": 15.492, "longitude": 73.773}]},
+                "food": {"items": [{"name": "Cafe Example", "city": "Goa", "price": 500}]},
+                "trains": {"items": [{"name": "Deccan Express", "origin": "Pune", "destination": "Mumbai", "price": 450}]},
+                "buses": {"items": [{"name": "Sample Bus", "origin": "Pune", "destination": "Goa", "price": 900, "fare_max": 1200}]},
+                "cabs": {"items": [{"name": "Sedan", "origin": "Goa Airport", "destination": "Baga", "price": 700}]},
+            }
+        },
+    })
+
+    assert "Goa Beach Stay" in report
+    assert "Fort Aguada" in report
+    assert "Cafe Example" in report
+    assert "Deccan Express" in report
+    assert "Sample Bus" in report
+    assert "Sedan" in report
+    assert "historical snapshots" in report
+    assert "downloaded local datasets" in report
