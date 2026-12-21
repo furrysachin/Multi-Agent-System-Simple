@@ -403,3 +403,26 @@ def test_attraction_name_is_not_used_as_city_when_city_is_missing():
     assert cleaned.iloc[0]["name"] == "Gateway of India"
     assert cleaned.iloc[0]["city"] == ""
     assert cleaned.iloc[0]["state"] == "Maharashtra"
+
+
+
+def test_iso_numeric_country_code_356_is_india_outside_zomato_food_source():
+    source = pd.DataFrame([
+        {"hotel_name": "Indian Hotel", "city": "Pune", "country_code": 356, "price": 1500},
+        {"hotel_name": "Foreign Hotel", "city": "Dubai", "country_code": 784, "price": 2000},
+    ])
+    cleaned, _ = dataset_engine.clean_frame(source, "hotels")
+    assert len(cleaned) == 1
+    assert cleaned.iloc[0]["name"] == "Indian Hotel"
+
+
+def test_blank_country_text_falls_back_to_explicit_country_code():
+    source = pd.DataFrame([
+        {"hotel_name": "Indian Hotel", "city": "Pune",
+         "country": "", "country_code": 356, "price": 1500},
+        {"hotel_name": "Foreign Hotel", "city": "Dubai",
+         "country": "United Arab Emirates", "country_code": 356, "price": 2000},
+    ])
+    cleaned, _ = dataset_engine.clean_frame(source, "hotels")
+    assert len(cleaned) == 1
+    assert cleaned.iloc[0]["name"] == "Indian Hotel"
