@@ -441,3 +441,23 @@ def test_india_manifest_source_rows_without_country_metadata_are_preserved():
     cleaned, report = dataset_engine.clean_frame(source, "hotels")
     assert len(cleaned) == 2
     assert report["country_filter_removed"] == 0
+
+
+
+def test_oyo_rating_field_is_preserved_as_review_count_not_guest_rating(tmp_path, monkeypatch):
+    raw = tmp_path / "raw"
+    hotels = raw / "hotels"
+    hotels.mkdir(parents=True)
+    pd.DataFrame([
+        {"Hotel_name": "OYO Pune Stay", "Location": "Pune",
+         "Price": 1800, "Rating": 624}
+    ]).to_csv(hotels / "OYO_HOTEL_ROOMS.csv", index=False)
+    monkeypatch.setattr(dataset_engine, "RAW", raw)
+
+    loaded = dataset_engine.load_raw("hotels")
+    cleaned, _ = dataset_engine.clean_frame(loaded, "hotels")
+
+    assert len(cleaned) == 1
+    assert pd.isna(cleaned.iloc[0]["rating"])
+    assert cleaned.iloc[0]["review_count"] == 624
+    assert cleaned.iloc[0]["price"] == 1800
