@@ -11,3 +11,5 @@ data/processed/*
 !data/processed/.gitkeep
 models/travel/*
 !models/travel/.gitkeep
+
+data/training_report.json
