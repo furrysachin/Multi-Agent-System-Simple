@@ -1,0 +1,37 @@
+{
+  "hotels": {
+    "kaggle": "andrewgeorgeissac/hotels-in-india-dataset-2023",
+    "description": "Indian hotel listing snapshot; inspect downloaded schema and license before redistribution.",
+    "price": "Historical snapshot only; not live date-specific room price."
+  },
+  "flights": {
+    "kaggle": "rohitgrewal/airlines-flights-data",
+    "description": "Historical Indian flight routes, airlines, duration, stops and fare observations.",
+    "price": "Historical fare observation; not live fare or seat inventory."
+  },
+  "trains": {
+    "kaggle": "bhavyarajdev/indian-railways-schedule-prices-availability-data",
+    "description": "Indian railway schedules and historical fare/availability snapshots.",
+    "price": "Historical fare snapshot; not current seat availability."
+  },
+  "buses": {
+    "kaggle": "satyakidas07/cityflow-bus-service-metro-cities",
+    "description": "City bus service dataset, not a complete intercity coach timetable.",
+    "price": "Historical/local transit fare only; not intercity live bus fare."
+  },
+  "food": {
+    "kaggle": "shrutimehta/zomato-restaurants-data",
+    "description": "Restaurant listings, city/locality, cuisine, coordinates, cost-for-two and ratings.",
+    "price": "Historical cost-for-two; not current menu prices."
+  },
+  "sightseeing": {
+    "kaggle": "ritvik1909/indian-places-to-visit-reviews-data",
+    "description": "Indian places-to-visit reviews; only fields present in downloaded data will be used.",
+    "price": "No ticket price unless present in source data."
+  },
+  "cabs": {
+    "kaggle": "jessiasusanjohn/cab-fares-surge-pricing-in-cities-india",
+    "description": "Indian city cab fare/surge sample; city coverage and collection period must be validated.",
+    "price": "Historical sample fare; not a live cab quote."
+  }
+}\n
