@@ -759,6 +759,7 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 "free_cancellation": offer.get("free_cancellation"),
                 "meal_plan": offer.get("meal_plan"),
                 "source_fetched_at": hotel.get("room_rate_retrieved_at") or booking_payload.get("source_fetched_at"),
+                "cached": booking_payload.get("cached"),
             })
             if isinstance(amount, (int, float)) and tax_inclusive:
                 seen_names.add(name.casefold().strip())
@@ -827,6 +828,7 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 "latitude": latitude, "longitude": longitude,
                 "check_in": payload.get("check_in"), "check_out": payload.get("check_out"),
                 "source_fetched_at": hotel.get("retrieved_at") or payload.get("source_fetched_at"),
+                "cached": payload.get("cached"),
                 "booking_provider": next((offer.get("site") for offer in offers if isinstance(offer, dict) and offer.get("url") == booking_url), None) if isinstance(offers, list) else None,
                 "provider": payload.get("provider") or "API.SH Skyscanner",
                 "room_rate_status": "public_displayed_offer",
