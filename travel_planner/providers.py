@@ -20,8 +20,7 @@ import requests
 from dotenv import load_dotenv
 
 from travel_planner.indiarestros import search_restaurants as search_indiarestros_restaurants, search_dishes as search_indiarestros_dishes
-
-from travel_planner.indiarestros import search_restaurants as search_indiarestros_restaurants, search_dishes as search_indiarestros_dishes
+from travel_planner.bookingcom import search_bookingcom_hotels
 
 load_dotenv()
 TIMEOUT = (3.05, 12)
@@ -546,9 +545,11 @@ def collect_free_travel_context(origin: str | None, destination: str,
     food_destination = "Dabolim, Goa" if destination_iata == "GOI" else destination
     dishes_city = "Goa" if destination_iata == "GOI" else destination
     rail_destination = "Goa" if destination_iata == "GOI" else destination
+    bookingcom_destination = "Dabolim, Goa" if destination_iata == "GOI" else destination
     jobs = {
         "public_flight_fares": lambda: search_public_flight_fares(origin_iata, destination_iata, departure_date, effective_return_date, travelers),
         "public_hotel_offers": lambda: search_public_hotel_offers(destination, departure_date, effective_return_date, travelers),
+        "bookingcom_hotels": lambda: search_bookingcom_hotels(bookingcom_destination, departure_date, effective_return_date, travelers, 1, "INR", 12, 4),
         "indian_trains": lambda: search_indian_trains(origin, rail_destination, departure_date),
         "indian_return_trains": lambda: search_indian_trains(rail_destination, origin, effective_return_date) if effective_return_date else {"status": "not_requested", "provider": "API.SH Indian Railways"},
         "weather": lambda: get_weather(destination),
@@ -559,7 +560,6 @@ def collect_free_travel_context(origin: str | None, destination: str,
         "indiarestros_restaurants": lambda: search_indiarestros_restaurants(food_destination, limit=16),
         "indiarestros_dishes": lambda: search_indiarestros_dishes(dishes_city, limit=40),
         "indiarestros_restaurants": lambda: search_indiarestros_restaurants(destination, limit=16),
-        "indiarestros_dishes": lambda: search_indiarestros_dishes(destination, limit=40),
         "attractions": lambda: search_google_maps_places(destination, "tourist attractions"),
         "airports": lambda: search_google_maps_places(destination, "airports"),
         "railway_stations": lambda: search_google_maps_places(destination, "railway stations"),
@@ -596,19 +596,6 @@ def collect_free_travel_context(origin: str | None, destination: str,
                 dish_menu = dishes_by_restaurant.get(str(place.get("name") or "").casefold().strip(), [])
                 place["menu_items"] = (existing_menu + dish_menu)[:8]
                 place["menu_updated"] = place.get("menu_updated") or next((dish.get("menu_date") for dish in place["menu_items"] if dish.get("menu_date")), place.get("updated"))
-    # Attach only IndiaRestros menu records to their exact restaurant names.
-    india_food = result.get("indiarestros_restaurants") or {}
-    india_dishes = result.get("indiarestros_dishes") or {}
-    if india_food.get("status") == "place_results":
-        dishes_by_restaurant: dict[str, list[dict[str, Any]]] = {}
-        for dish in india_dishes.get("dishes") or []:
-            restaurant_name = str(dish.get("restaurant_name") or "").casefold().strip()
-            if restaurant_name:
-                dishes_by_restaurant.setdefault(restaurant_name, []).append(dish)
-        for place in india_food.get("places") or []:
-            if isinstance(place, dict):
-                place["menu_items"] = dishes_by_restaurant.get(str(place.get("name") or "").casefold().strip(), [])[:8]
-
     # Enrich a small, bounded set of Google Maps results with actual gallery photos.
     # Search thumbnails are reused first; the dedicated photos endpoint is called only when needed.
     if os.getenv("APISH_API_KEY"):
