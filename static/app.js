@@ -344,7 +344,7 @@ function renderHotelCards(container, hotels) {
       hotel.tax_status === 'tax_excluded' ? 'taxes/fees not included' : null;
     const details = [
       hotel.area,
-      hotel.price ? 'Total stay: ' + hotel.price + (taxLabel ? ' (' + taxLabel + ')' : '') : null,
+      hotel.price ? (hotel.price_label || 'Displayed price') + ': ' + hotel.price + (taxLabel ? ' (' + taxLabel + ')' : '') : null,
       hotel.rating,
       rateStatus,
       hotel.room_name,
@@ -440,7 +440,7 @@ function createPlaceCard(place) {
   if (place.ticket_price !== null && place.ticket_price !== undefined) {
     const ticket = document.createElement('p');
     ticket.className = 'place-card-meta';
-    ticket.textContent = 'Listed ticket price: ' + (place.ticket_currency || '') + ' ' + place.ticket_price + ' (date/slot availability not confirmed)';
+    ticket.textContent = 'Listed ticket price: ' + (place.ticket_currency || '') + ' ' + place.ticket_price;
     body.append(ticket);
   }
   if (place.activity_duration) {
@@ -470,9 +470,11 @@ function createPlaceCard(place) {
       list.append(line);
     });
     menu.append(list);
-    const freshness = document.createElement('small');
-    freshness.textContent = place.menu_updated ? 'Menu data updated: ' + place.menu_updated : 'Menu prices are periodically refreshed, not live POS prices.';
-    menu.append(freshness);
+    if (place.menu_updated) {
+      const freshness = document.createElement('small');
+      freshness.textContent = 'Menu data updated: ' + place.menu_updated;
+      menu.append(freshness);
+    }
     body.append(menu);
   }
   if (place.source_url && /^https?:\/\//i.test(place.source_url)) {
