@@ -24,7 +24,7 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
         "# Dataset quality report", "",
         "Counts are from the current raw-loader/cleaner report. Missing-value percentages use cleaned rows.", "",
         "| Category | Input rows | Cleaned rows | Missing prices | Missing ratings | Missing coordinates | Missing images | Missing booking links |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     cleaning_lines = [
         "# Data cleaning report", "",
@@ -101,7 +101,7 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
         "",
         "## Raw source file audit",
         "",
-        "| Category | Source files | Total source rows | Primary fare rows |",
+        "| Category | Source files | Total source rows | Primary fare rows | Loader fare rows removed |",
         "|---|---:|---:|---:|",
     ])
     for category in ("flights", "trains", "buses", "hotels", "food", "sightseeing"):
@@ -109,7 +109,8 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
         quality_lines.append(
             f"| {category} | {audit.get('source_file_count', 0)} | "
             f"{audit.get('raw_source_file_rows_total', 0)} | "
-            f"{audit.get('primary_fare_source_rows') or '—'} |"
+            f"{audit.get('primary_fare_source_rows') or '—'} | "
+            f"{audit.get('loader_level_fare_rows_removed', '—')} |"
         )
     quality_lines.extend([
         "",
