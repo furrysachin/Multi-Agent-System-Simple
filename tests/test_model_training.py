@@ -83,6 +83,11 @@ def test_model_selection_fits_encoder_without_test_only_categories():
     assert result["price_model_evaluation"]["r2"] is not None
     assert result["price_model_evaluation"]["median_absolute_error"] is not None
     assert result["training_metadata"]["preprocessing"]["test_used_for_model_selection"] is False
+    details = result["evaluation_details"]
+    assert "residual_summary" in details
+    assert "price_band_metrics" in details
+    assert "group_metrics" in details
+    assert len(details["actual_vs_predicted_sample"]) <= 200
     cuisine_categories = set(
         result["price_model"]["encoder"].categories_[
             result["price_model"]["feature_columns"].index("cuisines")
