@@ -63,7 +63,7 @@ Model artifacts are local under `models/travel/`; cleaned datasets are under `da
 ```powershell
 git clone https://github.com/furrysachin/Multi-Agent-System-Simple.git
 cd Multi-Agent-System-Simple
-git switch feat/dataset-only-travel-agents
+git switch feat/india-only-travel-ai-v2
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
@@ -86,6 +86,16 @@ To store the datasets away from the system drive:
 ```
 
 The script installs dependencies, downloads the six supported category datasets, cleans them, trains their local recommenders and eligible historical-price models, and leaves `TRAVEL_DATA_DIR` set in that PowerShell session. Keep the same window open when starting FastAPI.
+
+### Train on GitHub Actions (without committing raw datasets)
+
+1. Push this branch and open its pull request.
+2. In GitHub, open **Actions → India-only dataset download and training → Run workflow**.
+3. The workflow downloads the configured public Indian sources, cleans them, trains the six category models, runs the test suite, and uploads an artifact named `india-travel-trained-artifacts`.
+4. Download that artifact from the completed workflow run. It contains cleaned Parquet datasets, trained model files, and `training_report.json`. Raw datasets and model binaries are not committed to Git history.
+5. Review per-category holdout metrics and source coverage before using price estimates. A successful training job does not mean every category model is accurate enough to estimate prices.
+
+GitHub-hosted runners are temporary. The uploaded artifact is a build output, not a live model deployment; download it and configure `TRAVEL_DATA_DIR` on the machine or server running the app.
 
 ### Dataset acquisition (one-time, not used by the running app)
 
