@@ -87,8 +87,35 @@ def reconcile_provider_costs(
     provider data exists. A partial subtotal is not a complete trip budget.
     """
     items: list[CostLine] = []
+    booking_payload = provider_context.get("bookingcom_hotels") or {}
+    if booking_payload.get("status") == "hotel_results":
+        priced_booking = []
+        for hotel in booking_payload.get("hotels") or []:
+            if not isinstance(hotel, dict) or hotel.get("room_rate_status") != "available":
+                continue
+            offer = hotel.get("best_room_offer") or {}
+            if offer.get("tax_inclusive") is not True:
+                continue
+            amount = _provider_amount(offer.get("price"))
+            if amount is None:
+                continue
+            url = hotel.get("url")
+            priced_booking.append((amount, hotel, url if isinstance(url, str) and url.startswith("https://") else None))
+        if priced_booking:
+            amount, hotel, source_url = min(priced_booking, key=lambda row: row[0])
+            offer = hotel.get("best_room_offer") or {}
+            items.append(CostLine(
+                category="stay",
+                description=f"{hotel.get('name') or 'Booking.com hotel'}; {booking_payload.get('check_in')} to {booking_payload.get('check_out')}; {offer.get('room_name') or 'room'}; tax-inclusive exact-date room rate",
+                amount=amount,
+                currency=str(offer.get("currency") or booking_payload.get("currency") or "INR").upper(),
+                scope="group",
+                evidence="provider_quote",
+                source_url=source_url,
+            ))
+
     hotels_payload = provider_context.get("public_hotel_offers") or {}
-    if hotels_payload.get("status") == "public_hotel_results":
+    if not any(item.category == "stay" for item in items) and hotels_payload.get("status") == "public_hotel_results":
         priced = []
         for hotel in hotels_payload.get("hotels") or []:
             if not isinstance(hotel, dict):
