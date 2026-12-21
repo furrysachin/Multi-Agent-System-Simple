@@ -473,7 +473,7 @@ def clean_frame(frame,category):
             country_mask = country_mask | (~has_country & has_country_code & code_is_india)
         out = out[country_mask]
     elif "country_code" in out:
-        country_codes = out["country_code"].astype(str).str.strip().str.casefold()
+        country_codes = out["country_code"].map(_normalize_country_code)
         has_country_code = country_codes.ne("") & country_codes.ne("nan")
         out = out[(~has_country_code) | country_codes.isin(india_codes)]
     country_filter_removed = before_country_filter - len(out)
