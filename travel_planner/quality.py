@@ -495,16 +495,18 @@ def build_research_fallback(state: dict) -> str:
     title = f"# {origin} → {destination} | {duration_label} | {travelers} traveller(s)"
     if isinstance(budget, (int, float)):
         title += f" | {currency} {budget:,.0f}"
-    lines = [
-        title,
-        f"**{departure} to {return_date}** · {travelers} traveller(s)",
-        "",
-        "## 1. Trip Overview",
-        "",
-        f"- Route: {origin} → {destination}",
-        f"- Travel dates: {departure} to {return_date}",
-        f"- Travellers: {travelers}",
-    ]
+    lines = [title]
+    if departure and return_date:
+        lines.append(f"**{departure} to {return_date}** · {travelers} traveller(s)")
+    elif departure:
+        lines.append(f"**Departure: {departure}** · {travelers} traveller(s)")
+    else:
+        lines.append(f"**{travelers} traveller(s)**")
+    lines.extend(["", "## 1. Trip Overview", "", f"- Route: {origin} → {destination}", f"- Travellers: {travelers}"])
+    if departure and return_date:
+        lines.append(f"- Travel dates: {departure} to {return_date}")
+    elif departure:
+        lines.append(f"- Departure date: {departure}")
     if days:
         lines.append(f"- Duration: {days} calendar days")
     if isinstance(nights, int):
