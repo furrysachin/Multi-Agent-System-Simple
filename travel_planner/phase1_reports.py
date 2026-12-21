@@ -218,7 +218,7 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
         "## Target price distributions (cleaned values)",
         "",
         "| Category | Valid target rows | Zero values | Min | P25 | Median | P75 | P95 | Max |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ])
     for category in ("flights", "trains", "buses", "hotels", "food", "sightseeing"):
         distribution = ((categories.get(category) or {}).get("cleaning") or {}).get("price_distribution") or {}
