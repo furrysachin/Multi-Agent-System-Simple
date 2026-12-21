@@ -763,7 +763,13 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
             name = place.get("name") or place.get("title") or place.get("business_name")
             if not name:
                 continue
-            place_key = " ".join(str(name).casefold().split())
+            place_category = ("restaurant" if category == "indiarestros_restaurants" else "activity" if category == "bookingcom_attractions" else (category[:-1] if category.endswith("s") else category))
+            address = place.get("address") or place.get("full_address") or place.get("formatted_address") or place.get("vicinity")
+            place_key = "|".join((
+                place_category,
+                " ".join(str(name).casefold().split()),
+                " ".join(str(address or "").casefold().split()),
+            ))
             gps = place.get("gps_coordinates") or place.get("coordinates") or place.get("location") or {}
             if isinstance(gps, dict):
                 lat = gps.get("latitude", gps.get("lat")) or place.get("latitude", place.get("lat"))
@@ -792,7 +798,6 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 )
             if not isinstance(photo, str) or not photo.startswith(("https://", "http://")):
                 photo = None
-            address = place.get("address") or place.get("full_address") or place.get("formatted_address") or place.get("vicinity")
             rating = place.get("rating") or place.get("stars")
             reviews = place.get("reviews") or place.get("review_count") or place.get("user_ratings_total")
             website = place.get("website") or place.get("url") or place.get("place_url")
@@ -802,7 +807,7 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
                           quote(str(lat) + "," + str(lon)) if lat is not None else
                           "https://www.google.com/maps/search/?api=1&query=" + quote(str(name) + " " + str(payload.get("destination") or "")))
             card = {
-                "name": str(name), "category": ("restaurant" if category == "indiarestros_restaurants" else "activity" if category == "bookingcom_attractions" else (category[:-1] if category.endswith("s") else category)),
+                "name": str(name), "category": place_category,
                 "address": address, "latitude": lat, "longitude": lon, "image_url": photo,
                 "rating": rating, "reviews": reviews, "website": website,
                 "open_status": place.get("open_status") or place.get("opening_status"),
