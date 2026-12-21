@@ -756,6 +756,10 @@ async function sendMessage(message) {
   if (!text || sendButton.disabled) return;
 
   const chat = activeChat;
+  const requestText = chat.pendingRequest
+    ? chat.pendingRequest + "\\nFollow-up details: " + text
+    : text;
+  chat.pendingRequest = null;
   welcome.hidden = true;
   chat.messages.push({ role: 'user', text });
   if (chat.messages.length === 1) chat.title = text.split(/\s+/).slice(0, 5).join(' ');
@@ -779,7 +783,7 @@ async function sendMessage(message) {
     const response = await fetch('/chat/stream', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
-      body: JSON.stringify({ message: text, thread_id: chat.id }),
+      body: JSON.stringify({ message: requestText, thread_id: chat.id }),
     });
     if (!response.ok) {
       let detail = 'Something went wrong. Please try again.';
@@ -813,6 +817,7 @@ async function sendMessage(message) {
       } else if (event.type === 'error') {
         throw new Error(event.content);
       } else if (event.type === 'done') {
+        chat.pendingRequest = event.needs_input === true ? requestText : null;
         hotelCards = Array.isArray(event.hotel_cards) ? event.hotel_cards : [];
         placeCards = Array.isArray(event.place_cards) ? event.place_cards : [];
         roadRoute = event.road_route || null;
