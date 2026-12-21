@@ -200,13 +200,34 @@ function renderBudgetCard(container, summary) {
 
   const status = document.createElement('p');
   status.className = 'budget-summary-status';
-  if (summary.complete && Number.isFinite(Number(summary.remaining))) {
-    status.textContent = 'Verified costs: ' + summary.currency + ' ' + formatMoney(summary.verified_group_total) +
-      ' · Remaining: ' + summary.currency + ' ' + formatMoney(summary.remaining);
+  if (summary.verified_group_total !== null && summary.verified_group_total !== undefined) {
+    status.textContent = 'Provider-backed subtotal: ' + summary.currency + ' ' + formatMoney(summary.verified_group_total) +
+      (summary.complete && Number.isFinite(Number(summary.remaining))
+        ? ' · Remaining: ' + summary.currency + ' ' + formatMoney(summary.remaining)
+        : ' · Partial only; missing categories prevent a remaining-balance calculation.');
   } else {
-    status.textContent = 'Verified cost evidence is incomplete. Remaining budget is intentionally hidden.';
+    status.textContent = 'No comparable provider costs were returned. Remaining budget is intentionally hidden.';
   }
   section.append(status);
+
+  if (Array.isArray(summary.items) && summary.items.length) {
+    const costs = document.createElement('ul');
+    costs.className = 'budget-provider-costs';
+    summary.items.forEach((item) => {
+      const line = document.createElement('li');
+      const amount = Number(item.amount) || 0;
+      const groupAmount = item.scope === 'per_person' ? amount * (Number(summary.travelers) || 1) : amount;
+      line.textContent = item.category + ': ' + summary.currency + ' ' + formatMoney(groupAmount) +
+        ' group total (' + item.evidence + ')';
+      costs.append(line);
+    });
+    section.append(costs);
+  }
+  if (Array.isArray(summary.missing_categories) && summary.missing_categories.length) {
+    const missing = document.createElement('small');
+    missing.textContent = 'Not yet sourced: ' + summary.missing_categories.join(', ');
+    section.append(missing);
+  }
 
   const note = document.createElement('small');
   note.textContent = 'Planning targets only — not provider quotes or confirmed prices.';
