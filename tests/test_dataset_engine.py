@@ -336,9 +336,13 @@ def test_route_filter_never_returns_unrelated_bus_routes(tmp_path, monkeypatch):
     wrong = dataset_engine.recommend(
         "buses", "Pune Goa", origin="Mumbai", destination="Goa", limit=10
     )
+    reversed_route = dataset_engine.recommend(
+        "buses", "Pune Goa", origin="Goa", destination="Pune", limit=10
+    )
 
     assert [row["name"] for row in correct["items"]] == ["Pune Goa Express"]
     assert wrong["items"] == []
+    assert reversed_route["items"] == []
 
 
 def test_state_name_is_not_misclassified_as_city():
