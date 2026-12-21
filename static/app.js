@@ -275,7 +275,24 @@ function renderBudgetCard(container, summary) {
       const line = document.createElement('li');
       const groupAmount = item.scope === 'per_person'
         ? Number(item.amount) * travelers : Number(item.amount);
-      line.textContent = item.category + ': ' + currency + ' ' + formatMoney(groupAmount);
+      const categoryLabels = {
+        round_trip_transport: 'Round-trip transport',
+        outbound_transport: 'Outbound transport',
+        return_transport: 'Return transport',
+        stay: 'Accommodation',
+        food: 'Food',
+        local_transport: 'Local transport',
+        activities: 'Activities',
+        taxes_and_fees: 'Taxes and fees'
+      };
+      const itemCurrency = item.currency || currency;
+      line.textContent = (categoryLabels[item.category] || String(item.category || 'Trip cost')) +
+        ': ' + itemCurrency + ' ' + formatMoney(groupAmount);
+      if (item.description) {
+        const detail = document.createElement('small');
+        detail.textContent = item.description;
+        line.append(detail);
+      }
       costs.append(line);
     });
     if (costs.childElementCount) section.append(costs);
