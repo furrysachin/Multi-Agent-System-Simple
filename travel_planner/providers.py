@@ -88,6 +88,42 @@ def get_road_route(origin: str, destination: str) -> dict[str, Any]:
             "note": "Driving estimate between city-centre geocodes; not a flight/train/bus timetable. Public demo service has no production SLA."}
 
 
+
+
+def get_osrm_route_between_coordinates(origin: tuple[float, float], destination: tuple[float, float]) -> dict[str, Any]:
+    """Return OSM road-route geometry between exact provider coordinates."""
+    try:
+        origin_lat, origin_lon = float(origin[0]), float(origin[1])
+        destination_lat, destination_lon = float(destination[0]), float(destination[1])
+    except (TypeError, ValueError, IndexError):
+        return {"status": "invalid_coordinates", "provider": "OSRM"}
+    if not (-90 <= origin_lat <= 90 and -180 <= origin_lon <= 180
+            and -90 <= destination_lat <= 90 and -180 <= destination_lon <= 180):
+        return {"status": "invalid_coordinates", "provider": "OSRM"}
+    coords = f"{origin_lon},{origin_lat};{destination_lon},{destination_lat}"
+    data = _get(
+        f"https://router.project-osrm.org/route/v1/driving/{coords}",
+        {"overview": "full", "geometries": "geojson", "alternatives": "false", "steps": "false"},
+    )
+    routes = data.get("routes") or []
+    if not routes:
+        return {"status": "unavailable", "provider": "OSRM", "reason": "No route geometry returned."}
+    route = routes[0]
+    geometry = route.get("geometry")
+    if not isinstance(geometry, dict) or not isinstance(geometry.get("coordinates"), list):
+        return {"status": "unavailable", "provider": "OSRM", "reason": "Route geometry missing."}
+    return {
+        "status": "route_geometry",
+        "provider": "OSRM",
+        "geometry": geometry,
+        "distance_km": round(float(route.get("distance", 0)) / 1000, 1),
+        "duration_minutes": round(float(route.get("duration", 0)) / 60),
+        "origin_coordinates": [origin_lat, origin_lon],
+        "destination_coordinates": [destination_lat, destination_lon],
+        "note": "OSRM driving geometry between exact provider-returned coordinates; public demo service has no production SLA.",
+    }
+
+
 def get_places(city: str, limit: int = 8) -> dict[str, Any]:
     """Optional OpenTripMap POI lookup. No key means explicit unavailable state."""
     key = os.getenv("OPENTRIPMAP_API_KEY")
@@ -651,4 +687,46 @@ def collect_free_travel_context(origin: str | None, destination: str,
                     "status": "provider_error", "provider": "API.SH Google Maps",
                     "origin_reference": anchor, "reason": str(exc)[:180], "routes": [],
                 }
+
+        # Attach an OSM road polyline only when airport and attraction coordinates
+        # are both returned by the Google Maps provider.
+        airport_rows = (result.get("airports") or {}).get("places") or []
+        airport = next((
+            row for row in airport_rows if isinstance(row, dict)
+            and "international airport" in str(row.get("name") or row.get("title") or "").casefold()
+        ), None)
+        if airport:
+            airport_gps = airport.get("gps_coordinates") or airport.get("coordinates") or airport.get("location") or {}
+            if isinstance(airport_gps, dict):
+                origin_lat = airport_gps.get("latitude", airport_gps.get("lat"))
+                origin_lon = airport_gps.get("longitude", airport_gps.get("lng", airport_gps.get("lon")))
+            else:
+                origin_lat = airport.get("latitude", airport.get("lat"))
+                origin_lon = airport.get("longitude", airport.get("lng", airport.get("lon")))
+            try:
+                origin_point = (float(origin_lat), float(origin_lon))
+            except (TypeError, ValueError):
+                origin_point = None
+            if origin_point:
+                route_places = [place for place in attractions[:4] if isinstance(place, dict)]
+                def add_geometry(place):
+                    gps = place.get("gps_coordinates") or place.get("coordinates") or place.get("location") or {}
+                    if isinstance(gps, dict):
+                        lat = gps.get("latitude", gps.get("lat"))
+                        lon = gps.get("longitude", gps.get("lng", gps.get("lon")))
+                    else:
+                        lat = place.get("latitude", place.get("lat"))
+                        lon = place.get("longitude", place.get("lng", place.get("lon")))
+                    try:
+                        route = get_osrm_route_between_coordinates(origin_point, (float(lat), float(lon)))
+                        if route.get("status") == "route_geometry":
+                            place["route_geometry"] = route.get("geometry")
+                            place["route_geometry_provider"] = route.get("provider")
+                            place["route_geometry_distance_km"] = route.get("distance_km")
+                            place["route_geometry_duration_minutes"] = route.get("duration_minutes")
+                            place["route_geometry_origin"] = airport.get("name") or airport.get("title")
+                    except (requests.RequestException, ValueError, KeyError, TypeError):
+                        return
+                with ThreadPoolExecutor(max_workers=3) as route_pool:
+                    list(route_pool.map(add_geometry, route_places))
     return result
