@@ -257,9 +257,16 @@ def get_google_maps_routes_to_places(origin: str, places: list[dict[str, Any]],
     for place in places:
         if not isinstance(place, dict):
             continue
+        gps = place.get("gps_coordinates") or place.get("coordinates") or place.get("location") or {}
+        if isinstance(gps, dict):
+            lat_value = gps.get("latitude", gps.get("lat", place.get("latitude", place.get("lat"))))
+            lon_value = gps.get("longitude", gps.get("lng", gps.get("lon", place.get("longitude", place.get("lng", place.get("lon"))))))
+        else:
+            lat_value = place.get("latitude", place.get("lat"))
+            lon_value = place.get("longitude", place.get("lng", place.get("lon")))
         try:
-            lat = float(place.get("latitude", place.get("lat")))
-            lon = float(place.get("longitude", place.get("lng", place.get("lon"))))
+            lat = float(lat_value)
+            lon = float(lon_value)
         except (TypeError, ValueError):
             continue
         if -90 <= lat <= 90 and -180 <= lon <= 180:
