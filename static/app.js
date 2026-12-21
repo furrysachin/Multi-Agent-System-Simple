@@ -400,6 +400,24 @@ function createPlaceCard(place) {
     cost.textContent = 'Provider cost for two: ₹' + place.cost_for_two;
     body.append(cost);
   }
+  if (place.ticket_price !== null && place.ticket_price !== undefined) {
+    const ticket = document.createElement('p');
+    ticket.className = 'place-card-meta';
+    ticket.textContent = 'Listed ticket price: ' + (place.ticket_currency || '') + ' ' + place.ticket_price + ' (date/slot availability not confirmed)';
+    body.append(ticket);
+  }
+  if (place.activity_duration) {
+    const duration = document.createElement('p');
+    duration.className = 'place-card-meta';
+    duration.textContent = 'Duration: ' + place.activity_duration;
+    body.append(duration);
+  }
+  if (place.free_cancellation === true) {
+    const cancellation = document.createElement('p');
+    cancellation.className = 'place-card-meta';
+    cancellation.textContent = 'Free cancellation listed by provider';
+    body.append(cancellation);
+  }
   if (Array.isArray(place.menu_items) && place.menu_items.length) {
     const menu = document.createElement('div');
     menu.className = 'place-card-menu';
