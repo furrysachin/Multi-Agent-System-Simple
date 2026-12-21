@@ -9,6 +9,65 @@ def find_unsupported_prices(answer: str, source_text: str) -> list[str]:
     evidence = source_text.casefold()
     return [match.group(0) for match in PRICE_PATTERN.finditer(answer) if match.group(0).casefold() not in evidence]
 
+ROUTE_CLAIM_PATTERN = re.compile(
+    r"\\b(?P<value>\\d+(?:\\.\\d+)?)\\s*[- ]?\\s*"
+    r"(?P<unit>km|kilomet(?:er|re)s?|miles?|mi|minutes?|mins?|hours?|hrs?)\\b",
+    re.I,
+)
+
+
+def _route_unit_kind(unit: str) -> str:
+    unit = unit.casefold()
+    return "distance" if unit in {"km", "kilometer", "kilometers", "kilometre", "kilometres", "mile", "miles", "mi"} else "duration"
+
+
+def _route_value_matches(claim: re.Match, evidence_value: object) -> bool:
+    if not isinstance(evidence_value, str):
+        return False
+    for candidate in ROUTE_CLAIM_PATTERN.finditer(evidence_value):
+        if _route_unit_kind(claim.group("unit")) != _route_unit_kind(candidate.group("unit")):
+            continue
+        if abs(float(claim.group("value")) - float(candidate.group("value"))) < 0.011:
+            return True
+    return False
+
+
+def find_unsupported_route_claims(
+    answer: str, sightseeing_evidence: str, provider_context: dict
+) -> list[str]:
+    """Flag numeric distance/time claims not tied to a named place and matching route evidence."""
+    route_payload = provider_context.get("sightseeing_routes") or {}
+    routes = [
+        route for route in route_payload.get("routes", [])
+        if isinstance(route, dict) and route.get("status") == "route_estimate"
+    ]
+    warnings = []
+    evidence_text = sightseeing_evidence if isinstance(sightseeing_evidence, str) else str(sightseeing_evidence or "")
+    for claim in ROUTE_CLAIM_PATTERN.finditer(answer or ""):
+        nearby = (answer[max(0, claim.start() - 140):min(len(answer), claim.end() + 140)]).casefold()
+        supported = False
+        for route in routes:
+            place_name = str(route.get("place_name") or "").strip()
+            if not place_name or place_name.casefold() not in nearby:
+                continue
+            route_value = route.get("distance") if _route_unit_kind(claim.group("unit")) == "distance" else route.get("duration")
+            if _route_value_matches(claim, route_value):
+                supported = True
+                break
+        if not supported:
+            for item in _tavily_items(evidence_text):
+                place_name = str(item.get("title") or "").strip()
+                if not place_name or place_name.casefold() not in nearby:
+                    continue
+                item_text = str(item.get("summary") or "")
+                if _route_value_matches(claim, item_text):
+                    supported = True
+                    break
+        if not supported:
+            warnings.append(f"{claim.group('value')} {claim.group('unit')}")
+    return list(dict.fromkeys(warnings))
+
+
 def validate_sources(sources: list[dict]) -> list[dict]:
     """Keep only URLs with HTTP(S); label all search snippets as research, not inventory."""
     clean = []
