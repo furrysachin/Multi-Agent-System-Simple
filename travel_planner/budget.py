@@ -111,7 +111,11 @@ def reconcile_provider_costs(
 
     # Skyscanner itinerary prices apply to the requested adult count and include
     # both legs for a return search; never add separate per-leg amounts to it.
-    if flight_payload.get("status") == "public_fare_results" and flight_payload.get("adults") == travelers:
+    if (
+        flight_payload.get("status") == "public_fare_results"
+        and flight_payload.get("adults") == travelers
+        and flight_payload.get("requested_adults", travelers) == travelers
+    ):
         itineraries = flight_payload.get("flights") or flight_payload.get("itineraries") or []
         for itinerary in itineraries:
             if not isinstance(itinerary, dict):
