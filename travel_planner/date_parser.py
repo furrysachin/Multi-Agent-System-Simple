@@ -96,18 +96,18 @@ _ARROW_NATURAL_ROUTE_PATTERN = re.compile(
 
 _ROUTE_PATTERN = re.compile(
     r"\bfrom\s+([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
-    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including|from|trip|travel|banao|plan)\b|[,?.!]|$)",
+    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including|from|trip|travel|banao|plan)\b|\\s+\\d|\\s+(?:dates?|travellers?|travelers?|people|persons|adults?|departure|starting)\\b|[,?.!]|$)",
     re.IGNORECASE,
 )
 _NATURAL_ROUTE_PATTERN = re.compile(
     r"^\s*(?:\d{1,2}\s*[- ]?\s*(?:days?|din|दिन|दिवस)(?:\s+(?:ka|ki|ke))?\s+)?"
     r"([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
-    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:\d|on\b|for\b|with\b|return\b|round\b|budget\b|under\b|including\b|trip\b|travel\b)|[,?.!]|$)",
+    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:\d|on\b|for\b|with\b|return\b|round\b|budget\b|under\b|including\b|trip\b|travel\b)|\\s+\\d|\\s+(?:dates?|travellers?|travelers?|people|persons|adults?|departure|starting)\\b|[,?.!]|$)",
     re.IGNORECASE,
 )
 _ANYWHERE_ROUTE_PATTERN = re.compile(
     r"\b([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
-    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including|from|trip|travel|banao|plan|se|tak)\b|[,?.!]|$)",
+    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including|from|trip|travel|banao|plan|se|tak)\b|\\s+\\d|\\s+(?:dates?|travellers?|travelers?|people|persons|adults?|departure|starting)\\b|[,?.!]|$)",
     re.IGNORECASE,
 )
 
