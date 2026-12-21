@@ -360,7 +360,7 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=[
             "category", "rows", "price_model_status", "selected_model",
-            "train_rows", "validation_rows", "test_rows", "mae", "rmse",
+            "train_rows", "validation_rows", "test_rows", "test_outliers_evaluated", "mae", "rmse",
             "r2", "median_absolute_error", "wape", "wape_percent",
             "baseline_median_mae",
         ])
@@ -374,7 +374,7 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
                 "price_model_status": row.get("price_model_status"),
                 "selected_model": row.get("selected_model"),
                 **{key: metrics.get(key) for key in (
-                    "train_rows", "validation_rows", "test_rows", "mae", "rmse",
+                    "train_rows", "validation_rows", "test_rows", "test_outliers_evaluated", "mae", "rmse",
                     "r2", "median_absolute_error", "wape", "wape_percent",
                     "baseline_median_mae",
                 )},
