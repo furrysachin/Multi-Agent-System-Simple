@@ -27,7 +27,7 @@ def main() -> int:
     for category, config in manifest.items():
         target = DATA_ROOT / "raw" / category
         target.mkdir(parents=True, exist_ok=True)
-        existing = [path for path in target.rglob("*") if path.is_file()]
+        existing = [path for path in target.rglob("*") if path.is_file() and path.suffix.lower() in {".csv", ".xlsx", ".parquet", ".json"}]
         if existing and not args.force:
             print(f"SKIP {category}: {len(existing)} existing raw files (use --force to refresh)")
             continue
