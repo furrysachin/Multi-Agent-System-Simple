@@ -48,7 +48,7 @@ def clean_frame(frame,category):
         if field not in out: out[field]=np.nan
         out[field]=pd.to_numeric(out[field].astype(str).str.replace(r"[^0-9.\\-]","",regex=True),errors="coerce")
     start=len(out); out["name"]=out["name"].str.replace(r"\\s+"," ",regex=True)
-    out=out[out.name.ne("")]; missing_names=start-len(out)
+    out=out[out.name.ne("")]; missing_names=start-len(out)\n    out["category_detail"]=out["category"]\n    out["category"]={"hotels":"hotel","flights":"flight","trains":"train","buses":"bus","food":"restaurant","sightseeing":"attraction","cabs":"cab"}[category]
     out.loc[~out.rating.between(0,5),"rating"]=np.nan
     out.loc[~out.latitude.between(6,38),"latitude"]=np.nan
     out.loc[~out.longitude.between(68,98),"longitude"]=np.nan
@@ -60,7 +60,7 @@ def clean_frame(frame,category):
     before=len(out); key=out.name.str.casefold()+"|"+out.city.str.casefold()+"|"+out.location.str.casefold()
     out=out.loc[~key.duplicated()].copy()
     out["category_name"]=category; out["price_label"]="Historical dataset value — not a live quote"
-    search_fields=[c for c in ("name","city","location","category","origin","destination","operator","train_number","flight_number","departure_time","arrival_time","duration","stops") if c in out]\n    out["search_text"]=out[search_fields].fillna("").astype(str).agg(" ".join,axis=1).str.casefold().str.strip()
+    search_fields=[c for c in ("name","city","location","category","category_detail","origin","destination","operator","train_number","flight_number","departure_time","arrival_time","duration","stops") if c in out]\n    out["search_text"]=out[search_fields].fillna("").astype(str).agg(" ".join,axis=1).str.casefold().str.strip()
     return out.reset_index(drop=True),{"input_rows":start,"output_rows":len(out),"missing_names_removed":missing_names,"duplicates_removed":before-len(out),"missing_prices":int(out.price.isna().sum()),"missing_ratings":int(out.rating.isna().sum()),"missing_coordinates":int((out.latitude.isna()|out.longitude.isna()).sum())}
 def train_category(category):
     if category not in CATEGORIES: raise ValueError(f"Unknown category: {category}")
