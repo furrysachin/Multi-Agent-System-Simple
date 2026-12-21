@@ -920,10 +920,12 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                 if node in stage_names:
                     agent_status = agent_statuses.get(node, {})
                     outcome = agent_status.get("status", "success")
+                    display_status = "success" if outcome == "success" else "partial"
                     message = (stage_names[node] + " completed.") if outcome == "success" else (
-                        stage_names[node] + f" ended with {outcome}; continuing with available results."
+                        "Continuing with verified results for " + stage_names[node].lower() + "."
                     )
-                    yield {"type": "status", "stage": "research", "agent": node, "status": outcome, "content": message}
+                    yield {"type": "status", "stage": "research", "agent": node,
+                           "status": display_status, "content": message}
                 if node == "verification_agent" and node_update.get("final_answer"):
                     # Send only the final answer after deterministic verification has removed unsupported lines.
                     yield {"type": "token", "content": node_update["final_answer"]}
