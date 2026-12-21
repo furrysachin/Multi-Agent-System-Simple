@@ -121,7 +121,7 @@ def train_category(category):
             "sightseeing":["city","location","category_detail"],
             "cabs":["city","origin","destination","vehicle_type","category_detail","surge_multiplier"],
         }[category]
-        feature_columns=[column for column in price_features if column in sample.columns]
+        feature_columns=[column for column in price_features if column in sample.columns] or ["category"]
         feature_frame=sample[feature_columns].fillna("").astype(str)
         features=encoder.fit_transform(feature_frame)
         x_train,x_test,y_train,y_test=train_test_split(features,sample.price,test_size=0.2,random_state=42)
