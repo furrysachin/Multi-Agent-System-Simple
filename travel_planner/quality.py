@@ -4,6 +4,30 @@ from datetime import date, timedelta
 
 PRICE_PATTERN = re.compile(r"(?:₹|INR|USD|EUR|¥|£)\s?\d[\d,]*(?:\.\d{1,2})?", re.I)
 
+def sanitize_report_text(answer: str) -> str:
+    """Remove raw payloads, naked URLs and missing-data placeholders from user-facing prose."""
+    if not isinstance(answer, str):
+        return ""
+    answer = re.sub(r"(?s)\x60\x60\x60.*?\x60\x60\x60", "", answer)
+    answer = re.sub(r"(?is)<img\b[^>]*>", "", answer)
+    answer = re.sub(r"(?i)\b(?:not available|not provided|not supplied|not returned|not verified|unavailable|unknown|not configured|not requested|no results found)\b[^.\n]*[.]?", "", answer)
+    answer = re.sub(r"(?<!\]\()https?://[^\s)]+", "", answer)
+    cleaned = []
+    for line in answer.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            cleaned.append("")
+            continue
+        if stripped.startswith(("{", "}", "[{", "\x60\x60\x60")):
+            continue
+        if re.match(r"^\s*['\"]?(?:flight_results|accommodation_results|transport_results|food_results|sightseeing_results|writer diagnostic|writer status)\b", stripped, re.I):
+            continue
+        if "raw json" in stripped.casefold() or "api payload" in stripped.casefold():
+            continue
+        cleaned.append(line)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(cleaned)).strip()
+
+
 def find_unsupported_prices(answer: str, source_text: str) -> list[str]:
     """Compare normalized amounts so provider JSON numbers match formatted report prices."""
     from decimal import Decimal, InvalidOperation
