@@ -359,7 +359,7 @@ def clean_frame(frame,category):
             else pd.Series(np.nan, index=out.index)
         )
         out["review_count"] = site_count.combine_first(oyo_count)
-        out["review_count_source"] = np.select(
+        out["hotel_review_count_source"] = np.select(
             [site_count.notna(), oyo_count.notna()],
             ["site_review_count", "oyo_review_count_source"],
             default="",
