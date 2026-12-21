@@ -172,10 +172,12 @@ def test_sightseeing_entrance_fee_and_google_rating_columns_are_mapped():
     source = pd.DataFrame([
         {"Name": "India Gate", "City": "Delhi", "Type": "Memorial",
          "Entrance Fee in INR": 0, "Google review rating": 4.6,
-         "Best Time to visit": "Evening", "Weekly Off": "None"},
+         "Best Time to visit": "Evening", "Weekly Off": "None",
+         "time needed to visit in hrs": 0.5},
         {"Name": "Humayun's Tomb", "City": "Delhi", "Type": "Tomb",
          "Entrance Fee in INR": 30, "Google review rating": 4.5,
-         "Best Time to visit": "Afternoon", "Weekly Off": "Monday"},
+         "Best Time to visit": "Afternoon", "Weekly Off": "Monday",
+         "time needed to visit in hrs": 2.0},
     ])
     cleaned, report = dataset_engine.clean_frame(source, "sightseeing")
 
@@ -183,5 +185,6 @@ def test_sightseeing_entrance_fee_and_google_rating_columns_are_mapped():
     assert set(cleaned["rating"]) == {4.5, 4.6}
     assert "best_time_to_visit" in cleaned.columns
     assert "weekly_off" in cleaned.columns
+    assert set(cleaned["duration"]) == {0.5, 2.0}
     assert report["missing_prices"] == 0
     assert report["missing_ratings"] == 0
