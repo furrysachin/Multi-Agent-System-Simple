@@ -410,6 +410,7 @@ def build_research_fallback(state: dict) -> str:
     dates = context.get("dates") or "Not provided"
     provider_context = state.get("live_provider_context") or {}
     attractions = _provider_places(provider_context, "attractions") or _tavily_items(state.get("sightseeing_results"))
+    activity_places = _provider_places(provider_context, "bookingcom_attractions")
     food_places = (
         _provider_places(provider_context, "restaurants")
         + _provider_places(provider_context, "indiarestros_restaurants")
@@ -527,6 +528,10 @@ def build_research_fallback(state: dict) -> str:
         lines.append(compact_writer_input(state["food_results"], 1600))
     else:
         lines.append("No restaurant or cafe result with source evidence was returned.")
+    if activity_places:
+        lines.extend(["", "### Tours & ticket prices (listed prices, not date-specific availability)", ""])
+        for item in activity_places[:10]:
+            lines.append("- " + _render_research_item(item))
 
     lines.extend([
         "",
