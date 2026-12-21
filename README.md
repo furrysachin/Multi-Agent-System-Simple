@@ -54,7 +54,7 @@ Dataset names/slugs can change or be removed by their owners; the downloader rec
 4. Parse numeric price/rating/coordinate fields; invalid ratings and out-of-India coordinates become missing.
 5. Preserve source prices, flag statistical outliers for audit, and exclude flagged values from supervised price-model fitting; never impute fake ratings or live fares.
 6. Save cleaned data to Parquet and train a separate TF-IDF + cosine-neighbour recommender for every category.
-7. Evaluate price models on a grouped holdout where enough distinct entities exist, compare MAE with a training-median baseline, and expose an estimate only when holdout MAE is at most 35% of the holdout median. It is never a live quote.
+7. Evaluate price models on a grouped holdout where enough distinct entities exist, compare MAE with a training-median baseline, and expose an estimate only when it beats a median-price baseline and holdout MAE is at most 35% of the holdout median. It is never a live quote.
 
 Model artifacts are local under `models/travel/`; cleaned datasets are under `data/processed/`. Large raw data and trained artifacts are intentionally not committed to Git.
 
