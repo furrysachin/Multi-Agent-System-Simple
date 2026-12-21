@@ -154,7 +154,7 @@ def extract_city_route(query: str) -> tuple[str, str] | None:
 def extract_traveler_count(query: str) -> int | None:
     """Extract group size from common English and Hinglish traveler forms."""
     match = re.search(
-        r"\b(\d{1,2})\s*(?:people|persons|travelers?|travellers?|adults?|pax|लोग)"
+        r"\b(\d{1,2})\s*(?:people|persons|passengers?|travelers?|travellers?|adults?|pax|लोग)"
         r"(?:\s*\(\s*s\s*\))?(?=\s|[,|?.!]|$)",
         query or "",
         re.IGNORECASE,
@@ -163,6 +163,11 @@ def extract_traveler_count(query: str) -> int | None:
         return None
     count = int(match.group(1))
     return count if 1 <= count <= 100 else None
+
+
+def is_one_way_request(query: str) -> bool:
+    """Return true only when the user explicitly asks for a one-way journey."""
+    return bool(re.search(r"\b(?:one[- ]way|single[- ]journey)\b", query or "", re.IGNORECASE))
 
 
 def extract_trip_days(query: str) -> int | None:
