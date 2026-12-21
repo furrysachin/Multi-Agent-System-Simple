@@ -362,8 +362,8 @@ def _writer_safe_transport(payload: object, item_keys: tuple[str, ...]) -> dict:
         return {}
     result = {
         key: payload[key] for key in (
-            "status", "origin", "destination", "departure_date",
-            "return_date", "journey_date", "currency", "count", "retrieved_at",
+            "origin", "destination", "departure_date",
+            "return_date", "journey_date", "currency",
         ) if payload.get(key) not in (None, "", [], {})
     }
     fields = (
