@@ -676,6 +676,7 @@ def train_category(category):
         "selected_model": price_model.get("model_name") if price_model else None,
         "price_model_reason": training.get("reason"),
         "price_model_evaluation": training.get("price_model_evaluation"),
+        "evaluation_details": training.get("evaluation_details", {}),
         "model_comparison": training.get("model_comparison", []),
         "training_metadata": metadata,
     }
