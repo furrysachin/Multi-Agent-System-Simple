@@ -102,6 +102,38 @@ def search_restaurants(city: str, limit: int = 12) -> dict[str, Any]:
         url = row.get("url") or row.get("page_url")
         if not isinstance(url, str) or not url.startswith("https://"):
             url = None
+        menu_items = []
+        menu_updated = row.get("updated")
+        menu_source = None
+        if restaurant_id and len(places) < 4:
+            try:
+                menu_payload = get_restaurant_menu(str(restaurant_id))
+                menu_updated = menu_payload.get("menu_date") or menu_updated
+                menu_source = menu_payload.get("source")
+                for section in menu_payload.get("sections") or []:
+                    if not isinstance(section, dict):
+                        continue
+                    for item in section.get("items") or []:
+                        if not isinstance(item, dict):
+                            continue
+                        item_name = item.get("name") or item.get("dish_name") or item.get("title")
+                        if not item_name:
+                            continue
+                        raw_price = item.get("price") or item.get("price_inr")
+                        try:
+                            price = float(raw_price) if raw_price is not None else None
+                        except (TypeError, ValueError):
+                            price = None
+                        menu_items.append({
+                            "name": str(item_name),
+                            "price": price,
+                            "currency": item.get("currency") or "INR",
+                            "veg": item.get("veg"),
+                            "menu_date": menu_updated,
+                            "menu_source": item.get("source") or menu_source,
+                        })
+            except (requests.RequestException, ValueError, TypeError):
+                pass
         places.append({
             "id": row.get("id"),
             "name": str(name),
@@ -124,6 +156,9 @@ def search_restaurants(city: str, limit: int = 12) -> dict[str, Any]:
             "source": "IndiaRestros",
             "updated": row.get("updated"),
             "confidence": row.get("confidence"),
+            "menu_items": menu_items,
+            "menu_updated": menu_updated,
+            "menu_source": menu_source,
             "raw_source_facts": row.get("facts") or row.get("sources"),
         })
     return {
