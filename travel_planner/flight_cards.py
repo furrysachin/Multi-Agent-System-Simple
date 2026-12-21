@@ -4,6 +4,8 @@ def build_flight_cards(payload: object) -> list[dict]:
     """Build safe flight cards with separate legs and exact provider booking links."""
     if not isinstance(payload, dict) or payload.get("status") != "public_fare_results":
         return []
+    if payload.get("requested_adults") not in (None, payload.get("adults")):
+        return []
     rows = payload.get("flights") or payload.get("itineraries") or []
     cards = []
 
