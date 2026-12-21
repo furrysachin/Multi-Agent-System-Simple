@@ -183,3 +183,38 @@ def test_photo_url_accepts_google_maps_photos_sample_shapes():
         {"photo_url_large": "https://lh3.googleusercontent.com/sample"}
     ]) == "https://lh3.googleusercontent.com/sample"
     assert providers._photo_url("javascript:alert(1)") is None
+
+
+
+def test_osrm_route_geometry_uses_exact_provider_coordinates(monkeypatch):
+    calls = []
+
+    def fake_get(url, params=None):
+        calls.append((url, params))
+        return {
+            "routes": [{
+                "distance": 12500,
+                "duration": 1800,
+                "geometry": {"type": "LineString", "coordinates": [[73.84, 15.38], [73.85, 15.39]]},
+            }]
+        }
+
+    monkeypatch.setattr(providers, "_get", fake_get)
+    result = providers.get_osrm_route_between_coordinates(
+        (15.38, 73.84), (15.39, 73.85)
+    )
+
+    assert "/route/v1/driving/73.84,15.38;73.85,15.39" in calls[0][0]
+    assert result["status"] == "route_geometry"
+    assert result["distance_km"] == 12.5
+    assert result["duration_minutes"] == 30
+    assert result["geometry"]["coordinates"][0] == [73.84, 15.38]
+
+
+def test_osrm_route_geometry_rejects_invalid_coordinates_without_network(monkeypatch):
+    monkeypatch.setattr(
+        providers, "_get",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("No network expected")),
+    )
+    result = providers.get_osrm_route_between_coordinates((95, 73.84), (15.39, 73.85))
+    assert result["status"] == "invalid_coordinates"
