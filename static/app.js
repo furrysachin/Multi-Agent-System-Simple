@@ -101,9 +101,9 @@ function normalizeMarkdownTables(markdown) {
     return trimmed.split(/(?<!\\)\|/).map((cell) => cell.trim());
   };
   for (let index = 0; index < lines.length; index += 1) {
-    if (index > 0 && isSeparator(lines[index]) && lines[index - 1].includes('|')) {
-      const block = [lines[index - 1], lines[index]];
-      let cursor = index + 1;
+    if (index + 1 < lines.length && isSeparator(lines[index + 1]) && lines[index].includes('|')) {
+      const block = [lines[index], lines[index + 1]];
+      let cursor = index + 2;
       while (cursor < lines.length && lines[cursor].trim() && lines[cursor].includes('|')) {
         block.push(lines[cursor]);
         cursor += 1;
