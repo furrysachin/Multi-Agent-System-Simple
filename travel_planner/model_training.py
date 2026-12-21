@@ -48,7 +48,7 @@ def regression_metrics(actual: Any, predicted: Any) -> dict[str, float | None]:
     }
 
 
-def _add_calendar_features(frame: pd.DataFrame, category: str) -> pd.DataFrame:
+def engineer_category_features(frame: pd.DataFrame, category: str) -> pd.DataFrame:
     """Derive calendar features only from a real source travel date."""
     result = frame.copy()
     date_columns = {
@@ -226,7 +226,7 @@ def train_price_model(
             "training_metadata": {"schema_version": 1, "category": category},
         }
 
-    eligible = _add_calendar_features(eligible, category)
+    eligible = engineer_category_features(eligible, category)
     feature_map = {
         "hotels": ["city", "location", "property_type", "room_type", "hotel_star_rating", "rating", "review_count", "room_area", "guest_capacity", "max_guests", "amenities", "hotel_facilities", "travel_month", "travel_day_of_week", "travel_is_weekend", "travel_season"],
         "flights": ["origin", "destination", "operator", "flight_number", "class", "category_detail", "stops", "departure_time", "arrival_time", "duration", "days_left", "travel_month", "travel_day_of_week", "travel_is_weekend", "travel_season"],
