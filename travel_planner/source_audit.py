@@ -44,7 +44,7 @@ def _audit_chunk(frame: pd.DataFrame, state: dict[str, Any]) -> None:
         present = values.notna() & values.astype(str).str.strip().ne("")
         if any(token in normalized for token in ("price", "fare", "cost", "fee", "amount")):
             parsed = pd.to_numeric(
-                values.astype(str).str.replace(r"[^0-9.\\-]", "", regex=True),
+                values.astype(str).str.replace(r"[^0-9.-]", "", regex=True),
                 errors="coerce",
             )
             state["numeric_parse_failures"][name] = (
