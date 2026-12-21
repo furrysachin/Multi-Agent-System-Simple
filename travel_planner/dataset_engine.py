@@ -88,14 +88,19 @@ def train_category(category):
     ranker=NearestNeighbors(metric="cosine",algorithm="brute").fit(matrix)
     price_rows=frame.dropna(subset=["price"]); price_model=None
     if len(price_rows)>=30:
-        features=pd.get_dummies(price_rows[["city","location","category"]].fillna(""),dummy_na=True)
-        x_train,x_test,y_train,y_test=train_test_split(features,price_rows.price,test_size=0.2,random_state=42)
-        evaluator=RandomForestRegressor(n_estimators=120,random_state=42,min_samples_leaf=2,n_jobs=-1).fit(x_train,y_train)
+        # Bound supervised price training to keep memory predictable on an 8 GB laptop.
+        sample=price_rows.sample(n=min(50000,len(price_rows)),random_state=42)
+        encoder=OneHotEncoder(handle_unknown="ignore",sparse_output=True)
+        features=encoder.fit_transform(sample[["city","location","category"]].fillna(""))
+        x_train,x_test,y_train,y_test=train_test_split(features,sample.price,test_size=0.2,random_state=42)
+        model_args={"n_estimators":60,"max_depth":18,"min_samples_leaf":3,"max_features":"sqrt","n_jobs":1,"random_state":42}
+        evaluator=RandomForestRegressor(**model_args).fit(x_train,y_train)
         predicted=evaluator.predict(x_test)
-        metrics={"mae":round(float(mean_absolute_error(y_test,predicted)),2),"rmse":round(float(mean_squared_error(y_test,predicted)**0.5),2),"test_rows":len(y_test)}
-        final_model=RandomForestRegressor(n_estimators=120,random_state=42,min_samples_leaf=2,n_jobs=-1).fit(features,price_rows.price)
-        price_model={"columns":list(features.columns),"model":final_model,"evaluation":metrics}
-    joblib.dump({"category":category,"vectorizer":vectorizer,"ranker":ranker,"records":__import__("json").loads(frame.to_json(orient="records",date_format="iso")),"rows":len(frame),"price_model":price_model},MODELS/f"{category}.joblib",compress=3)
+        metrics={"mae":round(float(mean_absolute_error(y_test,predicted)),2),"rmse":round(float(mean_squared_error(y_test,predicted)**0.5),2),"test_rows":len(y_test),"training_sample_rows":len(sample)}
+        final_model=RandomForestRegressor(**model_args).fit(features,sample.price)
+        price_model={"encoder":encoder,"model":final_model,"evaluation":metrics}
+    joblib.dump({"category":category,"vectorizer":vectorizer,"ranker":ranker,"rows":len(frame),"price_model":price_model},MODELS/f"{category}.joblib",compress=3)
+    _load_processed.cache_clear()
     return {"category":category,"status":"trained","rows":len(frame),"cleaning":stats,"price_model_evaluation":(price_model or {}).get("evaluation") }
 def train_all(): return [train_category(c) for c in CATEGORIES]
 @lru_cache(maxsize=7)
