@@ -550,7 +550,7 @@ function createPlaceCard(place) {
     directions.textContent = 'Directions ↗';
     links.append(directions);
   }
-  const listingUrl = place.website || place.booking_url;
+  const listingUrl = place.website || place.booking_url || place.map_url;
   if (listingUrl && /^https?:\/\//i.test(listingUrl)) {
     const website = document.createElement('a');
     website.href = listingUrl;
