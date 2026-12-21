@@ -364,3 +364,16 @@ textarea::placeholder { color: #a1a7a1; }
   .weather-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .transport-option-card { padding: 11px; }
 }
+
+
+/* Point-to-point route evidence shown only when Google Maps returns a valid route. */
+.place-card-route {
+  margin: 7px 0 9px !important;
+  padding: 8px 9px;
+  border-left: 3px solid #4f8968;
+  border-radius: 0 7px 7px 0;
+  background: #f2f7f3;
+  color: #385344;
+  font-size: 11px;
+  line-height: 1.45;
+}
