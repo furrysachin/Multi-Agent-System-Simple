@@ -295,8 +295,31 @@ def load_raw(category):
 
     return pd.concat(frames, ignore_index=True, sort=False) if frames else pd.DataFrame()
 
+def _parse_price_value(value):
+    """Parse the first amount in a price/range string without joining digits."""
+    if pd.isna(value):
+        return np.nan
+    if isinstance(value, (int, float, np.number)):
+        number = float(value)
+    else:
+        text = str(value).strip().lower().replace(",", "")
+        match = re.search(r"-?\d+(?:\.\d+)?", text)
+        if not match:
+            return np.nan
+        number = float(match.group())
+        suffix = text[match.end():].lstrip()
+        if suffix.startswith(("lakh", "lac")):
+            number *= 100000
+        elif suffix.startswith(("crore", "cr")):
+            number *= 10000000
+        elif suffix.startswith(("thousand", "k")):
+            number *= 1000
+    return number if np.isfinite(number) else np.nan
+
+
 def clean_frame(frame,category):
     if frame.empty: return pd.DataFrame(),{"input_rows":0,"output_rows":0}
+    raw_input_rows = len(frame)
     mapping=_map_columns(frame.columns); out=pd.DataFrame(index=frame.index)
     for field,source in mapping.items(): out[field]=frame[source]
     extras={
@@ -318,11 +341,11 @@ def clean_frame(frame,category):
         if field not in out:
             out[field] = np.nan
 
-    for field in ("price", "rating"):
-        out[field] = pd.to_numeric(
-            out[field].astype(str).str.replace(r"[^0-9.\-]", "", regex=True),
-            errors="coerce",
-        )
+    out["price"] = out["price"].map(_parse_price_value)
+    out["rating"] = pd.to_numeric(
+        out["rating"].astype(str).str.replace(",", "", regex=False),
+        errors="coerce",
+    )
 
     # Coordinates must be strictly numeric; never extract digits from IDs.
     for field in ("latitude", "longitude"):
@@ -389,15 +412,35 @@ def clean_frame(frame,category):
     if len(values)>=20:
         q1,q3=values.quantile([.25,.75]); spread=q3-q1
         if spread>0: out.loc[(out.price<max(0,q1-3*spread))|(out.price>q3+3*spread),"price"]=np.nan
-    before=len(out); key=(out.name.str.casefold()+"|"+out.city.str.casefold()+"|"+out.location.str.casefold()+"|"+out.get("origin",pd.Series("",index=out.index)).fillna("").astype(str).str.casefold()+"|"+out.get("destination",pd.Series("",index=out.index)).fillna("").astype(str).str.casefold()+"|"+out.get("train_number",pd.Series("",index=out.index)).fillna("").astype(str)+"|"+out.get("flight_number",pd.Series("",index=out.index)).fillna("").astype(str)+"|"+out.get("category_detail",pd.Series("",index=out.index)).fillna("").astype(str))
-    out=out.loc[~key.duplicated()].copy()
+    # Keep separate dated departures, room types, train classes and bus services.
+    before = len(out)
+    identity_fields = {
+        "hotels": ["property_id", "room_type", "room_area", "property_type"],
+        "flights": ["flight_number", "flight", "operator", "route", "class",
+                    "departure_date", "days_left", "departure_time",
+                    "arrival_time", "stops"],
+        "trains": ["train_number", "train_no", "category_detail",
+                   "journey_date", "departure_date", "train_type"],
+        "buses": ["service_id", "departure_date", "scrape_date",
+                  "departure_time", "arrival_time", "bus_type"],
+        "food": ["cuisines", "restaurant_type"],
+        "sightseeing": ["state", "place"],
+    }
+    key_columns = ["name", "city", "location", "origin", "destination"]
+    key_columns.extend(identity_fields.get(category, []))
+    key_columns = [column for column in key_columns if column in out.columns]
+    key_frame = out[key_columns].fillna("").astype(str).apply(
+        lambda column: column.str.casefold().str.replace(r"\s+", " ", regex=True).str.strip()
+    )
+    key = key_frame.agg("|".join, axis=1)
+    out = out.loc[~key.duplicated(keep="last")].copy()
     out["category_name"]=category; out["price_label"]="Historical dataset value — not a live quote"
     search_fields=[c for c in ("name","city","location","locality","state","province","category","category_detail","hotel_facilities","room_type","property_type","hotel_description","cuisines","bus_type","fare_min","fare_max","via","service_id","origin","destination","operator","train_number","flight_number","departure_time","arrival_time","duration","stops","flight","days_left","departure_date","journey_date","train_type","classes","entry_fee","vehicle_type","pickup_location","drop_location","surge_multiplier") if c in out]
     out["search_text"] = [
         " ".join(str(value) for value in row if pd.notna(value)).casefold().strip()
         for row in out[search_fields].itertuples(index=False, name=None)
     ]
-    return out.reset_index(drop=True),{"input_rows":start,"output_rows":len(out),"missing_names_removed":missing_names,"duplicates_removed":before-len(out),"missing_prices":int(out.price.isna().sum()),"missing_ratings":int(out.rating.isna().sum()),"missing_coordinates":int((out.latitude.isna()|out.longitude.isna()).sum())}
+    return out.reset_index(drop=True),{"input_rows":raw_input_rows,"output_rows":len(out),"missing_names_removed":missing_names,"duplicates_removed":before-len(out),"missing_prices":int(out.price.isna().sum()),"missing_ratings":int(out.rating.isna().sum()),"missing_coordinates":int((out.latitude.isna()|out.longitude.isna()).sum())}
 def train_category(category):
     if category not in CATEGORIES: raise ValueError(f"Unknown category: {category}")
     frame,stats=clean_frame(load_raw(category),category)
@@ -427,30 +470,83 @@ def train_category(category):
         model_args={"n_estimators":60,"max_depth":18,"min_samples_leaf":3,"max_features":"sqrt","n_jobs":1,"random_state":42}
         evaluator=RandomForestRegressor(**model_args).fit(x_train,y_train)
         predicted=evaluator.predict(x_test)
-        metrics={"mae":round(float(mean_absolute_error(y_test,predicted)),2),"rmse":round(float(mean_squared_error(y_test,predicted)**0.5),2),"test_rows":len(y_test),"training_sample_rows":len(sample)}
+        mae=float(mean_absolute_error(y_test,predicted))
+        median_target=max(float(np.median(y_test)),1.0)
+        baseline_prediction=np.full(len(y_test),float(np.median(y_train)))
+        baseline_mae=float(mean_absolute_error(y_test,baseline_prediction))
+        metrics={
+            "mae":round(mae,2),
+            "rmse":round(float(mean_squared_error(y_test,predicted)**0.5),2),
+            "mae_pct_of_median":round(mae/median_target,4),
+            "baseline_median_mae":round(baseline_mae,2),
+            "test_rows":len(y_test),
+            "training_sample_rows":len(sample),
+        }
         final_model=RandomForestRegressor(**model_args).fit(features,sample.price)
-        price_model={"encoder":encoder,"model":final_model,"evaluation":metrics}
+        price_model={"encoder":encoder,"model":final_model,"evaluation":metrics,"feature_columns":feature_columns}
     joblib.dump({"category":category,"vectorizer":vectorizer,"ranker":ranker,"rows":len(frame),"price_model":price_model},MODELS/f"{category}.joblib",compress=3)
     _load_processed.cache_clear()
+    _load_model.cache_clear()
     return {"category":category,"status":"trained","rows":len(frame),"cleaning":stats,"price_model_evaluation":(price_model or {}).get("evaluation") }
 def train_all(): return [train_category(c) for c in CATEGORIES]
 @lru_cache(maxsize=7)
 def _load_processed(category):
     return pd.read_parquet(PROCESSED/f"{category}.parquet")
 
+
+@lru_cache(maxsize=7)
+def _load_model(category):
+    return joblib.load(MODELS/f"{category}.joblib")
+
+
 def recommend(category,query,city=None,budget=None,limit=8):
+    if category not in CATEGORIES:
+        raise ValueError(f"Unknown category: {category}")
     path=MODELS/f"{category}.joblib"
     data_path=PROCESSED/f"{category}.parquet"
-    if not path.exists() or not data_path.exists(): return {"status":"dataset_missing","category":category,"items":[]}
-    bundle=joblib.load(path); frame=_load_processed(category)
+    if not path.exists() or not data_path.exists():
+        return {"status":"dataset_missing","category":category,"items":[]}
+    bundle=_load_model(category)
+    frame=_load_processed(category)
     text=" ".join(x for x in (query,city or "") if x).casefold()
-    vector=bundle["vectorizer"].transform([text]); n=min(max(limit*5,limit),bundle["rows"])
-    distances,indices=bundle["ranker"].kneighbors(vector,n_neighbors=n); results=[]
-    for distance,index in zip(distances[0],indices[0]):
+    vector=bundle["vectorizer"].transform([text])
+    if vector.nnz == 0:
+        return {"status":"no_match","category":category,"items":[],"dataset_rows":bundle["rows"]}
+    # Score the full sparse corpus so city filtering does not miss relevant rows.
+    from sklearn.metrics.pairwise import cosine_similarity
+    scores=cosine_similarity(vector,bundle["ranker"]._fit_X).ravel()
+    order=np.argsort(-scores)
+    results=[]
+    normalized_city=(city or "").casefold().strip()
+    for index in order:
         row=json.loads(frame.iloc[[int(index)]].to_json(orient="records",date_format="iso"))[0]
-        if city and (not row.get("city") or city.casefold() not in str(row["city"]).casefold()): continue
-        if budget is not None and row.get("price") is not None and float(row["price"])>budget: continue
-        row["recommendation_score"]=round(1-float(distance),4); row["source"]="local_dataset"; row["price_type"]="historical_dataset_value"
+        row_city=str(row.get("city") or "").casefold()
+        if normalized_city and normalized_city not in row_city:
+            continue
+        row_price=row.get("price")
+        if budget is not None and (row_price is None or float(row_price)>budget):
+            continue
+        row["recommendation_score"]=round(float(scores[index]),4)
+        row["source"]="local_dataset"
+        row["price_type"]="historical_dataset_value"
+        # Never present a model estimate as an observed/live price.
+        price_model=bundle.get("price_model")
+        if row_price is None and price_model:
+            metrics=price_model.get("evaluation",{})
+            relative_error=metrics.get("mae_pct_of_median")
+            if relative_error is not None and relative_error <= 0.35:
+                features=pd.DataFrame([{
+                    column: row.get(column, "")
+                    for column in price_model["feature_columns"]
+                }]).fillna("").astype(str)
+                estimate=float(price_model["model"].predict(
+                    price_model["encoder"].transform(features)
+                )[0])
+                if np.isfinite(estimate) and estimate > 0:
+                    row["estimated_price"]=round(estimate,2)
+                    row["estimated_price_mae"]=metrics["mae"]
+                    row["estimated_price_label"]="Model estimate; not a live quote"
         results.append(row)
-        if len(results)>=limit: break
-    return {"status":"dataset_results" if results else "no_match","category":category,"items":results,"dataset_rows":bundle["rows"],"price_notice":"Historical dataset values only; not current prices, schedules, availability or booking inventory."}
+        if len(results)>=limit:
+            break
+    return {"status":"dataset_results" if results else "no_match","category":category,"items":results,"dataset_rows":bundle["rows"],"price_notice":"Historical dataset values only; model estimates are approximate and are never live prices or availability."}
