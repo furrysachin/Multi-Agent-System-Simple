@@ -50,12 +50,14 @@ def regression_metrics(actual: Any, predicted: Any) -> dict[str, float | None]:
 def _add_calendar_features(frame: pd.DataFrame, category: str) -> pd.DataFrame:
     """Derive calendar features only from a real source travel date."""
     result = frame.copy()
-    date_column = {
-        "flights": "departure_date",
-        "trains": "journey_date",
-        "buses": "departure_date",
-    }.get(category)
-    if not date_column or date_column not in result.columns:
+    date_columns = {
+        "hotels": ("check_in_date", "checkin_date", "travel_date", "date"),
+        "flights": ("departure_date",),
+        "trains": ("journey_date", "departure_date"),
+        "buses": ("departure_date",),
+    }.get(category, ())
+    date_column = next((column for column in date_columns if column in result.columns), None)
+    if not date_column:
         return result
 
     parsed = pd.to_datetime(result[date_column], errors="coerce", dayfirst=True)
@@ -97,6 +99,7 @@ def _split_indices(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, Any]]:
     """Use chronological holdouts for dated fares and entity-group holdouts otherwise."""
     time_columns = {
+        "hotels": ("check_in_date", "checkin_date", "travel_date", "date", "scrape_date"),
         "flights": ("departure_date",),
         "trains": ("journey_date", "fare_snapshot_at"),
         "buses": ("departure_date", "scrape_date"),
@@ -221,11 +224,11 @@ def train_price_model(
 
     eligible = _add_calendar_features(eligible, category)
     feature_map = {
-        "hotels": ["city", "location", "property_type", "room_type", "hotel_star_rating", "rating", "review_count", "room_area"],
+        "hotels": ["city", "location", "property_type", "room_type", "hotel_star_rating", "rating", "review_count", "room_area", "guest_capacity", "max_guests", "amenities", "hotel_facilities", "travel_month", "travel_day_of_week", "travel_is_weekend", "travel_season"],
         "flights": ["origin", "destination", "operator", "flight_number", "class", "category_detail", "stops", "departure_time", "arrival_time", "duration", "days_left", "travel_month", "travel_day_of_week", "travel_is_weekend", "travel_season"],
         "trains": ["origin", "destination", "train_number", "category_detail", "distance", "train_type", "travel_month", "travel_day_of_week", "travel_is_weekend", "travel_season"],
         "buses": ["origin", "destination", "operator", "category_detail", "departure_time", "arrival_time", "duration", "is_ac", "is_sleeper", "travel_month", "travel_day_of_week", "travel_is_weekend", "travel_season"],
-        "food": ["city", "location", "category_detail", "cuisines", "restaurant_type", "price_range", "rating", "review_count", "votes"],
+        "food": ["city", "location", "category_detail", "cuisines", "cuisine", "restaurant_type", "meal_type", "price_range", "rating", "review_count", "votes"],
     }
     feature_columns = [column for column in feature_map.get(category, []) if column in eligible.columns]
     if not feature_columns:
