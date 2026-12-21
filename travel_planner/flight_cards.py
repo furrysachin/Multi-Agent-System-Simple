@@ -63,6 +63,8 @@ def build_flight_cards(payload: object) -> list[dict]:
         if price is None and offers:
             offer_prices = [offer.get("price") for offer in offers if isinstance(offer.get("price"), (int, float))]
             price = min(offer_prices) if offer_prices else None
+        if not legs or (price is None and not itinerary.get("price_formatted")):
+            continue
         cards.append({
             "price": price,
             "price_formatted": itinerary.get("price_formatted"),
