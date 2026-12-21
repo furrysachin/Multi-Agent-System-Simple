@@ -84,31 +84,38 @@ def reconcile_provider_costs(
     currency: str,
     total_budget: float | None = None,
     flight_results: dict | None = None,
+    return_date: str | None = None,
 ) -> BudgetSummary:
-    """Calculate only sourced date-matched hotel totals and provider-listed per-seat bus fares.
-
-    Food, local transport and activities remain missing until comparable numeric
-    provider data exists. A partial subtotal is not a complete trip budget.
-    """
+    """Reconcile one selected transport plan plus exact-date accommodation costs."""
     items: list[CostLine] = []
     flight_payload = flight_results if isinstance(flight_results, dict) else {}
+    bus_out_payload = provider_context.get("busplease_buses") or {}
+    bus_return_payload = provider_context.get("busplease_return_buses") or {}
+    train_out_payload = provider_context.get("indian_trains") or {}
+    train_return_payload = provider_context.get("indian_return_trains") or {}
+    return_required = bool(
+        return_date or flight_payload.get("return_date")
+        or bus_return_payload.get("date") or train_return_payload.get("date")
+    )
+
+    round_trip_candidates: list[tuple[float, CostLine]] = []
+    leg_candidates: dict[str, list[tuple[float, CostLine]]] = {
+        "outbound_transport": [], "return_transport": [],
+    }
+
+    # Skyscanner itinerary prices apply to the requested adult count and include
+    # both legs for a return search; never add separate per-leg amounts to it.
     if flight_payload.get("status") == "public_fare_results" and flight_payload.get("adults") == travelers:
-        itineraries = flight_payload.get("itineraries") or flight_payload.get("flights") or []
-        flight_candidates = []
+        itineraries = flight_payload.get("flights") or flight_payload.get("itineraries") or []
         for itinerary in itineraries:
             if not isinstance(itinerary, dict):
                 continue
             legs = itinerary.get("legs") or []
-            is_round_trip = bool(flight_payload.get("return_date"))
+            is_round_trip = bool(return_required)
             if is_round_trip and len(legs) < 2:
                 continue
             amount = _provider_amount(itinerary.get("price"))
             offers = itinerary.get("offers") or []
-            offer_urls = [
-                offer.get("url") for offer in offers
-                if isinstance(offer, dict) and isinstance(offer.get("url"), str)
-                and offer.get("url").startswith("https://")
-            ]
             if amount is None:
                 offer_prices = [
                     _provider_amount(offer.get("price")) for offer in offers
@@ -116,16 +123,21 @@ def reconcile_provider_costs(
                 ]
                 offer_prices = [value for value in offer_prices if value is not None]
                 amount = min(offer_prices) if offer_prices else None
-            if amount is not None:
-                flight_candidates.append((amount, itinerary, offer_urls[0] if offer_urls else None))
-        if flight_candidates:
-            amount, itinerary, source_url = min(flight_candidates, key=lambda row: row[0])
-            items.append(CostLine(
-                category="round_trip_transport" if flight_payload.get("return_date") else "outbound_transport",
+            if amount is None:
+                continue
+            source_url = next((
+                offer.get("url") for offer in offers
+                if isinstance(offer, dict)
+                and _provider_amount(offer.get("price")) == amount
+                and isinstance(offer.get("url"), str)
+                and offer.get("url").startswith("https://")
+            ), None)
+            line = CostLine(
+                category="round_trip_transport" if is_round_trip else "outbound_transport",
                 description=(
                     f"Skyscanner {flight_payload.get('origin')} to {flight_payload.get('destination')}; "
                     f"{flight_payload.get('departure_date')}"
-                    + (f" to {flight_payload.get('return_date')}" if flight_payload.get("return_date") else "")
+                    + (f" to {flight_payload.get('return_date')}" if is_round_trip else "")
                     + "; provider itinerary total for requested adult count"
                 ),
                 amount=amount,
@@ -133,7 +145,120 @@ def reconcile_provider_costs(
                 scope="group",
                 evidence="provider_quote",
                 source_url=source_url,
-            ))
+            )
+            if is_round_trip:
+                round_trip_candidates.append((amount, line))
+            else:
+                leg_candidates["outbound_transport"].append((amount, line))
+
+    def cheapest_bus(payload: dict) -> tuple[float, dict, str | None] | None:
+        if payload.get("status") != "bus_results":
+            return None
+        fares = []
+        for bus in payload.get("buses") or []:
+            if not isinstance(bus, dict):
+                continue
+            amount = _provider_amount(bus.get("fare_inr") or bus.get("fare") or bus.get("price_per_seat"))
+            if amount is None:
+                continue
+            url = bus.get("book_url") or bus.get("booking_url") or payload.get("search_url")
+            fares.append((amount, bus, url if isinstance(url, str) and url.startswith("https://") else None))
+        return min(fares, key=lambda row: row[0]) if fares else None
+
+    bus_out = cheapest_bus(bus_out_payload)
+    bus_return = cheapest_bus(bus_return_payload) if return_required else None
+    if bus_out:
+        amount, bus, url = bus_out
+        leg_candidates["outbound_transport"].append((amount * travelers, CostLine(
+            category="outbound_transport",
+            description=f"BusPlease {bus.get('operator') or bus.get('name') or 'bus'}; lowest listed fare per seat",
+            amount=amount, currency="INR", scope="per_person",
+            evidence="provider_quote", source_url=url,
+        )))
+    if bus_return:
+        amount, bus, url = bus_return
+        leg_candidates["return_transport"].append((amount * travelers, CostLine(
+            category="return_transport",
+            description=f"BusPlease {bus.get('operator') or bus.get('name') or 'bus'}; lowest listed fare per seat",
+            amount=amount, currency="INR", scope="per_person",
+            evidence="provider_quote", source_url=url,
+        )))
+    if bus_out and bus_return:
+        out_amount, out_bus, out_url = bus_out
+        ret_amount, ret_bus, ret_url = bus_return
+        round_trip_candidates.append(((out_amount + ret_amount) * travelers, CostLine(
+            category="round_trip_transport",
+            description=(
+                f"BusPlease round trip; {out_bus.get('operator') or out_bus.get('name') or 'outbound bus'} "
+                f"outbound INR {out_amount:,.0f} per person + "
+                f"{ret_bus.get('operator') or ret_bus.get('name') or 'return bus'} "
+                f"return INR {ret_amount:,.0f} per person"
+            ),
+            amount=(out_amount + ret_amount) * travelers,
+            currency="INR", scope="group", evidence="provider_quote",
+            source_url=out_url or ret_url,
+        )))
+
+    def cheapest_train(payload: dict) -> tuple[float, dict, str] | None:
+        if payload.get("status") != "schedule_results":
+            return None
+        fares = []
+        for train in payload.get("trains") or []:
+            if not isinstance(train, dict) or train.get("runs_on_date") is False:
+                continue
+            for class_name, fare in (train.get("fares") or {}).items():
+                if not isinstance(fare, dict):
+                    continue
+                amount = _provider_amount(fare.get("adult"))
+                if amount is not None:
+                    fares.append((amount, train, str(class_name)))
+        return min(fares, key=lambda row: row[0]) if fares else None
+
+    train_out = cheapest_train(train_out_payload)
+    train_return = cheapest_train(train_return_payload) if return_required else None
+    if train_out:
+        amount, train, class_name = train_out
+        leg_candidates["outbound_transport"].append((amount * travelers, CostLine(
+            category="outbound_transport",
+            description=f"Indian Railways {train.get('name') or train.get('number')}; {class_name} indicative adult fare",
+            amount=amount, currency="INR", scope="per_person", evidence="provider_quote",
+        )))
+    if train_return:
+        amount, train, class_name = train_return
+        leg_candidates["return_transport"].append((amount * travelers, CostLine(
+            category="return_transport",
+            description=f"Indian Railways {train.get('name') or train.get('number')}; {class_name} indicative adult fare",
+            amount=amount, currency="INR", scope="per_person", evidence="provider_quote",
+        )))
+    if train_out and train_return:
+        out_amount, out_train, out_class = train_out
+        ret_amount, ret_train, ret_class = train_return
+        round_trip_candidates.append(((out_amount + ret_amount) * travelers, CostLine(
+            category="round_trip_transport",
+            description=(
+                f"Indian Railways round trip; {out_train.get('name') or out_train.get('number')} "
+                f"{out_class} outbound INR {out_amount:,.0f} per adult + "
+                f"{ret_train.get('name') or ret_train.get('number')} "
+                f"{ret_class} return INR {ret_amount:,.0f} per adult"
+            ),
+            amount=(out_amount + ret_amount) * travelers,
+            currency="INR", scope="group", evidence="provider_quote",
+        )))
+
+    if round_trip_candidates:
+        _, selected_transport = min(round_trip_candidates, key=lambda row: row[0])
+        items.append(selected_transport)
+    else:
+        for category in ("outbound_transport", "return_transport"):
+            if category == "return_transport" and not return_required:
+                continue
+            candidates = leg_candidates[category]
+            if candidates:
+                _, selected_leg = min(candidates, key=lambda row: row[0])
+                items.append(selected_leg)
+
+    # Exact-date hotel prices are group totals; base totals stay in the subtotal,
+    # while unknown taxes prevent a false remaining-budget calculation.
     booking_payload = provider_context.get("bookingcom_hotels") or {}
     if booking_payload.get("status") == "hotel_results":
         priced_booking = []
@@ -150,6 +275,7 @@ def reconcile_provider_costs(
             amount, hotel, source_url = min(priced_booking, key=lambda row: row[0])
             offer = hotel.get("best_room_offer") or {}
             tax_inclusive = offer.get("tax_inclusive") is True
+            currency_code = str(offer.get("currency") or booking_payload.get("currency") or "INR").upper()
             items.append(CostLine(
                 category="stay",
                 description=(
@@ -157,21 +283,15 @@ def reconcile_provider_costs(
                     f"{booking_payload.get('check_out')}; {offer.get('room_name') or 'room'}; "
                     + ("tax-inclusive exact-date total stay rate" if tax_inclusive else "exact-date total stay price before taxes/fees")
                 ),
-                amount=amount,
-                currency=str(offer.get("currency") or booking_payload.get("currency") or "INR").upper(),
-                scope="group",
-                evidence="provider_quote",
-                source_url=source_url,
+                amount=amount, currency=currency_code, scope="group",
+                evidence="provider_quote", source_url=source_url,
             ))
             if not tax_inclusive:
                 items.append(CostLine(
                     category="taxes_and_fees",
                     description="Additional hotel taxes and fees are not included in the selected base total",
-                    amount=None,
-                    currency=str(offer.get("currency") or booking_payload.get("currency") or "INR").upper(),
-                    scope="unknown",
-                    evidence="unknown",
-                    source_url=source_url,
+                    amount=None, currency=currency_code, scope="unknown",
+                    evidence="unknown", source_url=source_url,
                 ))
 
     hotels_payload = provider_context.get("public_hotel_offers") or {}
@@ -197,38 +317,11 @@ def reconcile_provider_costs(
             items.append(CostLine(
                 category="stay",
                 description=f"{hotel.get('name') or 'Provider hotel'}; {hotels_payload.get('check_in')} to {hotels_payload.get('check_out')}; provider-returned total stay price",
-                amount=amount,
-                currency=str(hotels_payload.get("currency") or "INR").upper(),
-                scope="group",
-                evidence="provider_quote",
-                source_url=source_url,
+                amount=amount, currency=str(hotels_payload.get('currency') or "INR").upper(),
+                scope="group", evidence="provider_quote", source_url=source_url,
             ))
 
-    for key, category, label in (
-        ("busplease_buses", "outbound_transport", "Outbound BusPlease fare"),
-        ("busplease_return_buses", "return_transport", "Return BusPlease fare"),
-    ):
-        payload = provider_context.get(key) or {}
-        if payload.get("status") != "bus_results":
-            continue
-        fares = []
-        for bus in payload.get("buses") or []:
-            if not isinstance(bus, dict):
-                continue
-            amount = _provider_amount(bus.get("fare_inr") or bus.get("fare") or bus.get("price_per_seat"))
-            if amount is None:
-                continue
-            url = bus.get("book_url") or bus.get("booking_url") or payload.get("search_url")
-            fares.append((amount, bus, url if isinstance(url, str) and url.startswith("https://") else None))
-        if fares:
-            amount, bus, source_url = min(fares, key=lambda row: row[0])
-            items.append(CostLine(
-                category=category,
-                description=f"{label}: {bus.get('operator') or bus.get('name') or 'provider bus'}; lowest listed fare per seat",
-                amount=amount,
-                currency="INR",
-                scope="per_person",
-                evidence="provider_quote",
-                source_url=source_url,
-            ))
-    return summarize_budget(items, travelers=travelers, currency=currency, total_budget=total_budget)
+    return summarize_budget(
+        items, travelers=travelers, currency=currency, total_budget=total_budget,
+        return_required=return_required,
+    )
