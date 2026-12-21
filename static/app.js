@@ -92,14 +92,50 @@ function decorateReportSections(element) {
   if (images.length) images[0].classList.add('report-hero-photo');
 }
 
+function normalizeMarkdownTables(markdown) {
+  const lines = String(markdown || '').split('\n');
+  const output = [];
+  const isSeparator = (line) => /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
+  const cells = (line) => {
+    const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+    return trimmed.split(/(?<!\\)\|/).map((cell) => cell.trim());
+  };
+  for (let index = 0; index < lines.length; index += 1) {
+    if (index > 0 && isSeparator(lines[index]) && lines[index - 1].includes('|')) {
+      const block = [lines[index - 1], lines[index]];
+      let cursor = index + 1;
+      while (cursor < lines.length && lines[cursor].trim() && lines[cursor].includes('|')) {
+        block.push(lines[cursor]);
+        cursor += 1;
+      }
+      const parsed = block.map(cells);
+      const width = Math.max(...parsed.map((row) => row.length));
+      const keep = Array.from({ length: width }, (_, column) => column).filter((column) =>
+        parsed.some((row, rowIndex) => rowIndex !== 1 && String(row[column] || '').trim() !== '')
+      );
+      const normalized = parsed.map((row, rowIndex) => {
+        const selected = keep.map((column) => row[column] || '');
+        if (rowIndex === 1) return '| ' + selected.map(() => '---').join(' | ') + ' |';
+        return '| ' + selected.join(' | ') + ' |';
+      });
+      output.push(...normalized);
+      index = cursor - 1;
+    } else {
+      output.push(lines[index]);
+    }
+  }
+  return output.join('\n');
+}
+
 function normalizeReportMarkdown(markdown) {
-  return String(markdown || '')
+  const normalized = String(markdown || '')
     // Photos belong to structured provider cards, never free-form model Markdown.
     .replace(/!\[[^\]]*\]\((?:<[^>]+>|[^)]+)\)/g, '')
     .replace(/<img\b[^>]*>/gi, '')
     .replace(/\\&/g, '&')
     .replace(/&#x20;/gi, '%20')
     .replace(/<br\s*\/?>/gi, ' · ');
+  return normalizeMarkdownTables(normalized);
 }
 
 function renderAssistantMarkdown(element, markdown) {
