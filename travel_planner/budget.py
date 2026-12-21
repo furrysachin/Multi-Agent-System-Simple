@@ -89,6 +89,7 @@ def reconcile_provider_costs(
     total_budget: float | None = None,
     flight_results: dict | None = None,
     return_date: str | None = None,
+    return_required: bool = True,
 ) -> BudgetSummary:
     """Reconcile one selected transport plan plus exact-date accommodation costs."""
     items: list[CostLine] = []
@@ -97,7 +98,7 @@ def reconcile_provider_costs(
     bus_return_payload = provider_context.get("busplease_return_buses") or {}
     train_out_payload = provider_context.get("indian_trains") or {}
     train_return_payload = provider_context.get("indian_return_trains") or {}
-    return_required = bool(return_date or flight_payload.get("return_date"))
+    return_required = bool(return_required or return_date or flight_payload.get("return_date"))
 
     round_trip_candidates: list[tuple[float, CostLine]] = []
     leg_candidates: dict[str, list[tuple[float, CostLine]]] = {
