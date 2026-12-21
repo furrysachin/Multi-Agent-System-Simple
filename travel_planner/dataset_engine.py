@@ -41,6 +41,19 @@ def _map_columns(columns):
     normalized={re.sub(r"[^a-z0-9]+","_",str(c).strip().lower()).strip("_"):str(c) for c in columns}
     return {target:normalized[key] for target,choices in ALIASES.items() for key in [next((re.sub(r"[^a-z0-9]+","_",v).strip("_") for v in choices if re.sub(r"[^a-z0-9]+","_",v).strip("_") in normalized),None)] if key}
 
+def _normalize_country_code(value):
+    if pd.isna(value):
+        return ""
+    text = str(value).strip().casefold()
+    try:
+        numeric = float(text)
+        if np.isfinite(numeric) and numeric.is_integer():
+            return str(int(numeric))
+    except (TypeError, ValueError):
+        pass
+    return text
+
+
 def load_raw(category):
     folder = RAW / category
     if not folder.exists():
@@ -454,7 +467,7 @@ def clean_frame(frame,category):
         country_is_india = country_values.isin({"india", "in", "ind"})
         country_mask = ~has_country | country_is_india
         if "country_code" in out:
-            country_codes = out["country_code"].astype(str).str.strip().str.casefold()
+            country_codes = out["country_code"].map(_normalize_country_code)
             has_country_code = country_codes.ne("") & country_codes.ne("nan")
             code_is_india = country_codes.isin(india_codes)
             country_mask = country_mask & (~has_country_code | code_is_india)
