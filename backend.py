@@ -368,7 +368,7 @@ def _writer_safe_transport(payload: object, item_keys: tuple[str, ...]) -> dict:
     fields = (
         "name", "airline", "flight_number", "operator", "bus_type", "train_name",
         "train_number", "departure", "arrival", "departure_time", "arrival_time",
-        "duration", "price", "fare", "currency", "seats_left", "booking_url",
+        "duration", "price", "fare", "currency", "seats_left",
         "from", "to", "origin", "destination", "departure_station", "arrival_station",
     )
     for key in item_keys:
@@ -405,7 +405,12 @@ def final_agent(state: TravelState):
         "places": [_writer_safe_card(card) for card in place_cards[:18]],
         "weather": _writer_safe_transport(provider.get("weather"), ("daily", "forecast")),
         "road_route": _writer_safe_transport(provider.get("road_route"), ("routes",)),
-        "budget": state.get("budget_summary", {}),
+        "budget": {
+            key: (state.get("budget_summary") or {}).get(key)
+            for key in ("total_budget", "currency", "travelers", "verified_group_total",
+                        "verified_per_person", "remaining", "complete", "items")
+            if (state.get("budget_summary") or {}).get(key) not in (None, "", [], {})
+        },
     }
     prompt = f"""
 Create the final travel plan for this exact request. The evidence object is the ONLY factual source.
