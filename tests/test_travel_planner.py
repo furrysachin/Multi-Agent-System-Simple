@@ -450,3 +450,58 @@ def test_report_sanitizer_removes_raw_payloads_missing_fields_and_naked_urls():
     assert "transport_results" not in report
     assert "![hotel]" not in report
     assert "[Exact Hotel](https://booking.example/hotel)" in report
+
+
+def test_round_trip_flight_quote_covers_both_transport_categories():
+    from travel_planner.budget import reconcile_provider_costs
+
+    summary = reconcile_provider_costs(
+        {},
+        travelers=2,
+        currency="INR",
+        total_budget=10000,
+        flight_results={
+            "status": "public_fare_results",
+            "adults": 2,
+            "origin": "PNQ",
+            "destination": "GOI",
+            "departure_date": "2027-01-05",
+            "return_date": "2027-01-10",
+            "currency": "INR",
+            "itineraries": [{
+                "price": 5000,
+                "legs": [{}, {}],
+                "offers": [{"url": "https://seller.example/round-trip"}],
+            }],
+        },
+    )
+
+    assert summary.group_total == 5000
+    assert summary.items[0].category == "round_trip_transport"
+    assert "outbound_transport" not in summary.missing_categories
+    assert "return_transport" not in summary.missing_categories
+    assert summary.remaining is None
+
+
+def test_one_way_flight_quote_covers_only_outbound_transport():
+    from travel_planner.budget import reconcile_provider_costs
+
+    summary = reconcile_provider_costs(
+        {},
+        travelers=1,
+        currency="INR",
+        flight_results={
+            "status": "public_fare_results",
+            "adults": 1,
+            "origin": "PNQ",
+            "destination": "GOI",
+            "departure_date": "2027-01-05",
+            "currency": "INR",
+            "itineraries": [{"price": 1200, "legs": [{}]}],
+        },
+    )
+
+    assert summary.group_total == 1200
+    assert summary.items[0].category == "outbound_transport"
+    assert "outbound_transport" not in summary.missing_categories
+    assert "return_transport" in summary.missing_categories
