@@ -409,3 +409,18 @@ def test_extract_city_route_does_not_capture_prompt_prefix_for_arrow_route():
     from travel_planner.date_parser import extract_city_route
 
     assert extract_city_route("Plan a trip from New Delhi → Goa for 2 people") == ("New Delhi", "Goa")
+
+
+def test_price_guard_matches_provider_numeric_fields_with_formatted_currency():
+    from travel_planner.quality import find_unsupported_prices
+
+    evidence = "{'price': 4200, 'currency': 'INR', 'budget_amount': 25000}"
+    assert find_unsupported_prices("Flight fare INR 4,200; group budget INR 25,000", evidence) == []
+    assert find_unsupported_prices("Hotel costs INR 5,000", evidence) == ["INR 5,000"]
+
+
+def test_flight_route_parser_does_not_swap_partial_arrow_route():
+    from tools.flight_tool import parse_route
+
+    assert parse_route("Pune → Goa") == ("PNQ", "GOI")
+    assert parse_route("Pune → Zangilan") == ("PNQ", None)
