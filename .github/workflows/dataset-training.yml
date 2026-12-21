@@ -1,6 +1,9 @@
 name: Train India Travel Dataset Models
 
 on:
+  push:
+    branches:
+      - feat/india-dataset-training-pipeline
   workflow_dispatch:
     inputs:
       force_refresh:
