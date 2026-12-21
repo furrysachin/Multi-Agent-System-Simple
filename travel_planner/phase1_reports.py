@@ -102,7 +102,7 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
         "## Raw source file audit",
         "",
         "| Category | Source files | Total source rows | Primary fare rows | Loader fare rows removed |",
-        "|---|---:|---:|---:|",
+        "|---|---:|---:|---:|---:|",
     ])
     for category in ("flights", "trains", "buses", "hotels", "food", "sightseeing"):
         audit = ((categories.get(category) or {}).get("cleaning") or {}).get("source_audit") or {}
