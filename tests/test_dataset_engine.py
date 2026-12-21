@@ -120,22 +120,23 @@ def test_price_model_is_used_only_as_a_labelled_estimate_when_holdout_error_is_l
     processed = tmp_path / "processed"
     models = tmp_path / "models"
     (raw / "hotels").mkdir(parents=True)
+    property_types = ["budget", "midscale", "luxury"]
     rows = [
         {
             "hotel_name": f"Central Hotel {index}",
             "city": "Pune",
             "address": "Central",
-            "property_type": "hotel",
-            "price": 1000 + index * 2,
+            "property_type": property_types[index % 3],
+            "price": {"budget": 1000, "midscale": 2000, "luxury": 3000}[property_types[index % 3]] + (index % 4) * 5,
             "rating": 4.0,
         }
-        for index in range(40)
+        for index in range(90)
     ]
     rows.append({
         "hotel_name": "Unpriced Central Hotel",
         "city": "Pune",
         "address": "Central",
-        "property_type": "hotel",
+        "property_type": "luxury",
         "price": None,
         "rating": 4.0,
     })
