@@ -97,6 +97,49 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
                 f"| {category} | NOT TRAINABLE | — | — | — | — | — | — | — | — | — |"
             )
 
+    evaluation_lines.extend(["", "## Residual and price-band analysis", ""])
+    actual_prediction_rows = []
+    for category in ("flights", "trains", "buses", "hotels", "food", "sightseeing"):
+        row = categories.get(category, {})
+        details = row.get("evaluation_details") or {}
+        residual = details.get("residual_summary")
+        if not residual:
+            continue
+        evaluation_lines.extend([
+            f"### {category}",
+            "",
+            f"- Residual mean: {_fmt(residual.get('residual_mean'))}",
+            f"- Residual median: {_fmt(residual.get('residual_median'))}",
+            f"- Residual standard deviation: {_fmt(residual.get('residual_std'))}",
+            f"- Absolute error P50/P90/P95/P99: {_fmt(residual.get('absolute_error_p50'))} / {_fmt(residual.get('absolute_error_p90'))} / {_fmt(residual.get('absolute_error_p95'))} / {_fmt(residual.get('absolute_error_p99'))}",
+            f"- Underprediction / overprediction rate: {_fmt(residual.get('underprediction_rate'), 4)} / {_fmt(residual.get('overprediction_rate'), 4)}",
+            "",
+            "| Price band | Rows | MAE | RMSE | R² | WAPE |",
+            "|---|---:|---:|---:|---:|---:|",
+        ])
+        for band, metrics in (details.get("price_band_metrics") or {}).items():
+            evaluation_lines.append(
+                f"| {band} | {metrics.get('rows')} | {_fmt(metrics.get('mae'))} | "
+                f"{_fmt(metrics.get('rmse'))} | {_fmt(metrics.get('r2'), 4)} | "
+                f"{_fmt(metrics.get('wape'), 4)} |"
+            )
+        group_name = details.get("group_metric_name", "group")
+        evaluation_lines.extend([
+            "",
+            f"Error by {group_name} (groups with at least 30 test rows):",
+            "",
+            "| Group | Rows | MAE | RMSE | WAPE |",
+            "|---|---:|---:|---:|---:|",
+        ])
+        for group, metrics in (details.get("group_metrics") or {}).items():
+            evaluation_lines.append(
+                f"| {group} | {metrics.get('rows')} | {_fmt(metrics.get('mae'))} | "
+                f"{_fmt(metrics.get('rmse'))} | {_fmt(metrics.get('wape'), 4)} |"
+            )
+        evaluation_lines.append("")
+        for sample in details.get("actual_vs_predicted_sample", []):
+            actual_prediction_rows.append({"category": category, **sample})
+
     quality_lines.extend([
         "",
         "## Raw source file audit",
@@ -261,4 +304,23 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
                     "baseline_median_mae",
                 )},
             })
-    return {name: str(output_dir / name) for name in [*documents, "phase1_report.json", "category_metrics.csv"]}
+    prediction_csv = output_dir / "actual_vs_predicted_sample.csv"
+    prediction_fields = [
+        "category", "row_index", "group", "actual", "predicted",
+        "residual", "absolute_error",
+    ]
+    with prediction_csv.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=prediction_fields)
+        writer.writeheader()
+        writer.writerows(actual_prediction_rows)
+
+    residual_csv = output_dir / "residuals.csv"
+    with residual_csv.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=prediction_fields)
+        writer.writeheader()
+        writer.writerows(actual_prediction_rows)
+
+    return {name: str(output_dir / name) for name in [
+        *documents, "phase1_report.json", "category_metrics.csv",
+        "actual_vs_predicted_sample.csv", "residuals.csv",
+    ]}
