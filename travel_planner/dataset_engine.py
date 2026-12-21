@@ -447,7 +447,18 @@ def clean_frame(frame,category):
         " ".join(str(value) for value in row if pd.notna(value)).casefold().strip()
         for row in out[search_fields].itertuples(index=False, name=None)
     ]
-    return out.reset_index(drop=True),{"input_rows":raw_input_rows,"output_rows":len(out),"missing_names_removed":missing_names,"duplicates_removed":before-len(out),"missing_prices":int(out.price.isna().sum()),"missing_ratings":int(out.rating.isna().sum()),"missing_coordinates":int((out.latitude.isna()|out.longitude.isna()).sum())}
+    return out.reset_index(drop=True),{
+        "input_rows":raw_input_rows,
+        "output_rows":len(out),
+        "missing_names_removed":missing_names,
+        "duplicates_removed":before-len(out),
+        "missing_prices":int(out.price.isna().sum()),
+        "missing_ratings":int(out.rating.isna().sum()),
+        "missing_coordinates":int((out.latitude.isna()|out.longitude.isna()).sum()),
+        "missing_images":int(out.image_url.eq("").sum()),
+        "missing_booking_links":int(out.booking_url.eq("").sum()),
+        "price_outliers_flagged":int(out.price_outlier_flag.sum()),
+    }
 def train_category(category):
     if category not in CATEGORIES: raise ValueError(f"Unknown category: {category}")
     frame,stats=clean_frame(load_raw(category),category)
