@@ -371,6 +371,23 @@ def _writer_safe_card(card: dict) -> dict:
     return clean(card)
 
 
+def _writer_safe_nested(value: object):
+    """Allow only display-safe nested transport fields; never pass raw URLs or provider objects."""
+    if isinstance(value, dict):
+        allowed = {
+            "name", "display_name", "airport", "station", "city", "iata", "code",
+            "time", "scheduled", "local", "departure_time", "arrival_time",
+            "amount", "value", "currency", "formatted", "text", "terminal",
+        }
+        return {
+            key: _writer_safe_nested(item) for key, item in value.items()
+            if key in allowed and item not in (None, "", [], {})
+        }
+    if isinstance(value, list):
+        return [_writer_safe_nested(item) for item in value if item not in (None, "", [], {})]
+    return value
+
+
 def _writer_safe_transport(payload: object, item_keys: tuple[str, ...]) -> dict:
     """Project provider transport payloads onto a small set of user-facing fields."""
     if not isinstance(payload, dict):
@@ -392,7 +409,8 @@ def _writer_safe_transport(payload: object, item_keys: tuple[str, ...]) -> dict:
         if not isinstance(rows, list):
             continue
         result[key] = [
-            {field: row[field] for field in fields if isinstance(row, dict) and row.get(field) not in (None, "", [], {})}
+            {field: _writer_safe_nested(row[field]) for field in fields
+             if row.get(field) not in (None, "", [], {})}
             for row in rows[:6] if isinstance(row, dict)
         ]
     return result
