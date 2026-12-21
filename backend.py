@@ -351,7 +351,8 @@ def budget_reconcile_agent(state: TravelState):
 def _writer_safe_card(card: dict) -> dict:
     """Keep factual display fields while keeping raw URLs, images and map geometry out of LLM prose."""
     hidden = {"image_url", "booking_url", "website", "source_url", "directions_url",
-              "route_geometry", "latitude", "longitude"}
+              "route_geometry", "latitude", "longitude", "provider", "source",
+              "photo_provider", "source_fetched_at", "cached", "confidence"}
     return {key: value for key, value in card.items() if key not in hidden and value not in (None, "", [], {})}
 
 
@@ -361,7 +362,7 @@ def _writer_safe_transport(payload: object, item_keys: tuple[str, ...]) -> dict:
         return {}
     result = {
         key: payload[key] for key in (
-            "status", "provider", "origin", "destination", "departure_date",
+            "status", "origin", "destination", "departure_date",
             "return_date", "journey_date", "currency", "count", "retrieved_at",
         ) if payload.get(key) not in (None, "", [], {})
     }
@@ -380,6 +381,34 @@ def _writer_safe_transport(payload: object, item_keys: tuple[str, ...]) -> dict:
             for row in rows[:6] if isinstance(row, dict)
         ]
     return result
+
+
+def _writer_source_names(provider_context: dict, flight_results: object) -> list[str]:
+    """Expose familiar source names, never API gateway/internal provider labels, to the writer."""
+    sources = set()
+    if isinstance(flight_results, dict) and flight_results.get("status") == "public_fare_results":
+        sources.add("Skyscanner")
+    for key, label in (
+        ("public_hotel_offers", "Skyscanner"),
+        ("bookingcom_hotels", "Booking.com"),
+        ("bookingcom_attractions", "Booking.com"),
+        ("busplease_buses", "BusPlease"),
+        ("busplease_return_buses", "BusPlease"),
+        ("indian_trains", "Indian Railways"),
+        ("indian_return_trains", "Indian Railways"),
+        ("weather", "Open-Meteo"),
+        ("road_route", "OpenStreetMap routing"),
+        ("indiarestros_restaurants", "IndiaRestros"),
+        ("indiarestros_dishes", "IndiaRestros"),
+        ("attractions", "Google Maps"),
+        ("restaurants", "Google Maps"),
+        ("cafes", "Google Maps"),
+    ):
+        payload = provider_context.get(key)
+        if isinstance(payload, dict) and payload.get("status") not in {"not_requested", "not_configured", "provider_error"}:
+            if payload.get("status") not in (None, "", "no_fares_found", "no_hotels_found", "no_places_found", "no_dishes_found"):
+                sources.add(label)
+    return sorted(sources)
 
 
 def final_agent(state: TravelState):
@@ -407,6 +436,7 @@ def final_agent(state: TravelState):
         )[:18]],
         "weather": _writer_safe_transport(provider.get("weather"), ("daily", "forecast")),
         "road_route": _writer_safe_transport(provider.get("road_route"), ("routes",)),
+        "sources": _writer_source_names(provider, state.get("flight_results")),
         "budget": {
             key: (state.get("budget_summary") or {}).get(key)
             for key in ("total_budget", "currency", "travelers", "verified_group_total",
