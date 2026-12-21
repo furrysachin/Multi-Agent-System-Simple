@@ -132,6 +132,8 @@ function normalizeReportMarkdown(markdown) {
     // Photos belong to structured provider cards, never free-form model Markdown.
     .replace(/!\[[^\]]*\]\((?:<[^>]+>|[^)]+)\)/g, '')
     .replace(/<img\b[^>]*>/gi, '')
+    // Replace URL-shaped link labels with a short human-readable label.
+    .replace(/\[((?:\*\*)?https?:\/\/[^\]]+?)\]\((<[^>]+>|[^)]+)\)/gi, '[Open source]($2)')
     // Keep named Markdown links clickable; hide only naked URLs from prose.
     .replace(/(?<!\]\()https?:\/\/[^\s)]+/gi, '')
     .replace(/\\&/g, '&')
