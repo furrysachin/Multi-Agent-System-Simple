@@ -33,7 +33,7 @@ flowchart TD
 | Hotels | Indian hotel listings | Property, city, locality, historical price/rating, source image/link when present | No exact-date room inventory |
 | Flights | Indian historical flight fares | Airline, route, time/duration/stops and historical fare where present | No current timetable, fare or seat inventory |
 | Trains | Indian train schedules and fare snapshots | Train/station/route and historical fare fields | No live running status or seat availability |
-| Buses | Indian city-bus sample | Dataset-listed bus routes/fare observations | Selected source is city transit, not a complete intercity coach catalogue |
+| Buses | Indian city-bus sample | Dataset-listed bus routes/fare observations | Historical fare/timetable coverage is limited to the dataset's routes and scrape dates |
 | Food | Indian restaurant listings | Restaurant, locality, cuisine, coordinates, rating and cost-for-two when present | Historical listing/menu values only |
 | Sightseeing | Indian places-to-visit dataset | Place names/reviews and coordinates only if present | Entry fee/opening hours are not assumed |
 | Cabs | Indian cab fare sample | Historical sample fare patterns where city coverage exists | No live cab quote or dispatch |
@@ -42,7 +42,7 @@ Dataset sources and caveats are listed in `data/dataset_manifest.json`. Initial 
 - Hotels: [Goibibo Indian Hotels (4,000 records)](https://www.kaggle.com/datasets/PromptCloudHQ/hotels-on-goibibo) and [Hotels in India 2023](https://www.kaggle.com/datasets/andrewgeorgeissac/hotels-in-india-dataset-2023).
 - Flights: [Indian airline fare dataset](https://www.kaggle.com/datasets/rohitgrewal/airlines-flights-data).
 - Trains: [Indian railway schedule, fare and availability snapshot](https://www.kaggle.com/datasets/bhavyarajdev/indian-railways-schedule-prices-availability-data).
-- Buses: [CityFlow city-bus sample](https://www.kaggle.com/datasets/satyakidas07/cityflow-bus-service-metro-cities) (not intercity coach coverage).
+- Buses: [India intercity redBus fare snapshot (GitHub)](https://github.com/deeepak-17/intercity-bus-fare-timing-analytics) (31,838 cleaned listings from 8 corridors, scraped 25 Sep 2026; academic-use source, not live inventory).
 - Food: [Zomato restaurant dataset](https://www.kaggle.com/datasets/shrutimehta/zomato-restaurants-data).
 - Sightseeing: [Indian places-to-visit reviews](https://www.kaggle.com/datasets/ritvik1909/indian-places-to-visit-reviews-data).
 - Cabs: [Indian city cab fare sample](https://www.kaggle.com/datasets/jessiasusanjohn/cab-fares-surge-pricing-in-cities-india).
