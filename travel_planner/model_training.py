@@ -111,15 +111,25 @@ def _split_indices(
             continue
         parsed = parse_travel_dates(frame[date_column])
         valid = parsed.notna()
-        unique_dates = np.sort(parsed[valid].unique())
+        normalized_dates = parsed.dt.normalize()
+        date_counts = normalized_dates.loc[valid].value_counts().sort_index()
+        unique_dates = date_counts.index.to_numpy()
         if valid.mean() < 0.80 or len(unique_dates) < 8:
             continue
 
-        train_cut = unique_dates[max(0, int(len(unique_dates) * 0.70) - 1)]
-        validation_cut = unique_dates[max(0, int(len(unique_dates) * 0.85) - 1)]
-        train_mask = valid & (parsed <= train_cut)
-        validation_mask = valid & (parsed > train_cut) & (parsed <= validation_cut)
-        test_mask = valid & (parsed > validation_cut)
+        cumulative_rows = date_counts.cumsum().to_numpy()
+        train_target = max(1, int(valid.sum() * 0.70))
+        validation_target = max(train_target + 1, int(valid.sum() * 0.85))
+        train_position = int(np.searchsorted(cumulative_rows, train_target, side="left"))
+        validation_position = int(np.searchsorted(cumulative_rows, validation_target, side="left"))
+        if train_position >= validation_position or validation_position >= len(unique_dates) - 1:
+            continue
+
+        train_cut = unique_dates[train_position]
+        validation_cut = unique_dates[validation_position]
+        train_mask = valid & (normalized_dates <= train_cut)
+        validation_mask = valid & (normalized_dates > train_cut) & (normalized_dates <= validation_cut)
+        test_mask = valid & (normalized_dates > validation_cut)
         train_idx = np.flatnonzero(train_mask.to_numpy())
         validation_idx = np.flatnonzero(validation_mask.to_numpy())
         test_idx = np.flatnonzero(test_mask.to_numpy())
@@ -129,7 +139,15 @@ def _split_indices(
                 "date_column": date_column,
                 "train_end": str(pd.Timestamp(train_cut).date()),
                 "validation_end": str(pd.Timestamp(validation_cut).date()),
+                "unique_date_count": int(len(unique_dates)),
+                "train_date_count": int(train_mask.sum() and normalized_dates.loc[train_mask].nunique()),
+                "validation_date_count": int(normalized_dates.loc[validation_mask].nunique()),
+                "test_date_count": int(normalized_dates.loc[test_mask].nunique()),
+                "train_rows": int(len(train_idx)),
+                "validation_rows": int(len(validation_idx)),
+                "test_rows": int(len(test_idx)),
                 "invalid_date_rows_excluded": int((~valid).sum()),
+                "split_strategy": "chronological_date_groups_balanced_by_cumulative_row_count",
                 "random_state": RANDOM_STATE,
             }
 
