@@ -20,12 +20,12 @@ from langgraph.config import get_stream_writer
 from langgraph.checkpoint.postgres import PostgresSaver
 
 from tools.tavily_tool import tavily_search
-from tools.flight_tool import search_flights, parse_route
+from tools.flight_tool import parse_route
 from travel_planner.research import build_research_queries
 from travel_planner.budget import summarize_budget, planning_envelopes, reconcile_provider_costs
 from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices, find_unsupported_route_claims, evidence_to_text, compact_writer_input, describe_writer_error, extract_writer_text, writer_model_candidates, build_research_fallback
-from travel_planner.providers import collect_free_travel_context
+from travel_planner.providers import collect_free_travel_context, search_public_flight_fares
 from travel_planner.busplease import search_buses
 from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_days
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
@@ -84,7 +84,7 @@ class TravelState(TypedDict, total=False):
     messages: Annotated[list[AnyMessage], operator.add]
     user_query: str
     request_context: dict
-    flight_results: str
+    flight_results: object
     accommodation_results: str
     transport_results: str
     food_results: str
@@ -100,7 +100,7 @@ class TravelState(TypedDict, total=False):
 
 def request_analyzer(state: TravelState):
     query = state["user_query"]
-    travelers_match = re.search(r"\b(\d{1,2})\s*(?:people|persons|travelers|travellers|लोग)\b", query, re.I)
+    travelers_match = re.search(r"\b(\d{1,2})\s*(?:people|persons|travelers?|travellers?|adults?|लोग)\b", query, re.I)
     budget_match = re.search(r"(₹|INR|USD|\$|EUR|€|¥)\s?([\d,]+)", query, re.I)
     origin_iata, destination_iata = parse_route(query)
     city_route = extract_city_route(query)
@@ -140,8 +140,22 @@ def request_analyzer(state: TravelState):
             nights = max(0, (date.fromisoformat(checkout_date) - date.fromisoformat(departure_date)).days)
         except ValueError:
             checkout_date = None
-    origin_city = _airport_city(origin_iata) or (city_route[0] if city_route else None)
-    destination_city = _airport_city(destination_iata) or (city_route[1] if city_route else None)
+    # Explicit city names are the route source of truth; IATA lookup is an enrichment.
+    origin_city = city_route[0] if city_route else _airport_city(origin_iata)
+    destination_city = city_route[1] if city_route else _airport_city(destination_iata)
+    preflight_question = None
+    if not origin_city and not destination_city:
+        preflight_question = "Which city are you travelling from, and which city are you travelling to?"
+    elif not origin_city:
+        preflight_question = "Which city or airport will you depart from?"
+    elif not destination_city:
+        preflight_question = "Which city is your destination?"
+    elif not departure_date:
+        preflight_question = "What are your exact departure and return dates? I need the dates to search matching fares and hotel rates."
+    elif not checkout_date:
+        preflight_question = "What is your return date, or how many days will the trip last?"
+    elif not date_range_valid:
+        preflight_question = "The dates do not form a valid trip. Please share a departure date and a later return date."
     context = {
         "origin_iata": origin_iata,
         "destination_iata": destination_iata,
@@ -160,13 +174,22 @@ def request_analyzer(state: TravelState):
         "date_range_valid": date_range_valid,
         "duration_warning": duration_warning,
         "dates": (f"{departure_date} to {return_date}" if return_date else departure_date) or "not supplied",
+        "preflight_question": preflight_question,
     }
     return {"request_context": context}
 
 def flight_agent(state: TravelState):
-    if state.get("request_context", {}).get("date_range_valid") is False:
-        return {"flight_results": "Flight search skipped: invalid departure/return date range."}
-    return {"flight_results": search_flights(state["user_query"])}
+    """Search actual displayed airfare offers; flight-status feeds are not ticket-price APIs."""
+    context = state.get("request_context", {})
+    return {
+        "flight_results": search_public_flight_fares(
+            context.get("origin_iata"),
+            context.get("destination_iata"),
+            context.get("departure_date"),
+            context.get("return_date") or context.get("checkout_date"),
+            context.get("travelers", 1),
+        )
+    }
 
 def free_provider_agent(state: TravelState):
     """Collect best-effort weather, fares, hotel offers, train schedules, local places, route estimates and optional Amadeus TEST offers."""
@@ -181,7 +204,7 @@ def free_provider_agent(state: TravelState):
     checkout_date = context.get("checkout_date") or return_date
     result = collect_free_travel_context(
         origin=origin_city,
-        destination=destination_city or state["user_query"],
+        destination=destination_city,
         departure_date=departure_date,
         travelers=context.get("travelers", 1),
         origin_iata=context.get("origin_iata"),
@@ -534,6 +557,15 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
     if not user_input:
         raise ValueError("Travel request cannot be empty.")
     thread_id = thread_id or f"user_{uuid.uuid4().hex}"
+    context = request_analyzer(_initial_state(user_input))["request_context"]
+    if context.get("preflight_question"):
+        return {
+            "thread_id": thread_id, "answer": context["preflight_question"],
+            "metrics": {"latency_ms": round((time.perf_counter() - started_at) * 1000, 1)},
+            "hotel_results": "", "transport_results": "", "food_results": "",
+            "sightseeing_results": "", "budget_results": "", "live_provider_context": {},
+            "verification_warnings": [], "llm_calls": 0, "agent_statuses": {},
+        }
     config = {"configurable": {"thread_id": thread_id}}
     result = travel_graph.invoke(_initial_state(user_input), config=config)
     provider_usage = summarize_provider_usage(result.get("live_provider_context", {}))
@@ -781,6 +813,13 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     if not user_input:
         raise ValueError("Travel request cannot be empty.")
     thread_id = thread_id or f"user_{uuid.uuid4().hex}"
+    context = request_analyzer(_initial_state(user_input))["request_context"]
+    if context.get("preflight_question"):
+        yield {"type": "token", "content": context["preflight_question"]}
+        yield {"type": "done", "thread_id": thread_id, "hotel_cards": [], "place_cards": [],
+               "map_points": [], "road_route": {}, "budget_summary": {}, "agent_statuses": {},
+               "metrics": {"latency_ms": round((time.perf_counter() - started_at) * 1000, 1)}}
+        return
     config = {"configurable": {"thread_id": thread_id}}
     yield {"type": "status", "stage": "analysis", "content": "Understanding your route, dates, group size and budget…"}
     completed = set()
@@ -816,7 +855,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     llm_usage = node_update.get("llm_usage", {})
                     llm_calls = node_update.get("llm_calls", 0)
                     final_status = (node_update.get("agent_statuses") or {}).get("final_agent", {}).get("status")
-                    if node_update.get("final_answer") and (node_update.get("writer_fallback") or final_status == "error"):
+                    if node_update.get("final_answer"):
                         yield {"type": "token", "content": node_update["final_answer"]}
                 if node in stage_names:
                     agent_status = agent_statuses.get(node, {})
