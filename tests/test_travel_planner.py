@@ -370,3 +370,36 @@ def test_sightseeing_claim_needs_matching_named_place_and_value():
         }
     }
     assert find_unsupported_route_claims(answer, "", provider_context) == ["50.2 km"]
+
+
+def test_budget_reconcile_agent_initializes_provider_from_langgraph_state():
+    import ast
+    from pathlib import Path
+
+    module = ast.parse(Path("backend.py").read_text(encoding="utf-8"))
+    function = next(
+        node for node in module.body
+        if isinstance(node, ast.FunctionDef) and node.name == "budget_reconcile_agent"
+    )
+    provider_assignment = next(
+        node for node in function.body
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "provider" for target in node.targets)
+    )
+    value = provider_assignment.value
+    assert isinstance(value, ast.Call)
+    assert isinstance(value.func, ast.Attribute)
+    assert isinstance(value.func.value, ast.Name) and value.func.value.id == "state"
+    assert value.func.attr == "get"
+    assert value.args[0].value == "live_provider_context"
+
+    provider_reads = [
+        node for node in ast.walk(function)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == "provider"
+        and node.func.attr == "get"
+    ]
+    assert provider_reads
+    assert all(node.lineno > provider_assignment.lineno for node in provider_reads)
