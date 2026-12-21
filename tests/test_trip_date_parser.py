@@ -134,3 +134,17 @@ def test_extracts_route_after_date_phrase_and_hinglish_prompt_verbs():
     query = "27 december se 5 jan tak ka trip banao delhi to pune"
     assert extract_city_route(query) == ("delhi", "pune")
     assert parse_route(query) == ("DEL", "PNQ")
+
+
+def test_extracts_traveler_count_with_parenthesized_plural():
+    from travel_planner.date_parser import extract_traveler_count
+
+    assert extract_traveler_count("Pune to Goa for 2 travelers") == 2
+    assert extract_traveler_count("Pune to Goa | 1 traveler(s) | 4 days") == 1
+    assert extract_traveler_count("Trip for 3 people") == 3
+
+
+def test_route_parser_stops_at_pipe_delimited_trip_metadata():
+    from travel_planner.date_parser import extract_city_route
+
+    assert extract_city_route("Pune to Zangilan | 4 days | 2 travelers") == ("Pune", "Zangilan")
