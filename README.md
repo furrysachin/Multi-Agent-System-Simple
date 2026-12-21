@@ -39,7 +39,7 @@ flowchart TD
 | Cabs | Indian cab fare sample | Historical sample fare patterns where city coverage exists | No live cab quote or dispatch |
 
 Dataset sources and caveats are listed in `data/dataset_manifest.json`. Initial public sources:
-- Hotels: [Goibibo Indian Hotels (4,000 records)](https://www.kaggle.com/datasets/PromptCloudHQ/hotels-on-goibibo) and [Hotels in India 2023](https://www.kaggle.com/datasets/andrewgeorgeissac/hotels-in-india-dataset-2023).
+- Hotels: [Goibibo Indian Hotels (4,000 records)](https://www.kaggle.com/datasets/PromptCloudHQ/hotels-on-goibibo) and [OYO Hotel Dataset](https://www.kaggle.com/datasets/jiscecseaiml/oyo-hotel-dataset) and [Google Indian Hotel Data 2023](https://www.kaggle.com/datasets/alvinmanojalex/google-indian-hotel-data).
 - Flights: [Indian airline fare dataset](https://www.kaggle.com/datasets/rohitgrewal/airlines-flights-data).
 - Trains: [Indian Railways timetable (2015 static schedule)](https://www.kaggle.com/datasets/harsh16/indian-railways-time-table-for-trains-available).
 - Buses: [India intercity redBus fare snapshot (GitHub)](https://github.com/deeepak-17/intercity-bus-fare-timing-analytics) (31,838 cleaned listings from 8 corridors, scraped 25 Sep 2026; academic-use source, not live inventory).
