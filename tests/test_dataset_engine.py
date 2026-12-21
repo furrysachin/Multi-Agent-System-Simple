@@ -516,7 +516,7 @@ def test_load_raw_discovers_supported_files_in_nested_category_directories(tmp_p
     nested.mkdir(parents=True)
     pd.DataFrame([
         {"hotel_name": "Nested Hotel", "city": "Pune", "price": 1500}
-    ]).to_csv(nested / "hotels.csv", index=False)
+    ]).to_csv(nested / "HOTELS.CSV", index=False)
     monkeypatch.setattr(dataset_engine, "RAW", tmp_path / "raw")
 
     loaded = dataset_engine.load_raw("hotels")
