@@ -592,6 +592,7 @@ def collect_free_travel_context(origin: str | None, destination: str,
         for place in india_food.get("places") or []:
             if isinstance(place, dict):
                 place["menu_items"] = dishes_by_restaurant.get(str(place.get("name") or "").casefold().strip(), [])[:8]
+                place["menu_updated"] = next((dish.get("menu_date") for dish in place["menu_items"] if dish.get("menu_date")), place.get("updated"))
     # Attach only IndiaRestros menu records to their exact restaurant names.
     india_food = result.get("indiarestros_restaurants") or {}
     india_dishes = result.get("indiarestros_dishes") or {}
