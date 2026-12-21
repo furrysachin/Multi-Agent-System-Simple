@@ -14,14 +14,14 @@ ROOT=Path(__file__).resolve().parents[1]
 RAW=ROOT/"data"/"raw"; PROCESSED=ROOT/"data"/"processed"; MODELS=ROOT/"models"/"travel"
 CATEGORIES=("hotels","flights","trains","buses","food","sightseeing","cabs")
 ALIASES={
-"name":["name","hotel_name","property_name","restaurant_name","train_name","place_name","attraction","bus_name","airline","cab_type","title"],
+"name":["name","hotel_name","property_name","restaurant_name","train_name","place_name","attraction","bus_name","bus_type","route_name","route","airline","cab_type","vehicle_type","service_type","title"],
 "city":["city","destination_city","source_city","location_city","place","state"],
 "location":["address","locality","location","area","destination","station_name","source_station","destination_station","pickup_location"],
-"price":["price","fare","ticket_price","cost","approx_cost_for_two","average_cost_for_two","price_per_night","hotel_price","avg_price","amount"],
+"price":["price","fare","ticket_price","cost","approx_cost_for_two","average_cost_for_two","price_per_night","hotel_price","avg_price","fare_amount","fare_inr","total_fare","base_fare","amount"],
 "rating":["rating","aggregate_rating","review_scores_rating","site_review_rating","star_rating","hotel_rating","hotel_star_rating"],
 "latitude":["latitude","lat"],"longitude":["longitude","lon","lng"],
-"image_url":["image_url","image","photo","photo_url","thumbnail","picture"],
-"booking_url":["booking_url","url","website","link","pageurl","property_url"],
+"image_url":["image_url","imageurl","image_link","image","photo","photo_url","thumbnail","picture"],
+"booking_url":["booking_url","url","website","link","pageurl","property_url","property_page_url"],
 "category":["category","type","cuisine","cuisines","amenities","hotel_facilities","description","hotel_description","features","transport_type","class"],
 "origin":["origin","source_city","from_city","departure_city","source"],"destination":["destination","destination_city","to_city","arrival_city","drop_location"],
 "operator":["operator","airline","bus_operator","carrier"],"departure_time":["departure_time","departure"],"arrival_time":["arrival_time","arrival"],
