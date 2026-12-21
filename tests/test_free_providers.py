@@ -99,3 +99,87 @@ def test_trip_days_derive_inclusive_checkout_date(monkeypatch):
     departure = date.fromisoformat("2027-01-05")
     checkout = departure + timedelta(days=5 - 1)
     assert checkout.isoformat() == "2027-01-09"
+
+
+def test_google_maps_photos_uses_provider_place_id_and_returns_real_photo_urls(monkeypatch):
+    monkeypatch.setenv("APISH_API_KEY", "test-key")
+    calls = []
+
+    def fake_get(path, params):
+        calls.append((path, dict(params)))
+        return {
+            "photos": [
+                {"url": "https://lh3.googleusercontent.com/photo-one"},
+                {"photo_url_large": "https://lh3.googleusercontent.com/photo-two"},
+                {"url": "javascript:alert(1)"},
+            ],
+            "cached": False,
+            "credits_used": 1,
+        }
+
+    monkeypatch.setattr(providers, "_apish_get", fake_get)
+    result = providers.search_google_maps_photos(
+        {"name": "Cabo de Rama Fort", "place_id": "ChIJtest"}, "Goa"
+    )
+
+    assert calls[0][0] == "/google-maps/v1/photos"
+    assert calls[0][1]["place_id"] == "ChIJtest"
+    assert result["status"] == "photo_results"
+    assert result["photo_urls"] == [
+        "https://lh3.googleusercontent.com/photo-one",
+        "https://lh3.googleusercontent.com/photo-two",
+    ]
+
+
+def test_google_maps_routes_to_places_uses_exact_provider_coordinates(monkeypatch):
+    monkeypatch.setenv("APISH_API_KEY", "test-key")
+    calls = []
+
+    def fake_get(path, params):
+        calls.append((path, dict(params)))
+        return {
+            "origin_points": [{"name": "Goa International Airport", "address": "Dabolim, Goa"}],
+            "rows": [{"elements": [
+                {"status": "ok", "distance": "50.2 km", "distance_m": 50200,
+                 "duration": "54 min", "duration_s": 3240, "destination": "Cabo de Rama Fort"},
+                {"status": "no_route"},
+            ]}],
+            "cached": False,
+            "credits_used": 1,
+        }
+
+    monkeypatch.setattr(providers, "_apish_get", fake_get)
+    result = providers.get_google_maps_routes_to_places(
+        "Goa International Airport (Dabolim), Goa, India",
+        [
+            {"name": "Cabo de Rama Fort", "latitude": 15.0, "longitude": 73.9},
+            {"name": "Colva Beach", "latitude": 15.2, "longitude": 73.9},
+            {"name": "No coordinates"},
+        ],
+    )
+
+    assert calls[0][0] == "/google-maps/v1/distance-matrix"
+    assert calls[0][1]["origins"] == "Goa International Airport (Dabolim), Goa, India"
+    assert calls[0][1]["destinations"] == "15.0,73.9|15.2,73.9"
+    assert result["status"] == "route_results"
+    assert result["routes"][0]["distance"] == "50.2 km"
+    assert result["routes"][0]["duration"] == "54 min"
+    assert result["routes"][0]["origin"] == "Goa International Airport"
+    assert result["routes"][1]["status"] == "no_route"
+
+
+def test_google_maps_routes_rejects_unsupported_travel_mode(monkeypatch):
+    monkeypatch.setenv("APISH_API_KEY", "test-key")
+    result = providers.get_google_maps_routes_to_places(
+        "Dabolim Airport",
+        [{"name": "Fort", "latitude": 15.0, "longitude": 73.9}],
+        mode="teleport",
+    )
+    assert result["status"] == "invalid_mode"
+
+
+def test_photo_url_accepts_google_maps_photos_sample_shapes():
+    assert providers._photo_url([
+        {"photo_url_large": "https://lh3.googleusercontent.com/sample"}
+    ]) == "https://lh3.googleusercontent.com/sample"
+    assert providers._photo_url("javascript:alert(1)") is None
