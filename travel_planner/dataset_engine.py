@@ -14,6 +14,7 @@ from sklearn.neighbors import NearestNeighbors
 import hashlib
 from travel_planner.model_training import train_price_model
 from travel_planner.source_audit import audit_category_sources
+from travel_planner.date_utils import parse_travel_dates
 
 ROOT=Path(__file__).resolve().parents[1]
 DATA_ROOT=Path(os.getenv("TRAVEL_DATA_DIR", str(ROOT/"data"))).expanduser().resolve()
@@ -634,7 +635,7 @@ def clean_frame(frame,category):
         if column in out:
             raw_values = out[column]
             present = raw_values.notna() & raw_values.astype(str).str.strip().ne("")
-            parsed = pd.to_datetime(raw_values, errors="coerce", dayfirst=True, utc=True)
+            parsed = parse_travel_dates(raw_values)
             invalid_dates_by_column[column] = int((present & parsed.isna()).sum())
     currency_values = {}
     for column in out.columns:
