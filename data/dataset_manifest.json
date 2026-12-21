@@ -39,8 +39,26 @@
   },
   "sightseeing": {
     "kaggle": "ritvik1909/indian-places-to-visit-reviews-data",
-    "description": "Indian places-to-visit reviews; only fields present in downloaded data will be used.",
-    "price": "No ticket price unless present in source data."
+    "description": "All-India tourist destination and review datasets plus Maharashtra/Mumbai/Pune listings with Featured Image URL, Bing Maps URL, latitude and longitude.",
+    "price": "No ticket price unless present in source data.",
+    "additional_kaggle": [
+      "saketk511/travel-dataset-guide-to-indias-must-see-places"
+    ],
+    "github_files": [
+      {
+        "url": "https://raw.githubusercontent.com/reyandabreo/Tourist-places-dataset/main/Tourist_places_in_Maharashtra_dataset.xlsx",
+        "filename": "Maharashtra__Tourist_places_in_Maharashtra_dataset.xlsx"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/reyandabreo/Tourist-places-dataset/main/Tourist_places_in_Mumbai_dataset.xlsx",
+        "filename": "Mumbai__Tourist_places_in_Mumbai_dataset.xlsx"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/reyandabreo/Tourist-places-dataset/main/Tourist_places_in_Pune_dataset.xlsx",
+        "filename": "Pune__Tourist_places_in_Pune_dataset.xlsx"
+      }
+    ],
+    "image_semantics": "Only Featured Image/image URL fields from the downloaded place dataset are rendered; missing or non-HTTP URLs are omitted."
   },
   "cabs": {
     "kaggle": "jessiasusanjohn/cab-fares-surge-pricing-in-cities-india",
