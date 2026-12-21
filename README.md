@@ -31,7 +31,7 @@ The graph uses parallel research branches to reduce wall-clock time and one fina
 
 - FreeModel OpenAI-compatible chat endpoint; model configurable by environment.
 - Parallel flight-status and web research for accommodation, transport, food and sightseeing.
-- Free/low-cost provider enrichment: BusPlease public MCP bus search (live departures, fares and seats-left), Open-Meteo weather, OSRM driving estimates, optional OpenTripMap POI discovery, API.SH Skyscanner flight/hotel search and Google Maps places/photos/routes, Indian Railways public schedules/indicative fares, and IndiaRestros keyless Indian restaurant/menu search with INR prices where available.
+- Free/low-cost provider enrichment: BusPlease public MCP bus search (live departures, fares and seats-left), Open-Meteo weather, OSRM driving estimates, optional OpenTripMap POI discovery, API.SH Skyscanner flight/hotel search, Booking.com exact-date room rates, Google Maps places/photos/routes, Indian Railways public schedules/indicative fares, and IndiaRestros keyless Indian restaurant/menu search with INR prices where available.
 - Google Maps local place cards can include provider coordinates, listing metadata, exact-place photo-gallery URLs and directions links. For Goa (GOI), the planner can request a bounded Google Maps Distance Matrix lookup from Dabolim Airport to up to eight attractions and OSRM road geometry between the exact provider coordinates; airport-reference routes are not hotel-origin routes or guaranteed future ETAs. IndiaRestros restaurant cards include published menu items, INR prices, vegetarian flags, cost-for-two, source links and restaurant detail coordinates/photos where returned; records are periodically refreshed, not live POS data. Photo and route enrichment is bounded and degrades to truthful placeholders when unavailable.
 - SSE status events followed by incremental final-answer tokens.
 - Trip/source/cost/budget Pydantic contracts.
@@ -49,10 +49,10 @@ The graph uses parallel research branches to reduce wall-clock time and one fina
 |---|---|---|
 | Flight schedules/status | AviationStack status feed | Fare/seat provider such as an approved Amadeus/Duffel integration |
 | Flight fares | API.SH Skyscanner public search; Amadeus TEST fallback | Public displayed prices are read-only and can change; Amadeus TEST is cached/limited |
-| Hotels | API.SH Skyscanner public date search; optional Amadeus TEST | Public listing availability/prices can change; no in-app booking or guarantee |
+| Hotels | API.SH Skyscanner date search + Booking.com search and exact-date room-rate lookup | Booking.com room rates are queried for the requested dates, adults and rooms; taxes, availability, cancellation and meal plan are shown only when returned. Public rates can change; no in-app booking or guarantee |
 | Indian train schedules | API.SH Indian Railways adapter (station search + trains between stations) | API.SH account has 1,000 free credits/month across supported endpoints; public timetable/indicative fares only, no seats, PNR or booking |
 | Intercity buses | BusPlease public MCP connector (live bus search, fares, seats left and booking links) | No API key/sign-in; read-only search. Seat selection and payment happen on BusPlease; inventory changes live |
-| Hotels | Tavily research + optional Amadeus TEST hotel-offer adapter | Amadeus TEST hotel inventory is limited/cached (e.g. selected test cities); live inventory/booking requires approved production supplier access |
+| Booking.com room availability | API.SH `/booking/v1/search` + `/booking/v1/hotel-rooms` | Same API.SH key; 1 credit per call; exact-date room-rate results are read-only and can change before the user opens Booking.com |
 | Weather | Open-Meteo forecast (free non-commercial tier; attribution required) | Commercial use requires a suitable plan/self-hosting |
 | Road distance/time | OSRM public demo between city-centre geocodes | Self-host OSRM or contracted routing SLA for production; driving only |
 | Attractions / POIs | Optional OpenTripMap API | Free plan is non-commercial only; check terms before commercial use |
