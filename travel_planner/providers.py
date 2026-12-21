@@ -537,6 +537,8 @@ def collect_free_travel_context(origin: str | None, destination: str,
     # Enrich a small, bounded set of Google Maps results with actual gallery photos.
     # Search thumbnails are reused first; the dedicated photos endpoint is called only when needed.
     if os.getenv("APISH_API_KEY"):
+        photo_call_records: list[dict[str, Any]] = []
+        photo_places_enriched = 0
         for category, max_photos in (("attractions", 2), ("restaurants", 1), ("cafes", 1)):
             payload = result.get(category) or {}
             if payload.get("status") != "place_results":
@@ -556,13 +558,38 @@ def collect_free_travel_context(origin: str | None, destination: str,
                     continue
                 try:
                     photo_result = search_google_maps_photos(place, destination, limit=5)
+                    photo_call_records.append({
+                        "place": place.get("name") or place.get("title"),
+                        "status": photo_result.get("status"),
+                        "credits_used": photo_result.get("credits_used"),
+                        "cached": photo_result.get("cached"),
+                    })
                     urls = photo_result.get("photo_urls") or []
                     if urls:
                         place["provider_photo_url"] = urls[0]
                         place["photo_provider"] = photo_result.get("provider")
                         place["photo_retrieved_at"] = photo_result.get("retrieved_at")
+                        photo_places_enriched += 1
                 except (requests.RequestException, ValueError, KeyError, TypeError, RuntimeError):
+                    photo_call_records.append({
+                        "place": place.get("name") or place.get("title"),
+                        "status": "provider_error",
+                        "credits_used": None,
+                    })
                     continue
+        if photo_call_records:
+            known_photo_credits = [
+                item["credits_used"] for item in photo_call_records
+                if isinstance(item.get("credits_used"), (int, float))
+            ]
+            result["google_maps_photo_enrichment"] = {
+                "provider": "API.SH Google Maps Photos",
+                "status": "completed_with_results" if photo_places_enriched else "completed_without_photos",
+                "api_calls": len(photo_call_records),
+                "credits_used": sum(known_photo_credits) if known_photo_credits else None,
+                "places_enriched": photo_places_enriched,
+                "calls": photo_call_records,
+            }
 
     # For Goa, use the exact arrival airport as an explicit reference point.
     # Never silently describe airport-to-attraction routes as hotel-to-attraction routes.
