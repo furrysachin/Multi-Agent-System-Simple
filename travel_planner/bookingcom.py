@@ -67,12 +67,13 @@ def _best_room_offer(room_payload: dict[str, Any], adults: int) -> dict[str, Any
                 continue
             total_with_taxes = offer.get("total_with_taxes")
             amount = _number(total_with_taxes)
+            tax_inclusive = amount is not None
             if amount is None:
-                # Do not treat a pre-tax base price as tax-inclusive.
+                # Keep the base amount, but never label it tax-inclusive.
                 amount = _number(offer.get("price"))
             if amount is None:
                 continue
-            candidates.append((amount, room, offer, total_with_taxes is not None))
+            candidates.append((amount, room, offer, tax_inclusive))
     if not candidates:
         return None
     amount, room, offer, tax_inclusive = min(candidates, key=lambda row: row[0])
@@ -145,12 +146,12 @@ def search_bookingcom_hotels(
                     "credits_used": rates.get("credits_used"),
                     "cached": rates.get("cached"),
                 })
-                hotel["room_rate_status"] = "available" if rates.get("available") is True else (
-                    "sold_out" if rates.get("available") is False else "rate_not_confirmed"
-                )
                 hotel["stay"] = rates.get("stay")
                 hotel["room_rates"] = rates.get("rooms") or []
                 hotel["best_room_offer"] = _best_room_offer(rates, adults) if rates.get("available") is True else None
+                hotel["room_rate_status"] = "sold_out" if rates.get("available") is False else (
+                    "available" if hotel["best_room_offer"] else "rate_not_confirmed"
+                )
                 hotel["room_rate_retrieved_at"] = rates.get("fetched_at") or rates.get("retrieved_at")
                 if hotel["best_room_offer"]:
                     enriched += 1
