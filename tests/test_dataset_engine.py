@@ -81,3 +81,17 @@ def test_train_fares_keep_class_and_mark_availability_as_historical():
     assert set(cleaned["price"]) == {450, 120}
     assert "availability_at_scrape" in cleaned.columns
     assert "availability" not in cleaned.columns
+
+
+def test_sightseeing_featured_images_and_map_urls_are_kept_only_when_http():
+    source = pd.DataFrame([
+        {"Place": "Shaniwar Wada", "City": "Pune", "Address": "Pune, Maharashtra", "Featured Image": "https://images.example.test/shaniwar.jpg", "Bing Maps URL": "https://bing.com/maps?where=shaniwar", "Latitude": 18.5196, "Longitude": 73.8553},
+        {"Place": "Unsafe Link Place", "City": "Pune", "Address": "Pune", "Featured Image": "javascript:alert(1)", "Bing Maps URL": "not-a-url", "Latitude": 18.5, "Longitude": 73.8},
+    ])
+    cleaned, _ = dataset_engine.clean_frame(source, "sightseeing")
+    first = cleaned.loc[cleaned["name"] == "Shaniwar Wada"].iloc[0]
+    second = cleaned.loc[cleaned["name"] == "Unsafe Link Place"].iloc[0]
+    assert first["image_url"].startswith("https://")
+    assert first["map_url"].startswith("https://")
+    assert second["image_url"] == ""
+    assert second["map_url"] == ""
