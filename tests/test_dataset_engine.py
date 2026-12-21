@@ -331,7 +331,7 @@ def test_route_filter_never_returns_unrelated_bus_routes(tmp_path, monkeypatch):
         "buses", "Pune Goa", origin="Pune", destination="Goa", limit=10
     )
     wrong = dataset_engine.recommend(
-        "buses", "Pune Goa", origin="Pune", destination="Goa", limit=10
+        "buses", "Pune Goa", origin="Mumbai", destination="Goa", limit=10
     )
 
     assert [row["name"] for row in correct["items"]] == ["Pune Goa Express"]
