@@ -708,12 +708,39 @@ def clean_frame(frame,category):
         "city_normalization_collision_groups":len(city_collision_keys),
         "city_normalization_collision_rows":city_collision_rows,
     }
+def _parquet_text_value(value):
+    if isinstance(value, (list, tuple, dict, set, np.ndarray)):
+        return json.dumps(value, ensure_ascii=False, default=str, sort_keys=True)
+    try:
+        if pd.isna(value):
+            return pd.NA
+    except (TypeError, ValueError):
+        pass
+    return str(value)
+
+
+def _prepare_parquet_frame(frame):
+    result = frame.copy()
+    date_columns = {
+        "departure_date", "arrival_date", "journey_date", "fare_snapshot_at",
+        "schedule_snapshot_at", "scrape_date", "check_in_date", "checkin_date",
+        "travel_date", "date", "booking_date",
+    }
+    for column in result.columns:
+        if column in date_columns and result[column].dtype == object:
+            result[column] = parse_travel_dates(result[column])
+        elif result[column].dtype == object:
+            result[column] = result[column].map(_parquet_text_value).astype("string")
+    return result
+
+
 def train_category(category):
     if category not in CATEGORIES:
         raise ValueError(f"Unknown category: {category}")
     source_audit = audit_category_sources(category, RAW)
     frame, stats = clean_frame(load_raw(category), category)
     frame = engineer_category_features(frame, category)
+    frame = _prepare_parquet_frame(frame)
     source_audit["rows_after_loader"] = stats.get("input_rows", 0)
     if category == "trains" and source_audit.get("primary_fare_source_rows") is not None:
         source_audit["loader_level_fare_rows_removed"] = max(
