@@ -1,6 +1,6 @@
 # Waypoint — Agentic AI Travel Planner
 
-[![CI](https://github.com/furrysachin/Multi-Agent-System-Simple/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/furrysachin/Multi-Agent-System-Simple/actions/workflows/tests.yml)
+[![CI](https://github.com/furrysachin/Multi-Agent-System-Simple/actions/workflows/tests.yml/badge.svg?branch=feat%2Fpremium-travel-report-ui)](https://github.com/furrysachin/Multi-Agent-System-Simple/actions/workflows/tests.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![LangGraph](https://img.shields.io/badge/Orchestration-LangGraph-1C3C3C)](https://www.langchain.com/langgraph)
