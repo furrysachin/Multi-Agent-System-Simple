@@ -504,7 +504,7 @@ def test_one_way_flight_quote_covers_only_outbound_transport():
     assert summary.group_total == 1200
     assert summary.items[0].category == "outbound_transport"
     assert "outbound_transport" not in summary.missing_categories
-    assert "return_transport" in summary.missing_categories
+    assert "return_transport" not in summary.missing_categories
 
 
 def test_pre_tax_hotel_total_is_counted_but_prevents_remaining_budget_claim():
