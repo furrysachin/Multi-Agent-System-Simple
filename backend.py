@@ -349,11 +349,26 @@ def budget_reconcile_agent(state: TravelState):
 
 
 def _writer_safe_card(card: dict) -> dict:
-    """Keep factual display fields while keeping raw URLs, images and map geometry out of LLM prose."""
-    hidden = {"image_url", "booking_url", "website", "source_url", "directions_url",
-              "route_geometry", "latitude", "longitude", "provider", "source",
-              "photo_provider", "source_fetched_at", "cached", "confidence"}
-    return {key: value for key, value in card.items() if key not in hidden and value not in (None, "", [], {})}
+    """Recursively keep factual display fields while excluding links, photos and internal metadata."""
+    hidden = {
+        "image_url", "booking_url", "website", "source_url", "directions_url",
+        "url", "link", "photo", "photo_url", "photo_urls", "photos", "photos_sample",
+        "images", "thumbnail", "thumbnail_url", "provider_photo_url",
+        "route_geometry", "latitude", "longitude", "lat", "lng", "lon",
+        "provider", "source", "photo_provider", "source_fetched_at", "cached", "confidence",
+    }
+
+    def clean(value):
+        if isinstance(value, dict):
+            return {
+                key: clean(item) for key, item in value.items()
+                if key not in hidden and item not in (None, "", [], {})
+            }
+        if isinstance(value, list):
+            return [clean(item) for item in value if item not in (None, "", [], {})]
+        return value
+
+    return clean(card)
 
 
 def _writer_safe_transport(payload: object, item_keys: tuple[str, ...]) -> dict:
