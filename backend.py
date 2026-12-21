@@ -277,6 +277,20 @@ def budget_reconcile_agent(state: TravelState):
             if item.scope == "per_person":
                 group_amount = item.amount * context.get("travelers", 1)
             lines.append(f"- {item.category}: {item.description}; {item.currency} {item.amount:,.2f} ({item.scope}; group contribution {group_amount:,.2f}; {item.evidence}). Source: {item.source_url or 'provider result without a direct URL'}.")
+    food_payload = provider.get("indiarestros_restaurants") or {}
+    food_references = []
+    for place in food_payload.get("places") or []:
+        if not isinstance(place, dict):
+            continue
+        name = place.get("name") or "Restaurant"
+        if place.get("cost_for_two") is not None:
+            food_references.append(f"- {name}: provider-listed cost for two INR {place.get('cost_for_two')} (not a full-trip food total).")
+        for dish in (place.get("menu_items") or [])[:3]:
+            if isinstance(dish, dict) and isinstance(dish.get("price"), (int, float)):
+                food_references.append(f"- {name} — {dish.get('name')}: INR {dish.get('price')} (published menu item; date {dish.get('menu_date') or 'not returned'}).")
+    if food_references:
+        lines.append("Food price references (not added to the trip subtotal):")
+        lines.extend(food_references[:12])
     lines.append("Missing required categories: " + (", ".join(summary.missing_categories) if summary.missing_categories else "none") + ".")
     if summary.complete and summary.remaining is not None:
         lines.append(f"Remaining after all required sourced costs: {summary.currency} {summary.remaining:,.2f}.")
