@@ -342,14 +342,23 @@ function renderHotelCards(container, hotels) {
       hotel.room_rate_status === 'public_displayed_offer' ? 'Public displayed offer; availability can change' : null;
     const taxLabel = hotel.tax_status === 'tax_inclusive' ? 'taxes included' :
       hotel.tax_status === 'tax_excluded' ? 'taxes/fees not included' : null;
+    const sourceText = String(hotel.booking_provider || hotel.provider || '');
+    const source = /booking\\.com/i.test(sourceText) ? 'Booking.com' :
+      /skyscanner/i.test(sourceText) ? 'Skyscanner' : '';
+    const retrieved = hotel.source_fetched_at && !Number.isNaN(Date.parse(hotel.source_fetched_at))
+      ? 'Source updated: ' + new Date(hotel.source_fetched_at).toLocaleString() : null;
     const details = [
       hotel.area,
+      hotel.check_in && hotel.check_out ? 'Stay: ' + hotel.check_in + ' to ' + hotel.check_out : null,
       hotel.price ? (hotel.price_label || 'Displayed price') + ': ' + hotel.price + (taxLabel ? ' (' + taxLabel + ')' : '') : null,
       hotel.rating,
       rateStatus,
       hotel.room_name,
       hotel.free_cancellation === true ? 'Free cancellation' : null,
-      hotel.meal_plan
+      hotel.meal_plan,
+      source ? 'Source: ' + source : null,
+      retrieved,
+      hotel.cached === true ? 'Cached provider result' : null
     ].filter(Boolean);
     if (details.length) {
       const meta = document.createElement('p');
@@ -393,7 +402,11 @@ function createPlaceCard(place) {
   const name = document.createElement('h4');
   name.textContent = place.name || 'Place';
   body.append(name);
-  const meta = [place.category, place.cuisine, place.address];
+  const sourceText = String(place.source || '');
+  const source = /google maps/i.test(sourceText) ? 'Google Maps' :
+    /indiarestros/i.test(sourceText) ? 'IndiaRestros' :
+    /booking\\.com/i.test(sourceText) ? 'Booking.com' : '';
+  const meta = [place.category, place.cuisine, place.address, source ? 'Source: ' + source : null];
   if (place.rating !== null && place.rating !== undefined) meta.push('Rating ' + place.rating);
   if (place.reviews !== null && place.reviews !== undefined) meta.push(String(place.reviews) + ' reviews');
   if (place.open_status) meta.push(String(place.open_status));
