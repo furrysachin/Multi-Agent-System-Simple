@@ -668,7 +668,7 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
 def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
     """Normalize only provider-returned Google Maps places; never invent coordinates or photos."""
     cards: list[dict] = []
-    for category in ("attractions", "cafes", "restaurants", "indiarestros_restaurants", "airports", "railway_stations"):
+    for category in ("attractions", "cafes", "restaurants", "indiarestros_restaurants", "bookingcom_attractions", "airports", "railway_stations"):
         payload = provider_context.get(category) or {}
         if payload.get("status") != "place_results":
             continue
@@ -695,7 +695,7 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 lat = lon = None
             photos = place.get("photos") or place.get("images") or place.get("photos_sample") or []
             photo = (
-                place.get("provider_photo_url") or place.get("photo_url") or place.get("thumbnail")
+                place.get("provider_photo_url") or place.get("photo_url") or place.get("image_url") or place.get("thumbnail")
                 or place.get("thumbnail_url") or place.get("image") or place.get("image_url")
             )
             if not photo and isinstance(photos, list) and photos:
@@ -716,7 +716,7 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
                           quote(str(lat) + "," + str(lon)) if lat is not None else
                           "https://www.google.com/maps/search/?api=1&query=" + quote(str(name) + " " + str(payload.get("destination") or "")))
             cards.append({
-                "name": str(name), "category": "restaurant" if category == "indiarestros_restaurants" else (category[:-1] if category.endswith("s") else category),
+                "name": str(name), "category": ("restaurant" if category == "indiarestros_restaurants" else "activity" if category == "bookingcom_attractions" else (category[:-1] if category.endswith("s") else category)),
                 "address": address, "latitude": lat, "longitude": lon, "image_url": photo,
                 "rating": rating, "reviews": reviews, "website": website,
                 "open_status": place.get("open_status") or place.get("opening_status"),
@@ -733,6 +733,9 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 "menu_items": place.get("menu_items") or [], "cost_for_two": place.get("cost_for_two"),
                 "cuisine": place.get("cuisine"), "source_url": place.get("url"),
                 "menu_updated": place.get("menu_updated") or place.get("updated"), "confidence": place.get("confidence"),
+                "ticket_price": place.get("price"), "ticket_currency": place.get("currency"),
+                "activity_duration": place.get("duration"), "free_cancellation": place.get("free_cancellation"),
+                "activity_labels": place.get("labels") or [],
                 "cached": payload.get("cached"), "source_fetched_at": payload.get("source_fetched_at"),
             })
             if len(cards) >= 24:
