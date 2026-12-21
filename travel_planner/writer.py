@@ -142,6 +142,9 @@ def invoke_freemodel_writer(messages, *, api_key: str, base_url: str,
                 message = choices[0].get("message") or {}
                 content = extract_writer_text(message.get("content") if isinstance(message, dict) else None)
                 if not content:
+                    if retry == 0:
+                        pause(1.0)
+                        continue
                     errors.append((model_name, "empty_answer"))
                     break
                 usage = payload.get("usage")
