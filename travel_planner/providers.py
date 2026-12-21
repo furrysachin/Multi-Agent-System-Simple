@@ -19,6 +19,8 @@ from typing import Any
 import requests
 from dotenv import load_dotenv
 
+from travel_planner.indiarestros import search_restaurants as search_indiarestros_restaurants, search_dishes as search_indiarestros_dishes
+
 load_dotenv()
 TIMEOUT = (3.05, 12)
 UA = os.getenv("TRAVEL_ASSISTANT_USER_AGENT", "AgenticTravelPlanner/1.0 (portfolio project)")
@@ -513,6 +515,8 @@ def collect_free_travel_context(origin: str | None, destination: str,
         "google_maps_route": lambda: get_google_maps_route(origin, destination) if origin and os.getenv("APISH_API_KEY") else {"status": "not_configured" if origin else "not_requested", "provider": "API.SH Google Maps"},
         "cafes": lambda: search_google_maps_places(destination, "cafes"),
         "restaurants": lambda: search_google_maps_places(destination, "restaurants"),
+        "indiarestros_restaurants": lambda: search_indiarestros_restaurants(destination, limit=16),
+        "indiarestros_dishes": lambda: search_indiarestros_dishes(destination, limit=40),
         "attractions": lambda: search_google_maps_places(destination, "tourist attractions"),
         "airports": lambda: search_google_maps_places(destination, "airports"),
         "railway_stations": lambda: search_google_maps_places(destination, "railway stations"),
@@ -534,6 +538,18 @@ def collect_free_travel_context(origin: str | None, destination: str,
         for future in as_completed(futures):
             name, value = future.result()
             result[name] = value
+    # Prefer real IndiaRestros menu/restaurant photos where present; never substitute stock images.
+    india_food = result.get("indiarestros_restaurants") or {}
+    india_dishes = result.get("indiarestros_dishes") or {}
+    if india_food.get("status") == "place_results":
+        dishes_by_restaurant: dict[str, list[dict[str, Any]]] = {}
+        for dish in india_dishes.get("dishes") or []:
+            restaurant_name = str(dish.get("restaurant_name") or "").casefold().strip()
+            if restaurant_name:
+                dishes_by_restaurant.setdefault(restaurant_name, []).append(dish)
+        for place in india_food.get("places") or []:
+            if isinstance(place, dict):
+                place["menu_items"] = dishes_by_restaurant.get(str(place.get("name") or "").casefold().strip(), [])[:8]
     # Enrich a small, bounded set of Google Maps results with actual gallery photos.
     # Search thumbnails are reused first; the dedicated photos endpoint is called only when needed.
     if os.getenv("APISH_API_KEY"):
