@@ -580,6 +580,37 @@ def collect_free_travel_context(origin: str | None, destination: str,
         for future in as_completed(futures):
             name, value = future.result()
             result[name] = value
+    # If a locality text search misses Booking.com supply, retry around the exact
+    # airport coordinates returned by Google Maps; never guess the search center.
+    booking_payload = result.get("bookingcom_hotels") or {}
+    if destination_iata == "GOI" and booking_payload.get("status") == "no_hotels_found" and os.getenv("APISH_API_KEY"):
+        airport_rows = (result.get("airports") or {}).get("places") or []
+        airport = next((
+            row for row in airport_rows if isinstance(row, dict)
+            and "international airport" in str(row.get("name") or row.get("title") or "").casefold()
+        ), None)
+        if airport:
+            gps = airport.get("gps_coordinates") or airport.get("coordinates") or airport.get("location") or {}
+            if isinstance(gps, dict):
+                lat = gps.get("latitude", gps.get("lat"))
+                lon = gps.get("longitude", gps.get("lng", gps.get("lon")))
+            else:
+                lat = airport.get("latitude", airport.get("lat"))
+                lon = airport.get("longitude", airport.get("lng", airport.get("lon")))
+            try:
+                nearby = search_bookingcom_hotels(
+                    "within 15 km of Goa International Airport (Dabolim)",
+                    departure_date, effective_return_date, travelers, 1, "INR", 12, 4,
+                    latitude=float(lat), longitude=float(lon), radius=15,
+                )
+                if nearby.get("status") == "hotel_results":
+                    nearby["search_center"] = airport.get("name") or airport.get("title")
+                    nearby["search_radius_km"] = 15
+                    nearby["search_method"] = "provider-coordinate radius search"
+                    result["bookingcom_hotels"] = nearby
+            except (requests.RequestException, ValueError, KeyError, TypeError, RuntimeError):
+                pass
+
     # Prefer real IndiaRestros menu/restaurant photos where present; never substitute stock images.
     india_food = result.get("indiarestros_restaurants") or {}
     india_dishes = result.get("indiarestros_dishes") or {}
