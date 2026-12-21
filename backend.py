@@ -54,6 +54,9 @@ class TravelState(TypedDict, total=False):
     request_context: dict
     flight_results: object
     accommodation_results: object
+    train_results: object
+    bus_results: object
+    cab_results: object
     transport_results: object
     food_results: object
     sightseeing_results: object
