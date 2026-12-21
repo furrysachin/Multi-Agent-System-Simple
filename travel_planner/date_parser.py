@@ -81,6 +81,19 @@ def extract_trip_dates(query: str, reference_date: date | None = None) -> list[s
             break
     return [item.isoformat() for item in resolved]
 
+_ARROW_ROUTE_PATTERN = re.compile(
+    r"\\bfrom\\s+([A-Za-z][A-Za-z .'-]*?)\\s*(?:→|->|–>|—>)\\s*"
+    r"([A-Za-z][A-Za-z .'-]*?)(?=\\s+(?:on|for|with|return|round|budget|under|including|trip|travel|plan|banao)\\b|[,|?.!]|$)",
+    re.IGNORECASE,
+)
+_ARROW_NATURAL_ROUTE_PATTERN = re.compile(
+    r"^\\s*(?:plan\\s+(?:a\\s+)?(?:\\d+\\s*[- ]?\\s*days?\\s+)?(?:trip\\s+)?|"
+    r"(?:\\d+\\s*[- ]?\\s*days?\\s+(?:trip\\s+)?)?)?"
+    r"([A-Za-z][A-Za-z .'-]*?)\\s*(?:→|->|–>|—>)\\s*"
+    r"([A-Za-z][A-Za-z .'-]*?)(?=\\s+(?:on|for|with|return|round|budget|under|including|trip|travel)\\b|[,|?.!]|$)",
+    re.IGNORECASE,
+)
+
 _ROUTE_PATTERN = re.compile(
     r"\bfrom\s+([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
     r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including|from|trip|travel|banao|plan)\b|[,?.!]|$)",
@@ -102,7 +115,11 @@ _ANYWHERE_ROUTE_PATTERN = re.compile(
 def extract_city_route(query: str) -> tuple[str, str] | None:
     """Extract routes from 'from X to Y', natural 'X to Y', and Hinglish prompts."""
     query = query or ""
-    match = _ROUTE_PATTERN.search(query)
+    match = _ARROW_ROUTE_PATTERN.search(query)
+    if not match:
+        match = _ARROW_NATURAL_ROUTE_PATTERN.search(query)
+    if not match:
+        match = _ROUTE_PATTERN.search(query)
     if not match:
         match = _NATURAL_ROUTE_PATTERN.search(query)
     if not match:
