@@ -523,3 +523,20 @@ def test_load_raw_discovers_supported_files_in_nested_category_directories(tmp_p
 
     assert len(loaded) == 1
     assert loaded.iloc[0]["name"] == "Nested Hotel"
+
+
+
+def test_parquet_persistence_preserves_mixed_optional_discount_metadata(tmp_path):
+    source = pd.DataFrame({
+        "name": ["Hotel A", "Hotel B", "Hotel C"],
+        "price": [1800, 2200, 2500],
+        "discount": [65, "65%", "Flat ₹500"],
+        "discount_percentage": [65.0, "65%", None],
+    })
+    safe = dataset_engine._prepare_parquet_frame(source)
+    path = tmp_path / "hotels.parquet"
+    safe.to_parquet(path, index=False)
+    loaded = pd.read_parquet(path)
+
+    assert loaded["discount"].tolist() == ["65", "65%", "Flat ₹500"]
+    assert loaded["price"].tolist() == [1800, 2200, 2500]
