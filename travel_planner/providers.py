@@ -20,7 +20,7 @@ import requests
 from dotenv import load_dotenv
 
 from travel_planner.indiarestros import search_restaurants as search_indiarestros_restaurants, search_dishes as search_indiarestros_dishes
-from travel_planner.bookingcom import search_bookingcom_hotels
+from travel_planner.bookingcom import search_bookingcom_hotels, search_bookingcom_attractions
 
 load_dotenv()
 TIMEOUT = (3.05, 12)
@@ -550,6 +550,7 @@ def collect_free_travel_context(origin: str | None, destination: str,
         "public_flight_fares": lambda: search_public_flight_fares(origin_iata, destination_iata, departure_date, effective_return_date, travelers),
         "public_hotel_offers": lambda: search_public_hotel_offers(destination, departure_date, effective_return_date, travelers),
         "bookingcom_hotels": lambda: search_bookingcom_hotels(bookingcom_destination, departure_date, effective_return_date, travelers, 1, "INR", 12, 4),
+        "bookingcom_attractions": lambda: search_bookingcom_attractions("Goa" if destination_iata == "GOI" else destination, limit=20),
         "indian_trains": lambda: search_indian_trains(origin, rail_destination, departure_date),
         "indian_return_trains": lambda: search_indian_trains(rail_destination, origin, effective_return_date) if effective_return_date else {"status": "not_requested", "provider": "API.SH Indian Railways"},
         "weather": lambda: get_weather(destination),
