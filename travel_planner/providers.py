@@ -185,8 +185,9 @@ def _apish_get(path: str, params: dict) -> dict:
     key = os.getenv("APISH_API_KEY")
     if not key:
         raise RuntimeError("APISH_API_KEY is not configured.")
+    # Keep provider calls bounded; the collector runs independent requests concurrently.
     response = SESSION.get("https://api.api.sh" + path, params=params,
-                          headers={"x-api-key": key}, timeout=(5, 120))
+                          headers={"x-api-key": key}, timeout=(3.05, 15))
     response.raise_for_status()
     return response.json()
 
@@ -664,10 +665,11 @@ def collect_free_travel_context(origin: str | None, destination: str,
                 place["menu_items"] = (existing_menu + dish_menu)[:8]
                 place["menu_updated"] = place.get("menu_updated") or next((dish.get("menu_date") for dish in place["menu_items"] if dish.get("menu_date")), place.get("updated"))
     # Enrich a small, bounded set of Google Maps results with actual gallery photos.
-    # Search thumbnails are reused first; the dedicated photos endpoint is called only when needed.
+    # Search thumbnails are reused first; missing photo lookups run concurrently with bounded timeouts.
     if os.getenv("APISH_API_KEY"):
         photo_call_records: list[dict[str, Any]] = []
         photo_places_enriched = 0
+        photo_tasks: list[tuple[str, dict[str, Any]]] = []
         for category, max_photos in (("attractions", 4), ("restaurants", 2), ("cafes", 2), ("indiarestros_restaurants", 2)):
             payload = result.get(category) or {}
             if payload.get("status") != "place_results":
@@ -684,28 +686,30 @@ def collect_free_travel_context(origin: str | None, destination: str,
                 )
                 if existing:
                     place["provider_photo_url"] = existing
-                    continue
-                try:
-                    photo_result = search_google_maps_photos(place, destination, limit=5)
-                    photo_call_records.append({
-                        "place": place.get("name") or place.get("title"),
-                        "status": photo_result.get("status"),
-                        "credits_used": photo_result.get("credits_used"),
-                        "cached": photo_result.get("cached"),
-                    })
-                    urls = photo_result.get("photo_urls") or []
-                    if urls:
-                        place["provider_photo_url"] = urls[0]
-                        place["photo_provider"] = photo_result.get("provider")
-                        place["photo_retrieved_at"] = photo_result.get("retrieved_at")
-                        photo_places_enriched += 1
-                except (requests.RequestException, ValueError, KeyError, TypeError, RuntimeError):
-                    photo_call_records.append({
-                        "place": place.get("name") or place.get("title"),
-                        "status": "provider_error",
-                        "credits_used": None,
-                    })
-                    continue
+                else:
+                    photo_tasks.append((category, place))
+
+        def fetch_one_photo(task: tuple[str, dict[str, Any]]) -> tuple[dict[str, Any], dict[str, Any]]:
+            _, place = task
+            try:
+                return place, search_google_maps_photos(place, destination, limit=5)
+            except (requests.RequestException, ValueError, KeyError, TypeError, RuntimeError):
+                return place, {"status": "provider_error", "provider": "API.SH Google Maps Photos"}
+
+        with ThreadPoolExecutor(max_workers=5) as photo_pool:
+            for place, photo_result in photo_pool.map(fetch_one_photo, photo_tasks):
+                photo_call_records.append({
+                    "place": place.get("name") or place.get("title"),
+                    "status": photo_result.get("status"),
+                    "credits_used": photo_result.get("credits_used"),
+                    "cached": photo_result.get("cached"),
+                })
+                urls = photo_result.get("photo_urls") or []
+                if urls:
+                    place["provider_photo_url"] = urls[0]
+                    place["photo_provider"] = photo_result.get("provider")
+                    place["photo_retrieved_at"] = photo_result.get("retrieved_at")
+                    photo_places_enriched += 1
         if photo_call_records:
             known_photo_credits = [
                 item["credits_used"] for item in photo_call_records
