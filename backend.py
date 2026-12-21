@@ -221,7 +221,7 @@ def budget_agent(state: TravelState):
     )
     envelope = planning_envelopes(budget, currency) if budget is not None else {}
     envelope_text = (
-        " Planning envelopes (targets only, NOT provider quotes): "
+        " Planning envelopes (targets only, not observed travel prices): "
         + "; ".join(f"{label}: {currency} {amount:,.0f}" for label, amount in envelope.items())
         + ". Revise these targets when verified fares and stay prices arrive."
         if envelope else ""
@@ -230,7 +230,7 @@ def budget_agent(state: TravelState):
         "budget_results": (
             f"User-stated total group budget: {budget} {currency}." if budget is not None else "No total budget supplied."
         ) + f" Travelers: {context.get('travelers', 1)}. "
-          + "No provider-verified cost lines are available yet; do not calculate a remaining balance. "
+          + "No date-specific live cost lines are available; do not calculate a remaining balance. "
           + "Missing cost categories: " + ", ".join(summary.missing_categories) + "."
           + envelope_text,
         "budget_summary": {
@@ -289,7 +289,7 @@ def _writer_safe_card(card: dict) -> dict:
 
 
 def _writer_safe_nested(value: object):
-    """Allow only display-safe nested transport fields; never pass raw URLs or provider objects."""
+    """Allow only display-safe nested transport fields; never pass raw URLs or internal objects."""
     if isinstance(value, dict):
         allowed = {
             "name", "display_name", "airport", "station", "city", "iata", "code",
@@ -311,7 +311,7 @@ def _writer_safe_nested(value: object):
 
 
 def _writer_safe_transport(payload: object, item_keys: tuple[str, ...]) -> dict:
-    """Project provider transport payloads onto a small set of user-facing fields."""
+    """Project structured transport data onto a small set of user-facing fields."""
     if not isinstance(payload, dict):
         return {}
     result = {
@@ -405,13 +405,13 @@ OUTPUT CONTRACT:
   ## 11. Sources and Verification
 - State dates, inclusive calendar days, nights, traveller count and the user-provided budget accurately.
 - Write a useful dated itinerary for every calendar day. Use only named attractions and restaurants in the evidence. Where evidence has no named stop, use practical time blocks such as arrival, check-in, rest, meal break and transfer buffer; do not invent venues.
-- Mention only transport options actually present in the structured evidence. Separate outbound from return. For a round-trip flight itinerary, its first leg is outbound and its second leg is return; never split one round-trip fare into invented per-leg prices. Include provider-returned booking-site names and quote age/time where present. Flight, train, bus and cab rows are historical dataset examples only. Never imply current schedules, fares, seat availability or bookability.
+- Mention only transport options actually present in the structured evidence. Separate outbound from return. For a round-trip flight itinerary, its first leg is outbound and its second leg is return; never split one round-trip fare into invented per-leg prices. Include a dataset source URL only when the row contains a valid source link. Flight, train, bus and cab rows are historical dataset examples only. Never imply current schedules, fares, seat availability or bookability.
 - Mention only hotels present in the evidence. Do not call a listing an available room unless the evidence explicitly says so. Hotel prices are historical dataset observations, not exact-date room quotes; do not multiply them into a current stay total.
 - Mention only places present in the evidence. Ratings, ticket prices and restaurant prices must be copied only when present in matching dataset rows. Do not invent image URLs, coordinates, opening hours or distances.
 - Use only numeric prices present in local dataset rows and label them as historical dataset values. Never claim they are current. Do not create estimates, allocations, averages, totals or remaining budget from missing categories. The budget evidence contains one selected transport plan; never add alternative flight, train and bus options together. Show the user-provided group budget and per-person budget if supplied. If a hotel line says its total is before taxes/fees, preserve that qualification. Never calculate a trip total or remaining balance from historical samples. Show a remaining balance only when the budget evidence marks it complete.
 - Do not output raw URLs, raw JSON, code blocks, API payloads, citation counters, source dumps, model names, API gateway labels, diagnostics, "not available", "not provided", "not verified", "unknown", or generic fallback disclaimers. Missing fields must simply be omitted.
 - In Sources and Verification, state that results came from local downloaded datasets and show dataset snapshot caveats.
-- Do not output Markdown image embeds or HTML image tags. The client renders the exact provider photo on the matching structured hotel/place card.
+- Do not output Markdown image embeds or HTML image tags. The client renders a source image only when an actual image URL exists in the matching dataset row.
 - Do not claim that the map, a photo, a booking or a ticket exists unless the structured evidence supports it. The client renders local-dataset cards, source images and coordinates only when those fields exist in downloaded rows.
 - Keep the language polished, concise and specific. No generic filler, no duplicated facts, no extra sections and no text outside the report.
 """
