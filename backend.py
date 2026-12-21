@@ -291,6 +291,17 @@ def budget_reconcile_agent(state: TravelState):
     if food_references:
         lines.append("Food price references (not added to the trip subtotal):")
         lines.extend(food_references[:12])
+    activity_payload = provider.get("bookingcom_attractions") or {}
+    ticket_references = []
+    for activity in activity_payload.get("places") or []:
+        if not isinstance(activity, dict) or activity.get("price") is None:
+            continue
+        ticket_references.append(
+            f"- {activity.get('name')}: {activity.get('currency') or 'provider currency'} {activity.get('price')} (listed ticket price; date/slot availability not confirmed; not added to trip subtotal)."
+        )
+    if ticket_references:
+        lines.append("Activity ticket price references (not added to the trip subtotal):")
+        lines.extend(ticket_references[:8])
     lines.append("Missing required categories: " + (", ".join(summary.missing_categories) if summary.missing_categories else "none") + ".")
     if summary.complete and summary.remaining is not None:
         lines.append(f"Remaining after all required sourced costs: {summary.currency} {summary.remaining:,.2f}.")
