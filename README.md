@@ -55,7 +55,7 @@ The graph uses parallel research branches to reduce wall-clock time and one fina
 | Booking.com room availability | API.SH `/booking/v1/search` + `/booking/v1/hotel-rooms` | Same API.SH key; 1 credit per call; exact-date room-rate results are read-only and can change before the user opens Booking.com |
 | Weather | Open-Meteo forecast (free non-commercial tier; attribution required) | Commercial use requires a suitable plan/self-hosting |
 | Road distance/time | OSRM public demo between city-centre geocodes | Self-host OSRM or contracted routing SLA for production; driving only |
-| Attractions / POIs | Optional OpenTripMap API | Free plan is non-commercial only; check terms before commercial use |
+| Attractions, tours and tickets | Google Maps places + API.SH Booking.com attractions (listed price/photos/duration) + optional OpenTripMap POIs | Booking.com ticket prices are public listings, not date/slot-specific availability; OpenTripMap free tier is non-commercial only |
 | Local places, photos and driving directions | API.SH Google Maps search/photos/Distance Matrix | 1,000 free credits/month per API.SH account; Google Maps endpoints consume credits per call. Public listings/photos and driving estimates are read-only; confirm hours/traffic.
 | Interactive map tiles | Leaflet + OpenStreetMap standard tiles | No API key for light interactive use; show © OpenStreetMap contributors, use the exact tile URL, honour caching and usage policy; no SLA.
 | Route geometry | OSRM public demo using exact provider coordinates | No key, but demo has no production SLA; driving routes only. Use a self-hosted/contracted router for production traffic |
