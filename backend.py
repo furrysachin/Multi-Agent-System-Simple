@@ -377,11 +377,13 @@ def _writer_safe_nested(value: object):
     if isinstance(value, dict):
         allowed = {
             "name", "display_name", "airport", "station", "city", "iata", "code",
-            "origin", "destination", "from", "to", "airline", "carrier", "flight_number",
-            "departure_date", "arrival_date", "time", "scheduled", "local",
-            "departure_time", "arrival_time", "duration", "legs", "segments",
-            "outbound", "return", "itinerary", "amount", "value", "currency",
-            "formatted", "text", "terminal",
+            "origin", "destination", "from", "to", "airline", "airlines", "carrier",
+            "operated_by", "flight_number", "departure_date", "arrival_date",
+            "departure", "arrival", "time", "scheduled", "local", "departure_time",
+            "arrival_time", "duration", "duration_minutes", "stops", "legs", "segments",
+            "outbound", "return", "itinerary", "offers", "booking_sites", "price_formatted",
+            "quote_time", "quote_age_minutes", "amount", "value", "currency", "formatted",
+            "text", "terminal",
         }
         return {
             key: _writer_safe_nested(item) for key, item in value.items()
@@ -399,7 +401,7 @@ def _writer_safe_transport(payload: object, item_keys: tuple[str, ...]) -> dict:
     result = {
         key: payload[key] for key in (
             "origin", "destination", "departure_date",
-            "return_date", "journey_date", "currency",
+            "return_date", "journey_date", "currency", "complete", "cached", "fetched_at",
         ) if payload.get(key) not in (None, "", [], {})
     }
     fields = (
@@ -407,7 +409,8 @@ def _writer_safe_transport(payload: object, item_keys: tuple[str, ...]) -> dict:
         "train_number", "departure", "arrival", "departure_time", "arrival_time",
         "duration", "price", "fare", "currency", "seats_left",
         "from", "to", "origin", "destination", "departure_station", "arrival_station",
-        "legs", "segments", "outbound", "return", "itinerary",
+        "legs", "segments", "outbound", "return", "itinerary", "offers",
+        "price_formatted", "quote_time", "quote_age_minutes",
     )
     for key in item_keys:
         rows = payload.get(key)
