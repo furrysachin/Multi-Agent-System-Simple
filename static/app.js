@@ -315,7 +315,8 @@ function renderFlightCards(container, flights) {
     if (!location) return '';
     const name = location.name || location.city || '';
     const code = location.code || '';
-    return name && code && !String(name).includes('(' + code + ')')
+    return name && code && String(name).toUpperCase() !== String(code).toUpperCase() &&
+      !String(name).includes('(' + code + ')')
       ? String(name) + ' (' + code + ')' : String(name || code);
   };
   const timeText = (value) => {
