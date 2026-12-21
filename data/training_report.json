@@ -1,0 +1,125 @@
+[
+  {
+    "category": "hotels",
+    "status": "trained",
+    "rows": 5743,
+    "cleaning": {
+      "input_rows": 6683,
+      "output_rows": 5743,
+      "missing_names_removed": 0,
+      "duplicates_removed": 940,
+      "missing_prices": 4079,
+      "missing_ratings": 2290,
+      "missing_coordinates": 1746
+    },
+    "price_model_evaluation": {
+      "mae": 1165.85,
+      "rmse": 1539.62,
+      "test_rows": 333,
+      "training_sample_rows": 1664
+    }
+  },
+  {
+    "category": "flights",
+    "status": "trained",
+    "rows": 5052,
+    "cleaning": {
+      "input_rows": 300153,
+      "output_rows": 5052,
+      "missing_names_removed": 0,
+      "duplicates_removed": 295101,
+      "missing_prices": 0,
+      "missing_ratings": 5052,
+      "missing_coordinates": 5052
+    },
+    "price_model_evaluation": {
+      "mae": 7375.85,
+      "rmse": 10667.22,
+      "test_rows": 1011,
+      "training_sample_rows": 5052
+    }
+  },
+  {
+    "category": "trains",
+    "status": "trained",
+    "rows": 4198,
+    "cleaning": {
+      "input_rows": 4198,
+      "output_rows": 4198,
+      "missing_names_removed": 0,
+      "duplicates_removed": 0,
+      "missing_prices": 2847,
+      "missing_ratings": 4198,
+      "missing_coordinates": 4198
+    },
+    "price_model_evaluation": {
+      "mae": 720.68,
+      "rmse": 927.22,
+      "test_rows": 271,
+      "training_sample_rows": 1351
+    }
+  },
+  {
+    "category": "buses",
+    "status": "trained",
+    "rows": 1765,
+    "cleaning": {
+      "input_rows": 31838,
+      "output_rows": 1765,
+      "missing_names_removed": 0,
+      "duplicates_removed": 30073,
+      "missing_prices": 9,
+      "missing_ratings": 0,
+      "missing_coordinates": 1765
+    },
+    "price_model_evaluation": {
+      "mae": 584.63,
+      "rmse": 846.94,
+      "test_rows": 352,
+      "training_sample_rows": 1756
+    }
+  },
+  {
+    "category": "food",
+    "status": "trained",
+    "rows": 8588,
+    "cleaning": {
+      "input_rows": 8653,
+      "output_rows": 8588,
+      "missing_names_removed": 1,
+      "duplicates_removed": 64,
+      "missing_prices": 338,
+      "missing_ratings": 0,
+      "missing_coordinates": 494
+    },
+    "price_model_evaluation": {
+      "mae": 238.37,
+      "rmse": 323.57,
+      "test_rows": 1650,
+      "training_sample_rows": 8250
+    }
+  },
+  {
+    "category": "sightseeing",
+    "status": "trained",
+    "rows": 1840,
+    "cleaning": {
+      "input_rows": 2003,
+      "output_rows": 1840,
+      "missing_names_removed": 4,
+      "duplicates_removed": 159,
+      "missing_prices": 1840,
+      "missing_ratings": 492,
+      "missing_coordinates": 323
+    },
+    "price_model_evaluation": null
+  },
+  {
+    "category": "cabs",
+    "status": "no_dataset",
+    "cleaning": {
+      "input_rows": 0,
+      "output_rows": 0
+    }
+  }
+]

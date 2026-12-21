@@ -13,3 +13,6 @@ models/travel/*
 !models/travel/.gitkeep
 
 data/training_report.json
+
+# Allow cleaned travel datasets
+!data/processed/*.parquet

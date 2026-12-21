@@ -21,45 +21,280 @@ DATA_ROOT=Path(os.getenv("TRAVEL_DATA_DIR", str(ROOT/"data"))).expanduser().reso
 RAW=DATA_ROOT/"raw"; PROCESSED=DATA_ROOT/"processed"; MODELS=DATA_ROOT/"models"/"travel"
 CATEGORIES=("hotels","flights","trains","buses","food","sightseeing")
 ALIASES={
-"name":["name","hotel_name","property_name","restaurant_name","train_name","place_name","place","attraction","bus_name","operator","bus_type","route_name","route","airline","vehicle_type","service_type","title"],
+"name":["name","hotel_name","property_name","restaurant_name","train_name","trainname","place_name","place","attraction","bus_name","operator","bus_type","route_name","route","airline","cab_type","vehicle_type","service_type","title"],
 "city":["city","city_y","destination_city","source_city","location_city","place","state"],
 "location":["address","locality","location","area","destination","station_name","source_station","destination_station","pickup_location"],
-"price":["price","fare","ticket_price","entry_fee","entrance_fee","admission_fee","cost","approx_cost_for_two","average_cost_for_two","price_per_night","hotel_price","avg_price","fare_amount","fare_inr","fare_min","fare_max","total_fare","base_fare","amount"],
+"price":["price","fare","ticket_price","entry_fee","entrance_fee","admission_fee","cost","approx_cost_for_two","average_cost_for_two","price_per_night","hotel_price","avg_price","fare_amount","fare_inr","fare_min","fare_max","total_fare","totalfare","base_fare","basefare","amount"],
 "rating":["rating","aggregate_rating","review_scores_rating","site_review_rating","star_rating","hotel_rating","hotel_star_rating"],
 "latitude":["latitude","lat"],"longitude":["longitude","lon","lng"],
-"map_url":["map_url","bing_maps_url","maps_url"],
-"image_url":["image_url","imageurl","image_link","featured_image","image","photo","photo_url","thumbnail","picture"],
+"map_url":["map_url","bing_maps_url","maps_url","map_of_place"],
+"image_url":["image_url","imageurl","image_link","featured_image","image","photo","photo_url","thumbnail","picture","image_of_place"],
 "booking_url":["booking_url","url","website","link","pageurl","property_url","property_page_url"],
 "category":["category","type","cuisine","cuisines","amenities","hotel_facilities","bus_type","description","hotel_description","features","transport_type","class","train_class","class_name"],
-"origin":["origin","source_city","from_city","departure_city","source","from_station_name","source_station_name"],"destination":["destination","destination_city","to_city","arrival_city","drop_location","to_station_name","destination_station_name"],
+"origin":["origin","source_city","from_city","departure_city","source","from_station_name","source_station_name","station_from","stationfrom","fromstncode"],"destination":["destination","destination_city","to_city","arrival_city","drop_location","to_station_name","destination_station_name","station_to"],
 "operator":["operator","airline","bus_operator","carrier"],"departure_time":["departure_time","departure"],"arrival_time":["arrival_time","arrival"],
-"duration":["duration","duration_min","time_taken","travel_duration"],"stops":["stops","number_of_stops","stop_count"],"train_number":["train_number","train_no"],"flight_number":["flight_number","flight","flight_no"]}
+"duration":["duration","duration_min","time_taken","travel_duration"],"stops":["stops","number_of_stops","stop_count"],"train_number":["train_number","train_no","trainnumber"],"flight_number":["flight_number","flight","flight_no"]}
 def _map_columns(columns):
     normalized={re.sub(r"[^a-z0-9]+","_",str(c).strip().lower()).strip("_"):str(c) for c in columns}
     return {target:normalized[key] for target,choices in ALIASES.items() for key in [next((re.sub(r"[^a-z0-9]+","_",v).strip("_") for v in choices if re.sub(r"[^a-z0-9]+","_",v).strip("_") in normalized),None)] if key}
+
 def load_raw(category):
-    folder=RAW/category
-    files=[*folder.glob("*.csv"),*folder.glob("*.parquet"),*folder.glob("*.json"),*folder.glob("*.xlsx")]
-    frames=[]
+    folder = RAW / category
+    if not folder.exists():
+        return pd.DataFrame()
+
+    def read_file(path, usecols=None):
+        suffix = path.suffix.lower()
+        if suffix == ".csv":
+            try:
+                return pd.read_csv(
+                    path, low_memory=False, encoding="utf-8", usecols=usecols
+                )
+            except UnicodeDecodeError:
+                try:
+                    return pd.read_csv(
+                        path, low_memory=False, encoding="cp1252", usecols=usecols
+                    )
+                except UnicodeDecodeError:
+                    return pd.read_csv(
+                        path, low_memory=False, encoding="latin1", usecols=usecols
+                    )
+        if suffix == ".xlsx":
+            return pd.read_excel(path)
+        if suffix == ".parquet":
+            return pd.read_parquet(path)
+        if suffix == ".json":
+            return pd.read_json(path)
+        return pd.DataFrame()
+
+    # Train schedules and fares must be joined by train AND route.
+    if category == "trains":
+        schedule_files = list(folder.glob("*schedules.csv"))
+        fare_files = list(folder.glob("*price_data.csv"))
+
+        if schedule_files and fare_files:
+            schedules = read_file(schedule_files[0])
+            fares = read_file(fare_files[0])
+
+            required_schedule = {
+                "trainNumber", "trainName", "stationFrom", "stationTo"
+            }
+            required_fares = {
+                "trainNumber", "fromStnCode", "toStnCode",
+                "classCode", "totalFare"
+            }
+
+            if not required_schedule.issubset(schedules.columns):
+                raise ValueError("Train schedule dataset is missing required columns.")
+            if not required_fares.issubset(fares.columns):
+                raise ValueError("Train fare dataset is missing required columns.")
+
+            for frame, columns in (
+                (schedules, ["trainNumber", "stationFrom", "stationTo"]),
+                (fares, ["trainNumber", "fromStnCode", "toStnCode"]),
+            ):
+                for column in columns:
+                    frame[column] = frame[column].astype(str).str.strip().str.upper()
+
+            fares["timeStamp"] = pd.to_datetime(
+                fares.get("timeStamp"), errors="coerce"
+            )
+            fare_keys = [
+                "trainNumber", "fromStnCode", "toStnCode", "classCode"
+            ]
+            fares = fares.sort_values("timeStamp").drop_duplicates(
+                subset=fare_keys, keep="last"
+            )
+
+            merged = schedules.merge(
+                fares,
+                left_on=["trainNumber", "stationFrom", "stationTo"],
+                right_on=["trainNumber", "fromStnCode", "toStnCode"],
+                how="left",
+                suffixes=("", "_fare"),
+            )
+
+            result = pd.DataFrame(index=merged.index)
+            result["name"] = merged["trainName"]
+            result["train_number"] = merged["trainNumber"]
+            result["origin"] = merged["stationFrom"]
+            result["destination"] = merged["stationTo"]
+            result["city"] = ""
+            result["location"] = (
+                merged["stationFrom"].fillna("").astype(str)
+                + " ? "
+                + merged["stationTo"].fillna("").astype(str)
+            )
+            result["price"] = pd.to_numeric(
+                merged["totalFare"], errors="coerce"
+            )
+            result["category"] = merged["classCode"].fillna("")
+            result["distance"] = pd.to_numeric(
+                merged.get("distance"), errors="coerce"
+            )
+            result["duration"] = pd.to_numeric(
+                merged.get("duration"), errors="coerce"
+            )
+            result["availability"] = merged.get("availability")
+            result["fare_snapshot_at"] = merged.get("timeStamp_fare")
+            result["schedule_snapshot_at"] = merged.get("timeStamp")
+            result["image_url"] = ""
+            result["booking_url"] = ""
+            result["map_url"] = ""
+            return result
+
+        print("Train schedule/fare files not both found; using available files.")
+
+    # Sightseeing: Excel sheets are the master place records.
+    # Review CSV is aggregated separately; reviewer names are never place names.
+    if category == "sightseeing":
+        master_frames = []
+
+        for path in folder.glob("*.xlsx"):
+            frame = read_file(path)
+            if frame.empty or "name" not in frame.columns:
+                continue
+
+            stem = path.stem.casefold()
+            if "pune" in stem:
+                city = "Pune"
+            elif "mumbai" in stem:
+                city = "Mumbai"
+            else:
+                city = "Maharashtra"
+
+            master = pd.DataFrame()
+            master["name"] = frame["name"]
+            master["city"] = city
+            master["location"] = frame.get(
+                "address", pd.Series("", index=frame.index)
+            )
+            master["rating"] = frame.get(
+                "rating", pd.Series(np.nan, index=frame.index)
+            )
+            master["latitude"] = frame.get(
+                "latitude", pd.Series(np.nan, index=frame.index)
+            )
+            master["longitude"] = frame.get(
+                "longitude", pd.Series(np.nan, index=frame.index)
+            )
+            master["map_url"] = frame.get(
+                "map_of_place", pd.Series("", index=frame.index)
+            )
+
+            master["latitude"] = pd.to_numeric(
+                master["latitude"], errors="coerce"
+            )
+            master["longitude"] = pd.to_numeric(
+                master["longitude"], errors="coerce"
+            )
+
+            map_urls = master["map_url"].fillna("").astype(str)
+            map_lat = pd.to_numeric(
+                map_urls.str.extract(r"!3d(-?\d+(?:\.\d+)?)", expand=False),
+                errors="coerce",
+            )
+            map_lon = pd.to_numeric(
+                map_urls.str.extract(r"!4d(-?\d+(?:\.\d+)?)", expand=False),
+                errors="coerce",
+            )
+            master["latitude"] = master["latitude"].fillna(map_lat)
+            master["longitude"] = master["longitude"].fillna(map_lon)
+
+            master["image_url"] = frame.get(
+                "image_of_place", pd.Series("", index=frame.index)
+            )
+            master["category"] = frame.get(
+                "type", pd.Series("attraction", index=frame.index)
+            )
+            master["review_count_source"] = frame.get(
+                "total_reviews", pd.Series(np.nan, index=frame.index)
+            )
+            master_frames.append(master)
+
+        # Aggregate the large review dataset using only the required columns.
+        review_files = list(folder.glob("*Review_db.csv"))
+        if master_frames and review_files:
+            reviews = read_file(
+                review_files[0], usecols=["Place", "Rating"]
+            )
+            reviews["place_key"] = (
+                reviews["Place"].fillna("").astype(str)
+                .str.casefold().str.replace(r"\s+", " ", regex=True).str.strip()
+            )
+            reviews["Rating"] = pd.to_numeric(
+                reviews["Rating"], errors="coerce"
+            )
+            reviews = reviews[reviews["place_key"].ne("")]
+            reviews = reviews[reviews["Rating"].between(0, 5)]
+
+            review_stats = reviews.groupby("place_key").agg(
+                review_rating=("Rating", "mean"),
+                review_count=("Rating", "count"),
+            ).reset_index()
+
+            for index, master in enumerate(master_frames):
+                master["place_key"] = (
+                    master["name"].fillna("").astype(str)
+                    .str.casefold().str.replace(r"\s+", " ", regex=True).str.strip()
+                )
+                master = master.merge(review_stats, on="place_key", how="left")
+                master = master.drop(columns=["place_key"])
+                master_frames[index] = master
+
+        # Include other sightseeing files, but never concatenate the raw review rows.
+        for path in folder.glob("*"):
+            if path.suffix.lower() not in {".csv", ".parquet", ".json"}:
+                continue
+            if "review_db" in path.name.casefold():
+                continue
+
+            frame = read_file(path)
+            if frame.empty:
+                continue
+
+            mapping = _map_columns(frame.columns)
+            rename_map = {
+                source: target for target, source in mapping.items()
+                if source in frame.columns
+            }
+            frame = frame.rename(columns=rename_map)
+            if "city" not in frame.columns:
+                frame["city"] = ""
+            master_frames.append(frame)
+
+        return (
+            pd.concat(master_frames, ignore_index=True, sort=False)
+            if master_frames else pd.DataFrame()
+        )
+
+    files = [
+        *folder.glob("*.csv"),
+        *folder.glob("*.parquet"),
+        *folder.glob("*.json"),
+        *folder.glob("*.xlsx"),
+    ]
+    frames = []
+
     for path in files:
         try:
-            if path.suffix==".csv":
-                frame=pd.read_csv(path,low_memory=False)
-            elif path.suffix==".parquet":
-                frame=pd.read_parquet(path)
-            elif path.suffix==".xlsx":
-                frame=pd.read_excel(path)
-                if category=="sightseeing" and not any(str(column).strip().casefold() in {"city","city_name"} for column in frame.columns):
-                    stem=path.stem.casefold()
-                    if "pune" in stem: frame["city"]="Pune"
-                    elif "mumbai" in stem: frame["city"]="Mumbai"
-                    elif "maharashtra" in stem: frame["city"]="Maharashtra"
-            else:
-                frame=pd.read_json(path)
+            frame = read_file(path)
+            if frame.empty:
+                continue
+
+            mapping = _map_columns(frame.columns)
+            rename_map = {
+                source: target for target, source in mapping.items()
+                if source in frame.columns
+            }
+            frame = frame.rename(columns=rename_map)
             frames.append(frame)
-        except (ValueError,OSError,UnicodeDecodeError,ImportError):
-            continue
-    return pd.concat(frames,ignore_index=True) if frames else pd.DataFrame()
+
+        except (ValueError, OSError, UnicodeDecodeError, ImportError) as exc:
+            print(f"Skipping unreadable dataset {path.name}: {exc}")
+
+    return pd.concat(frames, ignore_index=True, sort=False) if frames else pd.DataFrame()
+
 def clean_frame(frame,category):
     if frame.empty: return pd.DataFrame(),{"input_rows":0,"output_rows":0}
     mapping=_map_columns(frame.columns); out=pd.DataFrame(index=frame.index)
@@ -67,10 +302,10 @@ def clean_frame(frame,category):
     extras={
         "hotels":["property_id","hotel_brand","hotel_star_rating","site_review_count","property_type","room_type","room_area","image_count","guest_recommendation"],
         "flights":["flight","class","days_left","departure_date","route","additional_info"],
-        "trains":["train_no","train_type","train_class","class_name","from_station_name","to_station_name","from_station_code","to_station_code","distance","running_days","classes","availability","seat_availability","availability_status","available_seats","journey_date","scraped_at","base_fare","reservation_charge","superfast_charge","tatkal_charge","gst"],
+        "trains":["train_no","train_type","train_class","class_name","from_station_name","to_station_name","from_station_code","to_station_code","distance","running_days","classes","availability","seat_availability","availability_status","available_seats","journey_date","scraped_at","base_fare","reservation_charge","superfast_charge","tatkal_charge","gst","fare_snapshot_at","schedule_snapshot_at"],
         "buses":["bus_type","is_ac","is_sleeper","departure_date","scrape_date","duration_min","fare_max","num_reviews","seats_available","total_seats","via","service_id"],
         "food":["country_code","country","cuisines","average_cost_for_two","approx_cost_for_two","votes","online_order","table_booking","restaurant_type","price_range"],
-        "sightseeing":["place","entry_fee","review_count","visit_duration","state"],
+        "sightseeing":["place","entry_fee","review_count","review_rating","review_count_source","visit_duration","state","Google review rating","Number of google review in lakhs"],
     }
     lookup={re.sub(r"[^a-z0-9]+","_",str(col).strip().lower()).strip("_"):str(col) for col in frame.columns}
     for extra in extras.get(category,[]):
@@ -79,9 +314,36 @@ def clean_frame(frame,category):
     for field in ("name","city","location","category","image_url","booking_url","map_url"):
         if field not in out: out[field]=""
         out[field]=out[field].fillna("").astype(str).str.strip()
-    for field in ("price","rating","latitude","longitude"):
-        if field not in out: out[field]=np.nan
-        out[field]=pd.to_numeric(out[field].astype(str).str.replace(r"[^0-9.\-]","",regex=True),errors="coerce")
+    for field in ("price", "rating", "latitude", "longitude"):
+        if field not in out:
+            out[field] = np.nan
+
+    for field in ("price", "rating"):
+        out[field] = pd.to_numeric(
+            out[field].astype(str).str.replace(r"[^0-9.\-]", "", regex=True),
+            errors="coerce",
+        )
+
+    # Coordinates must be strictly numeric; never extract digits from IDs.
+    for field in ("latitude", "longitude"):
+        out[field] = pd.to_numeric(out[field], errors="coerce")
+
+    for field in ("review_rating", "review_count",
+                  "review_count_source", "Google review rating",
+                  "Number of google review in lakhs"):
+        if field in out:
+            out[field] = pd.to_numeric(out[field], errors="coerce")
+
+    if "review_rating" in out:
+        out.loc[~out["review_rating"].between(0, 5), "review_rating"] = np.nan
+
+    if "review_count" in out:
+        out.loc[out["review_count"] < 0, "review_count"] = np.nan
+
+    # The source's total_reviews field contains negative values;
+    # retain only non-negative source counts.
+    if "review_count_source" in out:
+        out.loc[out["review_count_source"] < 0, "review_count_source"] = np.nan
     if category=="food":
         if "country_code" in out:
             out=out[pd.to_numeric(out["country_code"],errors="coerce").eq(1)]
@@ -103,6 +365,25 @@ def clean_frame(frame,category):
     out.loc[~out.rating.between(0,5),"rating"]=np.nan
     out.loc[~out.latitude.between(6,38),"latitude"]=np.nan
     out.loc[~out.longitude.between(68,98),"longitude"]=np.nan
+
+    # Recover missing or invalid coordinates from each row's own Maps URL.
+    if "map_url" in out:
+        map_urls = out["map_url"].fillna("").astype(str)
+
+        map_lat = pd.to_numeric(
+            map_urls.str.extract(r"!3d(-?\d+(?:\.\d+)?)", expand=False),
+            errors="coerce",
+        )
+        map_lon = pd.to_numeric(
+            map_urls.str.extract(r"!4d(-?\d+(?:\.\d+)?)", expand=False),
+            errors="coerce",
+        )
+
+        out["latitude"] = out["latitude"].fillna(map_lat)
+        out["longitude"] = out["longitude"].fillna(map_lon)
+
+        out.loc[~out["latitude"].between(6, 38), "latitude"] = np.nan
+        out.loc[~out["longitude"].between(68, 98), "longitude"] = np.nan
     out.loc[out.price<=0,"price"]=np.nan
     values=out.price.dropna()
     if len(values)>=20:
@@ -112,7 +393,10 @@ def clean_frame(frame,category):
     out=out.loc[~key.duplicated()].copy()
     out["category_name"]=category; out["price_label"]="Historical dataset value — not a live quote"
     search_fields=[c for c in ("name","city","location","locality","state","province","category","category_detail","hotel_facilities","room_type","property_type","hotel_description","cuisines","bus_type","fare_min","fare_max","via","service_id","origin","destination","operator","train_number","flight_number","departure_time","arrival_time","duration","stops","flight","days_left","departure_date","journey_date","train_type","classes","entry_fee","vehicle_type","pickup_location","drop_location","surge_multiplier") if c in out]
-    out["search_text"]=out[search_fields].fillna("").astype(str).agg(" ".join,axis=1).str.casefold().str.strip()
+    out["search_text"] = [
+        " ".join(str(value) for value in row if pd.notna(value)).casefold().strip()
+        for row in out[search_fields].itertuples(index=False, name=None)
+    ]
     return out.reset_index(drop=True),{"input_rows":start,"output_rows":len(out),"missing_names_removed":missing_names,"duplicates_removed":before-len(out),"missing_prices":int(out.price.isna().sum()),"missing_ratings":int(out.rating.isna().sum()),"missing_coordinates":int((out.latitude.isna()|out.longitude.isna()).sum())}
 def train_category(category):
     if category not in CATEGORIES: raise ValueError(f"Unknown category: {category}")
