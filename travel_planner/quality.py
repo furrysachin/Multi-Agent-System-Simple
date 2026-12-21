@@ -454,13 +454,36 @@ def _render_research_item(item: dict) -> str:
     return f"{display_title}{details}{rating}"
 
 
+def _friendly_source_name(value: object) -> str | None:
+    name = str(value or "").casefold()
+    if "booking.com" in name or "bookingcom" in name:
+        return "Booking.com"
+    if "skyscanner" in name:
+        return "Skyscanner"
+    if "google maps" in name:
+        return "Google Maps"
+    if "indiarestros" in name:
+        return "IndiaRestros"
+    if "busplease" in name:
+        return "BusPlease"
+    if "indian rail" in name or "railway" in name:
+        return "Indian Railways"
+    if "open-meteo" in name:
+        return "Open-Meteo"
+    if "osrm" in name:
+        return "OpenStreetMap routing"
+    if "opentripmap" in name:
+        return "OpenTripMap"
+    return None
+
+
 def _transport_fallback_lines(label: str, payload: object, list_keys: tuple[str, ...]) -> list[str]:
     """Render selected provider transport fields; never dump provider JSON or raw links."""
     if not isinstance(payload, dict) or payload.get("status") not in {
         "public_fare_results", "bus_results", "schedule_results"
     }:
         return []
-    provider = payload.get("provider") or label
+    provider = _friendly_source_name(payload.get("provider")) or label
     route = " → ".join(str(value) for value in (
         payload.get("origin"), payload.get("destination")
     ) if value)
@@ -646,14 +669,18 @@ def build_research_fallback(state: dict) -> str:
     lines.extend(["", "## 11. Sources and Verification", ""])
     sources = []
     for payload in [
-        state.get("flight_results"), provider.get("busplease_buses"),
-        provider.get("busplease_return_buses"), provider.get("indian_trains"),
-        provider.get("indian_return_trains"), provider.get("bookingcom_hotels"),
-        provider.get("attractions"), provider.get("restaurants"),
-        provider.get("cafes"), provider.get("indiarestros_restaurants"),
+        state.get("flight_results"), provider.get("public_hotel_offers"),
+        provider.get("busplease_buses"), provider.get("busplease_return_buses"),
+        provider.get("indian_trains"), provider.get("indian_return_trains"),
+        provider.get("bookingcom_hotels"), provider.get("bookingcom_attractions"),
+        provider.get("attractions"), provider.get("restaurants"), provider.get("cafes"),
+        provider.get("indiarestros_restaurants"), provider.get("weather"),
+        provider.get("road_route"),
     ]:
-        if isinstance(payload, dict) and payload.get("provider"):
-            sources.append(str(payload["provider"]))
+        if isinstance(payload, dict):
+            source_name = _friendly_source_name(payload.get("provider"))
+            if source_name:
+                sources.append(source_name)
     for source in dict.fromkeys(sources):
         lines.append(f"- {source}")
     lines.extend(["", "This planner researches and organizes options; it does not make bookings or payments."])
