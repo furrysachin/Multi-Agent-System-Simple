@@ -14,14 +14,20 @@
     "price": "Historical fare observation; not live fare or seat inventory."
   },
   "trains": {
-    "kaggle": "bhavyarajdev/indian-railways-schedule-prices-availability-data",
-    "description": "Indian railway schedules and historical fare/availability snapshots.",
-    "price": "Historical fare snapshot; not current seat availability."
+    "kaggle": "harsh16/indian-railways-time-table-for-trains-available",
+    "description": "Indian Railways static timetable from 2015; schedule reference only, not a current service calendar or live status.",
+    "price": "No fare field in this source; price is omitted rather than estimated."
   },
   "buses": {
-    "kaggle": "satyakidas07/cityflow-bus-service-metro-cities",
-    "description": "City bus service dataset, not a complete intercity coach timetable.",
-    "price": "Historical/local transit fare only; not intercity live bus fare."
+    "github_files": [
+      {
+        "url": "https://raw.githubusercontent.com/deeepak-17/intercity-bus-fare-timing-analytics/main/data/cleaned/bus_fares_clean.csv",
+        "filename": "bus_fares_clean.csv"
+      }
+    ],
+    "description": "31,838 cleaned intercity redBus listings from 8 Indian corridors and 13 departure dates, scraped 25 Sep 2026; includes operator, bus type, times, duration, fare range, rating and seat-map snapshot.",
+    "price": "fare_min/fare_max from 25 Sep 2026 scrape; historical sample, not current quote.",
+    "license_note": "Repository describes the data as academic-use collection; check source repository terms before redistribution or commercial use."
   },
   "food": {
     "kaggle": "shrutimehta/zomato-restaurants-data",
