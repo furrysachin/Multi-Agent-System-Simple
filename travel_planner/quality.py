@@ -482,11 +482,13 @@ def _display_provider_value(value: object) -> str:
     if isinstance(value, dict):
         parts = []
         for key in ("name", "display_name", "iata", "code", "airport", "station", "city",
-                    "origin", "destination", "from", "to", "airline", "carrier", "flight_number",
-                    "departure_date", "arrival_date", "time", "scheduled", "local",
-                    "departure_time", "arrival_time", "duration", "legs", "segments",
-                    "outbound", "return", "itinerary", "amount", "value", "currency",
-                    "formatted", "text", "terminal"):
+                    "origin", "destination", "from", "to", "airline", "airlines", "carrier",
+                    "operated_by", "flight_number", "departure_date", "arrival_date",
+                    "departure", "arrival", "time", "scheduled", "local", "departure_time",
+                    "arrival_time", "duration", "duration_minutes", "stops", "legs",
+                    "segments", "outbound", "return", "itinerary", "offers", "booking_sites",
+                    "price_formatted", "quote_time", "quote_age_minutes", "amount", "value",
+                    "currency", "formatted", "text", "terminal"):
             if value.get(key) not in (None, ""):
                 rendered = _display_provider_value(value[key])
                 if rendered and rendered not in parts:
@@ -529,6 +531,8 @@ def _transport_fallback_lines(label: str, payload: object, list_keys: tuple[str,
             ("duration", "Duration"), ("bus_type", "Type"),
             ("legs", "Legs"), ("segments", "Segments"),
             ("outbound", "Outbound"), ("return", "Return"),
+            ("offers", "Booking offers"), ("quote_age_minutes", "Quote age (minutes)"),
+            ("quote_time", "Quote time"), ("price_formatted", "Displayed fare"),
             ("fare", "Fare"), ("price", "Price"), ("seats_left", "Seats"),
         ):
             rendered = _display_provider_value(row.get(field))
