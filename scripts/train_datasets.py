@@ -19,10 +19,16 @@ out.write_text(json.dumps(results, indent=2, ensure_ascii=False, default=str), e
 report_paths = write_phase1_reports(results, DATA_ROOT / "reports" / "phase1")
 
 for row in results:
+    clean = row.get("cleaning") or {}
+    source_audit = clean.get("source_audit") or {}
     print(
         f"{row['category']}: {row['status']} | "
-        f"rows={row.get('rows', 0)} | cleaning={row.get('cleaning', {})} | "
-        f"price_model={row.get('price_model_evaluation')}"
+        f"input_rows={clean.get('input_rows', 0)} | output_rows={row.get('rows', 0)} | "
+        f"duplicates_removed={clean.get('duplicates_removed', 0)} | "
+        f"missing_prices={clean.get('missing_prices', 0)} | "
+        f"raw_source_files={source_audit.get('source_file_count', 0)} | "
+        f"price_model_status={row.get('price_model_status', 'NOT_REPORTED')} | "
+        f"test_metrics={row.get('price_model_evaluation')}"
     )
 print(f"Report saved: {out}")
 for report_name, report_path in report_paths.items():
