@@ -22,7 +22,7 @@ ALIASES={
 "name":["name","hotel_name","property_name","restaurant_name","train_name","place_name","place","attraction","bus_name","operator","bus_type","route_name","route","airline","cab_type","vehicle_type","service_type","title"],
 "city":["city","city_y","destination_city","source_city","location_city","place","state"],
 "location":["address","locality","location","area","destination","station_name","source_station","destination_station","pickup_location"],
-"price":["price","fare","ticket_price","cost","approx_cost_for_two","average_cost_for_two","price_per_night","hotel_price","avg_price","fare_amount","fare_inr","fare_min","fare_max","total_fare","base_fare","amount"],
+"price":["price","fare","ticket_price","entry_fee","entrance_fee","admission_fee","cost","approx_cost_for_two","average_cost_for_two","price_per_night","hotel_price","avg_price","fare_amount","fare_inr","fare_min","fare_max","total_fare","base_fare","amount"],
 "rating":["rating","aggregate_rating","review_scores_rating","site_review_rating","star_rating","hotel_rating","hotel_star_rating"],
 "latitude":["latitude","lat"],"longitude":["longitude","lon","lng"],
 "map_url":["map_url","bing_maps_url","maps_url"],
