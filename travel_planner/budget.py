@@ -274,9 +274,17 @@ def reconcile_provider_costs(
             if amount is None:
                 continue
             url = hotel.get("url")
-            priced_booking.append((amount, hotel, url if isinstance(url, str) and url.startswith("https://") else None))
+            priced_booking.append((
+                amount, hotel,
+                url if isinstance(url, str) and url.startswith("https://") else None,
+                offer.get("tax_inclusive") is True,
+            ))
         if priced_booking:
-            amount, hotel, source_url = min(priced_booking, key=lambda row: row[0])
+            tax_inclusive_offers = [row for row in priced_booking if row[3]]
+            # Prefer a tax-inclusive exact-date total whenever one exists.
+            # Use a pre-tax total only when no inclusive quote was returned.
+            candidates = tax_inclusive_offers or priced_booking
+            amount, hotel, source_url, _ = min(candidates, key=lambda row: row[0])
             offer = hotel.get("best_room_offer") or {}
             tax_inclusive = offer.get("tax_inclusive") is True
             currency_code = str(offer.get("currency") or booking_payload.get("currency") or "INR").upper()
