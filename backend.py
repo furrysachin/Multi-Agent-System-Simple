@@ -313,7 +313,7 @@ ACCOMMODATION RESEARCH: {compact_writer_input(state.get('accommodation_results',
 TRANSPORT RESEARCH: {compact_writer_input(state.get('transport_results', ''), 1200)}
 FOOD / CAFE RESEARCH: {compact_writer_input(state.get('food_results', ''), 700)}
 SIGHTSEEING RESEARCH: {compact_writer_input(state.get('sightseeing_results', ''), 1200)}
-BUDGET ENGINE: {compact_writer_input(state.get('budget_results', ''), 600)}
+BUDGET ENGINE: {compact_writer_input(state.get('budget_results', ''), 1400)}
 FREE PROVIDER DATA (prioritized, compact provider fields; statuses and limitations retained where possible): {compact_writer_input(state.get('live_provider_context', {}), 3000)}
 
 Rules:
@@ -718,8 +718,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
             for node, node_update in chunk.items():
                 if node == "free_provider_agent":
                     provider_context = node_update.get("live_provider_context", {})
-                if node == "budget_agent":
-                    budget_summary = node_update.get("budget_summary", {})
+                if node in {"budget_agent", "budget_reconcile_agent"}:
+                    budget_summary = node_update.get("budget_summary", budget_summary)
                 agent_statuses.update(node_update.get("agent_statuses") or {})
                 if node == "final_agent":
                     llm_usage = node_update.get("llm_usage", {})
