@@ -313,6 +313,7 @@ function renderFlightCards(container, flights) {
       flight.stops !== null && flight.stops !== undefined ? 'Stops: ' + flight.stops : null,
       flight.class ? 'Class: ' + flight.class : null,
       flight.price !== null && flight.price !== undefined ? 'Historical dataset fare: ' + (flight.currency || 'INR') + ' ' + Number(flight.price).toLocaleString() : null,
+      flight.estimated_price !== null && flight.estimated_price !== undefined ? 'Model-estimated fare (not live): ₹' + Number(flight.estimated_price).toLocaleString() : null,
       flight.rating ? 'Rating: ' + flight.rating : null
     ].filter(Boolean);
     if (details.length) {
@@ -369,7 +370,8 @@ function renderDatasetTransportCards(container, transport) {
         item.departure_time ? 'Departure: ' + item.departure_time : null,
         item.arrival_time ? 'Arrival: ' + item.arrival_time : null,
         item.duration ? 'Duration: ' + item.duration : null,
-        item.price !== null && item.price !== undefined ? (item.fare_max !== null && item.fare_max !== undefined ? 'Historical dataset fare range: ₹' + Number(item.price).toLocaleString() + '–₹' + Number(item.fare_max).toLocaleString() : 'Historical dataset fare: ₹' + Number(item.price).toLocaleString()) : null
+        item.price !== null && item.price !== undefined ? (item.fare_max !== null && item.fare_max !== undefined ? 'Historical dataset fare range: ₹' + Number(item.price).toLocaleString() + '–₹' + Number(item.fare_max).toLocaleString() : 'Historical dataset fare: ₹' + Number(item.price).toLocaleString()) : null,
+        item.estimated_price !== null && item.estimated_price !== undefined ? 'Model-estimated fare (not live): ₹' + Number(item.estimated_price).toLocaleString() : null
       ].filter(Boolean);
       if (details.length) {
         const meta = document.createElement('p');
@@ -465,6 +467,7 @@ function renderHotelCards(container, hotels) {
       hotel.category_detail,
       hotel.check_in && hotel.check_out ? 'Stay: ' + hotel.check_in + ' to ' + hotel.check_out : null,
       hotel.price ? (hotel.price_label || 'Displayed price') + ': ' + hotel.price + (taxLabel ? ' (' + taxLabel + ')' : '') : null,
+      hotel.estimated_price !== null && hotel.estimated_price !== undefined ? 'Model-estimated historical price (not live): ₹' + Number(hotel.estimated_price).toLocaleString() : null,
       hotel.rating,
       rateStatus,
       hotel.room_name,
@@ -521,6 +524,8 @@ function createPlaceCard(place) {
     /indiarestros/i.test(sourceText) ? 'IndiaRestros' :
     /booking\.com/i.test(sourceText) ? 'Booking.com' : '';
   const meta = [place.category, place.cuisine || place.category_detail, place.address || place.location, place.city, source ? 'Source: ' + source : null];
+  if (place.price !== null && place.price !== undefined) meta.push('Historical dataset value: ₹' + Number(place.price).toLocaleString());
+  if (place.estimated_price !== null && place.estimated_price !== undefined) meta.push('Model estimate (not live): ₹' + Number(place.estimated_price).toLocaleString());
   if (place.rating !== null && place.rating !== undefined) meta.push('Rating ' + place.rating);
   if (place.reviews !== null && place.reviews !== undefined) meta.push(String(place.reviews) + ' reviews');
   if (place.open_status) meta.push(String(place.open_status));
