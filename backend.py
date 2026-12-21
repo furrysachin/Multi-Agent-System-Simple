@@ -679,7 +679,7 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 "photo_provider": place.get("photo_provider") or payload.get("provider"),
                 "menu_items": place.get("menu_items") or [], "cost_for_two": place.get("cost_for_two"),
                 "cuisine": place.get("cuisine"), "source_url": place.get("url"),
-                "menu_updated": place.get("updated"), "confidence": place.get("confidence"),
+                "menu_updated": place.get("menu_updated") or place.get("updated"), "confidence": place.get("confidence"),
                 "cached": payload.get("cached"), "source_fetched_at": payload.get("source_fetched_at"),
             })
             if len(cards) >= 24:
