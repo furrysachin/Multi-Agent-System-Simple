@@ -53,3 +53,18 @@ def test_food_dataset_keeps_india_only_and_drops_reviewer_personal_fields():
     assert "reviewer_name" not in cleaned.columns
     assert "review" not in cleaned.columns
     assert report["output_rows"] == 1
+
+
+def test_bus_fares_and_seat_counts_are_explicitly_historical():
+    source = pd.DataFrame([
+        {"source": "Pune", "destination": "Mumbai", "operator": "Sample Travels", "bus_type": "AC Sleeper", "departure_time": "22:00", "arrival_time": "05:00", "duration_min": 420, "fare_min": 850, "fare_max": 1200, "rating": 4.2, "seats_available": 12, "total_seats": 36, "scrape_date": "2026-09-25", "service_id": "SVC-1"}
+    ])
+    cleaned, _ = dataset_engine.clean_frame(source, "buses")
+    row = cleaned.iloc[0]
+    assert row["origin"] == "Pune"
+    assert row["destination"] == "Mumbai"
+    assert row["price"] == 850
+    assert row["fare_max"] == 1200
+    assert row["seats_available_at_scrape"] == 12
+    assert "seats_available" not in cleaned.columns
+    assert "Historical dataset value" in row["price_label"]
