@@ -510,7 +510,7 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
             if isinstance(images, list) and images:
                 first = images[0]
                 image_url = first if isinstance(first, str) else (
-                    first.get("url") or first.get("image_url") if isinstance(first, dict) else None
+                    first.get("photo_url_large") or first.get("photo_url") or first.get("url") or first.get("image_url") if isinstance(first, dict) else None
                 )
         offers = hotel.get("offers") or []
         offer_url = next((offer.get("url") for offer in offers if isinstance(offer, dict) and isinstance(offer.get("url"), str)), None) if isinstance(offers, list) else None
@@ -521,7 +521,8 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
                     image_url = None
                 else:
                     booking_url = None
-        price_value = hotel.get("price") or hotel.get("lowest_price") or hotel.get("price_per_night")
+        # Prefer the provider total including taxes over the pre-tax display amount.
+        price_value = hotel.get("price_with_taxes") or hotel.get("total_price") or hotel.get("price") or hotel.get("lowest_price") or hotel.get("price_per_night")
         if isinstance(price_value, dict):
             amount = price_value.get("amount") or price_value.get("value")
             currency = price_value.get("currency") or payload.get("currency", "INR")
@@ -549,7 +550,12 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
             rating += f" · {reviews} reviews"
         cards.append({
             "name": name, "image_url": image_url, "booking_url": booking_url,
-            "price": price, "rating": rating, "area": area,
+            "price": price, "price_before_taxes": hotel.get("price_before_discount") or hotel.get("price"),
+            "price_with_taxes": hotel.get("price_with_taxes") or hotel.get("total_price"),
+            "tax_status": "tax_inclusive" if hotel.get("price_with_taxes") is not None else "tax_status_not_returned",
+            "currency": payload.get("currency", "INR"), "rating": rating, "area": area,
+            "reviews": reviews, "check_in": payload.get("check_in"), "check_out": payload.get("check_out"),
+            "booking_provider": next((offer.get("site") for offer in offers if isinstance(offer, dict) and offer.get("url") == booking_url), None) if isinstance(offers, list) else None,
             "latitude": latitude, "longitude": longitude,
         })
         if len(cards) >= 8:
@@ -561,7 +567,7 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
 def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
     """Normalize only provider-returned Google Maps places; never invent coordinates or photos."""
     cards: list[dict] = []
-    for category in ("attractions", "cafes", "restaurants", "airports", "railway_stations"):
+    for category in ("attractions", "cafes", "restaurants", "indiarestros_restaurants", "airports", "railway_stations"):
         payload = provider_context.get(category) or {}
         if payload.get("status") != "place_results":
             continue
@@ -588,7 +594,7 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 lat = lon = None
             photos = place.get("photos") or place.get("images") or place.get("photos_sample") or []
             photo = (
-                place.get("provider_photo_url") or place.get("thumbnail")
+                place.get("provider_photo_url") or place.get("photo_url") or place.get("thumbnail")
                 or place.get("thumbnail_url") or place.get("image") or place.get("image_url")
             )
             if not photo and isinstance(photos, list) and photos:
@@ -609,7 +615,7 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
                           quote(str(lat) + "," + str(lon)) if lat is not None else
                           "https://www.google.com/maps/search/?api=1&query=" + quote(str(name) + " " + str(payload.get("destination") or "")))
             cards.append({
-                "name": str(name), "category": category[:-1] if category.endswith("s") else category,
+                "name": str(name), "category": "restaurant" if category == "indiarestros_restaurants" else (category[:-1] if category.endswith("s") else category),
                 "address": address, "latitude": lat, "longitude": lon, "image_url": photo,
                 "rating": rating, "reviews": reviews, "website": website,
                 "open_status": place.get("open_status") or place.get("opening_status"),
@@ -618,6 +624,9 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 "directions_url": directions, "source": payload.get("provider") or "API.SH Google Maps",
                 "route_from_reference": place.get("route_from_reference"),
                 "photo_provider": place.get("photo_provider") or payload.get("provider"),
+                "menu_items": place.get("menu_items") or [], "cost_for_two": place.get("cost_for_two"),
+                "cuisine": place.get("cuisine"), "source_url": place.get("url"),
+                "menu_updated": place.get("updated"), "confidence": place.get("confidence"),
                 "cached": payload.get("cached"), "source_fetched_at": payload.get("source_fetched_at"),
             })
             if len(cards) >= 24:
