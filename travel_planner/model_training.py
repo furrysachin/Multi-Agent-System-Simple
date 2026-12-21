@@ -18,6 +18,7 @@ from sklearn.metrics import (
 )
 from sklearn.model_selection import GroupShuffleSplit
 from sklearn.preprocessing import OneHotEncoder
+from travel_planner.date_utils import parse_travel_dates
 
 RANDOM_STATE = 42
 MAX_TRAIN_ROWS = 50_000
@@ -60,7 +61,7 @@ def _add_calendar_features(frame: pd.DataFrame, category: str) -> pd.DataFrame:
     if not date_column:
         return result
 
-    parsed = pd.to_datetime(result[date_column], errors="coerce", dayfirst=True)
+    parsed = parse_travel_dates(result[date_column])
     result["travel_month"] = parsed.dt.month
     result["travel_day_of_week"] = parsed.dt.dayofweek
     result["travel_day_of_year"] = parsed.dt.dayofyear
@@ -108,7 +109,7 @@ def _split_indices(
     for date_column in time_columns:
         if date_column not in frame.columns:
             continue
-        parsed = pd.to_datetime(frame[date_column], errors="coerce", dayfirst=True, utc=True)
+        parsed = parse_travel_dates(frame[date_column])
         valid = parsed.notna()
         unique_dates = np.sort(parsed[valid].unique())
         if valid.mean() < 0.80 or len(unique_dates) < 8:
