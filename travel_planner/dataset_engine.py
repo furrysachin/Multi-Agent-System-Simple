@@ -67,7 +67,8 @@ def load_raw(category):
             return pd.read_json(path)
         return pd.DataFrame()
 
-    # Train schedules and fares must be joined by train AND route.
+    # Keep every Indian fare observation (station-pair + class + snapshot).
+    # Joining only schedule terminal stations drops intermediate-station fares.
     if category == "trains":
         schedule_files = list(folder.glob("*schedules.csv"))
         fare_files = list(folder.glob("*price_data.csv"))
@@ -106,19 +107,17 @@ def load_raw(category):
                 subset=fare_keys, keep="last"
             )
 
-            merged = schedules.merge(
-                fares,
-                left_on=["trainNumber", "stationFrom", "stationTo"],
-                right_on=["trainNumber", "fromStnCode", "toStnCode"],
-                how="left",
-                suffixes=("", "_fare"),
+            schedules = schedules.drop_duplicates("trainNumber", keep="last")
+            merged = fares.merge(
+                schedules, on="trainNumber", how="left",
+                suffixes=("_fare", "_schedule"), validate="many_to_one",
             )
 
             result = pd.DataFrame(index=merged.index)
             result["name"] = merged["trainName"]
             result["train_number"] = merged["trainNumber"]
-            result["origin"] = merged["stationFrom"]
-            result["destination"] = merged["stationTo"]
+            result["origin"] = merged["fromStnCode"]
+            result["destination"] = merged["toStnCode"]
             result["city"] = ""
             result["location"] = (
                 merged["stationFrom"].fillna("").astype(str)
@@ -130,14 +129,16 @@ def load_raw(category):
             )
             result["category"] = merged["classCode"].fillna("")
             result["distance"] = pd.to_numeric(
-                merged.get("distance"), errors="coerce"
+                merged.get("distance_fare", merged.get("distance")),
+                errors="coerce",
             )
             result["duration"] = pd.to_numeric(
-                merged.get("duration"), errors="coerce"
+                merged.get("duration_fare", merged.get("duration")),
+                errors="coerce",
             )
             result["availability"] = merged.get("availability")
-            result["fare_snapshot_at"] = merged.get("timeStamp_fare")
-            result["schedule_snapshot_at"] = merged.get("timeStamp")
+            result["fare_snapshot_at"] = merged.get("timeStamp_fare", merged.get("timeStamp"))
+            result["schedule_snapshot_at"] = merged.get("timeStamp_schedule")
             result["image_url"] = ""
             result["booking_url"] = ""
             result["map_url"] = ""
@@ -282,6 +283,11 @@ def load_raw(category):
             if frame.empty:
                 continue
 
+            # OYO "Rating" is a review-count-like value, not a 1-5 star score.
+            if "oyo" in path.name.casefold() and "Rating" in frame.columns:
+                frame["oyo_review_count_source"] = pd.to_numeric(frame["Rating"], errors="coerce")
+                frame = frame.drop(columns=["Rating"])
+
             mapping = _map_columns(frame.columns)
             rename_map = {
                 source: target for target, source in mapping.items()
@@ -323,7 +329,7 @@ def clean_frame(frame,category):
     mapping=_map_columns(frame.columns); out=pd.DataFrame(index=frame.index)
     for field,source in mapping.items(): out[field]=frame[source]
     extras={
-        "hotels":["property_id","hotel_brand","hotel_star_rating","site_review_count","property_type","room_type","room_area","image_count","guest_recommendation"],
+        "hotels":["property_id","hotel_brand","hotel_star_rating","site_review_count","oyo_review_count_source","property_type","room_type","room_area","image_count","guest_recommendation"],
         "flights":["flight","class","days_left","departure_date","route","additional_info"],
         "trains":["train_no","train_type","train_class","class_name","from_station_name","to_station_name","from_station_code","to_station_code","distance","running_days","classes","availability","seat_availability","availability_status","available_seats","journey_date","scraped_at","base_fare","reservation_charge","superfast_charge","tatkal_charge","gst","fare_snapshot_at","schedule_snapshot_at"],
         "buses":["bus_type","is_ac","is_sleeper","departure_date","scrape_date","duration_min","fare_max","num_reviews","seats_available","total_seats","via","service_id"],
@@ -367,11 +373,12 @@ def clean_frame(frame,category):
     # retain only non-negative source counts.
     if "review_count_source" in out:
         out.loc[out["review_count_source"] < 0, "review_count_source"] = np.nan
-    if category=="food":
-        if "country_code" in out:
-            out=out[pd.to_numeric(out["country_code"],errors="coerce").eq(1)]
-        elif "country" in out:
-            out=out[out["country"].astype(str).str.casefold().eq("india")]
+    # Enforce India-only whenever a source supplies explicit country metadata.
+    # Other manifest sources are India-specific; never guess country from a city.
+    if "country_code" in out:
+        out = out[pd.to_numeric(out["country_code"], errors="coerce").eq(1)]
+    elif "country" in out:
+        out = out[out["country"].astype(str).str.strip().str.casefold().isin({"india", "in"})]
     for url_field in ("image_url","booking_url","map_url"):
         out[url_field]=out[url_field].where(out[url_field].str.match(r"^https?://",case=False,na=False),"")
     start=len(out); out["name"]=out["name"].str.replace(r"\s+"," ",regex=True)
@@ -476,13 +483,13 @@ def train_category(category):
     if "price_outlier_flag" in price_rows:
         price_rows=price_rows[~price_rows["price_outlier_flag"]]
     price_model=None
-    if len(price_rows)>=30:
+    if len(price_rows)>=30 and category != "sightseeing":
         # Bound supervised price training to keep memory predictable on an 8 GB laptop.
         sample=price_rows.sample(n=min(50000,len(price_rows)),random_state=42)
         encoder=OneHotEncoder(handle_unknown="ignore",sparse_output=True)
         price_features={
             "hotels":["city","location","property_type","room_type","hotel_star_rating"],
-            "flights":["origin","destination","operator","flight_number","category_detail","stops","departure_time","arrival_time","duration","days_left"],
+            "flights":["origin","destination","operator","flight_number","class","category_detail","stops","departure_time","arrival_time","duration","days_left"],
             "trains":["origin","destination","train_number","category_detail","distance","train_type"],
             "buses":["origin","destination","operator","category_detail","departure_time","arrival_time","duration"],
             "food":["city","location","category_detail"],
@@ -520,15 +527,28 @@ def train_category(category):
         median_target=max(float(np.median(y_test)),1.0)
         baseline_prediction=np.full(len(y_test),float(np.median(y_train)))
         baseline_mae=float(mean_absolute_error(y_test,baseline_prediction))
+        wape_denominator = float(np.abs(y_test.to_numpy()).sum())
         metrics={
             "mae":round(mae,2),
             "rmse":round(float(mean_squared_error(y_test,predicted)**0.5),2),
             "mae_pct_of_median":round(mae/median_target,4),
+            "wape":round(float(np.abs(y_test.to_numpy()-predicted).sum()/wape_denominator),4) if wape_denominator else None,
             "baseline_median_mae":round(baseline_mae,2),
             "beats_median_baseline":bool(mae < baseline_mae),
             "test_rows":len(y_test),
             "training_sample_rows":len(sample),
         }
+        if category == "flights" and "class" in sample.columns:
+            class_metrics = {}
+            test_classes = sample.iloc[test_idx]["class"].fillna("unknown").astype(str).to_numpy()
+            test_targets = y_test.to_numpy()
+            for class_name in sorted(set(test_classes)):
+                mask = test_classes == class_name
+                class_metrics[class_name] = {
+                    "test_rows": int(mask.sum()),
+                    "mae": round(float(mean_absolute_error(test_targets[mask], predicted[mask])), 2),
+                }
+            metrics["per_class"] = class_metrics
         final_model=RandomForestRegressor(**model_args).fit(features,sample.price)
         price_model={"encoder":encoder,"model":final_model,"evaluation":metrics,"feature_columns":feature_columns}
     joblib.dump({"category":category,"vectorizer":vectorizer,"ranker":ranker,"rows":len(frame),"price_model":price_model},MODELS/f"{category}.joblib",compress=3)
