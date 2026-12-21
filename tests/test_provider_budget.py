@@ -17,7 +17,7 @@ def test_incomplete_budget_never_invents_remaining_balance():
             amount=5000,
             currency="INR",
             scope="group",
-            evidence="historical_dataset",
+            evidence="unknown",
         )],
         travelers=2,
         currency="INR",
