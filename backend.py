@@ -158,7 +158,7 @@ def flight_agent(state: TravelState):
     origin = context.get("origin_city") or ""
     destination = context.get("destination_city") or ""
     query = f"{origin} to {destination} {context.get('departure_date') or ''}"
-    result = recommend_dataset("flights", query, limit=8)
+    result = recommend_dataset("flights", query, origin=origin, destination=destination, limit=8)
     result["route"] = {"origin": origin, "destination": destination}
     return {"flight_results": result}
 
@@ -174,8 +174,8 @@ def free_provider_agent(state: TravelState):
     query = state.get("user_query", "")
     datasets = {
         "hotels": recommend_dataset("hotels", query, city=destination, budget=(budget / max(int(context.get("nights") or 1), 1)) if budget else None, limit=8),
-        "trains": recommend_dataset("trains", f"{origin} {destination} {query}", limit=8),
-        "buses": recommend_dataset("buses", f"{origin} {destination} {query}", limit=8),
+        "trains": recommend_dataset("trains", f"{origin} {destination} {query}", origin=origin, destination=destination, limit=8),
+        "buses": recommend_dataset("buses", f"{origin} {destination} {query}", origin=origin, destination=destination, limit=8),
         "food": recommend_dataset("food", query, city=destination, limit=10),
         "sightseeing": recommend_dataset("sightseeing", query, city=destination, limit=12),
     }
