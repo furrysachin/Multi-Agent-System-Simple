@@ -343,7 +343,7 @@ function renderHotelCards(container, hotels) {
     const taxLabel = hotel.tax_status === 'tax_inclusive' ? 'taxes included' :
       hotel.tax_status === 'tax_excluded' ? 'taxes/fees not included' : null;
     const sourceText = String(hotel.booking_provider || hotel.provider || '');
-    const source = /booking\\.com/i.test(sourceText) ? 'Booking.com' :
+    const source = /booking\.com/i.test(sourceText) ? 'Booking.com' :
       /skyscanner/i.test(sourceText) ? 'Skyscanner' : '';
     const retrieved = hotel.source_fetched_at && !Number.isNaN(Date.parse(hotel.source_fetched_at))
       ? 'Source updated: ' + new Date(hotel.source_fetched_at).toLocaleString() : null;
@@ -405,7 +405,7 @@ function createPlaceCard(place) {
   const sourceText = String(place.source || '');
   const source = /google maps/i.test(sourceText) ? 'Google Maps' :
     /indiarestros/i.test(sourceText) ? 'IndiaRestros' :
-    /booking\\.com/i.test(sourceText) ? 'Booking.com' : '';
+    /booking\.com/i.test(sourceText) ? 'Booking.com' : '';
   const meta = [place.category, place.cuisine, place.address, source ? 'Source: ' + source : null];
   if (place.rating !== null && place.rating !== undefined) meta.push('Rating ' + place.rating);
   if (place.reviews !== null && place.reviews !== undefined) meta.push(String(place.reviews) + ' reviews');
