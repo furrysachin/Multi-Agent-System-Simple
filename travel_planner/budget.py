@@ -141,8 +141,6 @@ def reconcile_provider_costs(
             if not isinstance(hotel, dict) or hotel.get("room_rate_status") != "available":
                 continue
             offer = hotel.get("best_room_offer") or {}
-            if offer.get("tax_inclusive") is not True:
-                continue
             amount = _provider_amount(offer.get("price"))
             if amount is None:
                 continue
@@ -151,15 +149,30 @@ def reconcile_provider_costs(
         if priced_booking:
             amount, hotel, source_url = min(priced_booking, key=lambda row: row[0])
             offer = hotel.get("best_room_offer") or {}
+            tax_inclusive = offer.get("tax_inclusive") is True
             items.append(CostLine(
                 category="stay",
-                description=f"{hotel.get('name') or 'Booking.com hotel'}; {booking_payload.get('check_in')} to {booking_payload.get('check_out')}; {offer.get('room_name') or 'room'}; tax-inclusive exact-date room rate",
+                description=(
+                    f"{hotel.get('name') or 'Booking.com hotel'}; {booking_payload.get('check_in')} to "
+                    f"{booking_payload.get('check_out')}; {offer.get('room_name') or 'room'}; "
+                    + ("tax-inclusive exact-date total stay rate" if tax_inclusive else "exact-date total stay price before taxes/fees")
+                ),
                 amount=amount,
                 currency=str(offer.get("currency") or booking_payload.get("currency") or "INR").upper(),
                 scope="group",
                 evidence="provider_quote",
                 source_url=source_url,
             ))
+            if not tax_inclusive:
+                items.append(CostLine(
+                    category="taxes_and_fees",
+                    description="Additional hotel taxes and fees are not included in the selected base total",
+                    amount=None,
+                    currency=str(offer.get("currency") or booking_payload.get("currency") or "INR").upper(),
+                    scope="unknown",
+                    evidence="unknown",
+                    source_url=source_url,
+                ))
 
     hotels_payload = provider_context.get("public_hotel_offers") or {}
     if not any(item.category == "stay" for item in items) and hotels_payload.get("status") == "public_hotel_results":
