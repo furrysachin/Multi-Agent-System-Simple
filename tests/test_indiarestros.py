@@ -36,7 +36,7 @@ def test_restaurant_search_normalizes_place_photo_menu_and_sources(monkeypatch):
     monkeypatch.setattr(indiarestros.requests, "get", fake_get)
     result = indiarestros.search_restaurants("Goa")
 
-    assert calls[0][1]["city"] == "goa"
+    assert calls[0][1]["near"] == "Goa"
     assert calls[0][2]["User-Agent"].startswith("AgenticTravelPlanner/")
     assert result["status"] == "place_results"
     assert result["places"][0]["photo_url"] == "https://images.example/cafe.jpg"
