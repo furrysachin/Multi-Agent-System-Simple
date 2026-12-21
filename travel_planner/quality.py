@@ -387,206 +387,196 @@ def _render_research_item(item: dict) -> str:
     return f"{title}{details}{rating}{link}"
 
 
+def _transport_fallback_lines(label: str, payload: object, list_keys: tuple[str, ...]) -> list[str]:
+    """Render selected provider transport fields; never dump provider JSON or raw links."""
+    if not isinstance(payload, dict) or payload.get("status") not in {
+        "public_fare_results", "bus_results", "schedule_results"
+    }:
+        return []
+    provider = payload.get("provider") or label
+    route = " → ".join(str(value) for value in (
+        payload.get("origin"), payload.get("destination")
+    ) if value)
+    lines = [f"### {label}"]
+    if route:
+        lines.append(f"- Route: {route}")
+    if payload.get("journey_date") or payload.get("departure_date"):
+        lines.append(f"- Date: {payload.get('journey_date') or payload.get('departure_date')}")
+    rows = []
+    for key in list_keys:
+        value = payload.get(key)
+        if isinstance(value, list):
+            rows.extend(row for row in value if isinstance(row, dict))
+    for row in rows[:5]:
+        name = row.get("name") or row.get("airline") or row.get("operator") or row.get("train_name") or row.get("flight_number") or row.get("train_number")
+        details = [str(name)] if name else []
+        for field, label_text in (
+            ("departure_time", "Departs"), ("arrival_time", "Arrives"),
+            ("departure", "Departs"), ("arrival", "Arrives"),
+            ("duration", "Duration"), ("bus_type", "Type"),
+            ("fare", "Fare"), ("price", "Price"), ("seats_left", "Seats"),
+        ):
+            value = row.get(field)
+            if value not in (None, ""):
+                details.append(f"{label_text}: {value}")
+        if details:
+            lines.append("- " + " · ".join(details))
+    if len(lines) == 1:
+        return []
+    lines.append(f"- Source: {provider}")
+    return lines
+
+
 def build_research_fallback(state: dict) -> str:
-    """Render the same premium report contract when all synthesis models fail."""
+    """Build a clean report from structured provider evidence when synthesis is unavailable."""
     context = state.get("request_context") or {}
-    origin = context.get("origin_city") or context.get("origin_iata") or "Origin not identified"
-    destination = context.get("destination_city") or context.get("destination_iata") or "Destination not identified"
+    origin = context.get("origin_city") or context.get("origin_iata") or "Origin"
+    destination = context.get("destination_city") or context.get("destination_iata") or "Destination"
     days = context.get("days")
     try:
         days = int(days) if days is not None else None
     except (TypeError, ValueError):
         days = None
-    if days is not None and not 1 <= days <= 30:
-        days = None
-    travelers = context.get("travelers") or 1
+    travelers = max(1, int(context.get("travelers") or 1))
     nights = context.get("nights")
-    duration = f"{days} days" if days else "Duration not confirmed"
-    if days and isinstance(nights, int):
-        duration += f" / {nights} nights"
+    departure = context.get("departure_date")
+    return_date = context.get("return_date") or context.get("checkout_date")
     budget = context.get("budget_amount")
     currency = context.get("budget_currency") or "INR"
-    budget_text = f"{currency} {budget:,.0f}" if isinstance(budget, (int, float)) else "Not provided"
-    dates = context.get("dates") or "Not provided"
-    provider_context = state.get("live_provider_context") or {}
-    attractions = _provider_places(provider_context, "attractions") or _tavily_items(state.get("sightseeing_results"))
-    activity_places = _provider_places(provider_context, "bookingcom_attractions")
-    food_places = (
-        _provider_places(provider_context, "restaurants")
-        + _provider_places(provider_context, "indiarestros_restaurants")
-        + _provider_places(provider_context, "cafes")
-    ) or _tavily_items(state.get("food_results"))
-    # Remove duplicate restaurant names while preserving provider order.
-    seen_food = set()
-    food_places = [
-        item for item in food_places
-        if not (str(item.get("title", "")).casefold() in seen_food
-                or seen_food.add(str(item.get("title", "")).casefold()))
-    ]
-    hotels = _provider_hotels(provider_context) or _hotel_research_items(state.get("accommodation_results"))
-    has_goa = "goa" in str(destination).casefold() or context.get("destination_iata") == "GOI"
-
+    provider = state.get("live_provider_context") or {}
+    hotels = _provider_hotels(provider)
+    attractions = _provider_places(provider, "attractions")
+    attractions += _provider_places(provider, "bookingcom_attractions")
+    food = (
+        _provider_places(provider, "restaurants")
+        + _provider_places(provider, "indiarestros_restaurants")
+        + _provider_places(provider, "cafes")
+    )
+    def unique(items):
+        result, seen = [], set()
+        for item in items:
+            key = str(item.get("title") or "").casefold().strip()
+            if key and key not in seen:
+                seen.add(key)
+                result.append(item)
+        return result
+    attractions = unique(attractions)[:16]
+    food = unique(food)[:12]
     lines = [
-        f"# {origin} → {destination} | {duration} | {travelers} traveler(s) | {budget_text}",
-        f"**Travel dates:** {dates} · **Group size:** {travelers} · **Nights:** {nights if nights is not None else 'Not provided'}",
-        "",
-        "> **Evidence-backed fallback:** the itinerary writer was unavailable. This report keeps the same sections and renders only names, prices, photos, coordinates and route details present in provider/web results.",
+        f"# {origin} → {destination}",
+        f"**{departure} to {return_date}** · {days or ''} calendar days · {nights if nights is not None else ''} nights · {travelers} traveller(s)",
         "",
         "## 1. Trip Overview",
         "",
         f"- Route: {origin} → {destination}",
-        f"- Dates: {dates}",
-        f"- Duration: {duration}; nights: {nights if nights is not None else 'Not provided'}",
-        f"- Travelers: {travelers}",
-        f"- Total group budget: {budget_text}",
+        f"- Travel dates: {departure} to {return_date}",
+        f"- Travellers: {travelers}",
     ]
-    if context.get("duration_warning"):
-        lines.extend(["", f"> **Date/duration validation:** {context['duration_warning']}"])
-    if context.get("date_range_valid") is False:
-        lines.extend(["", "> **Invalid date range:** date-specific transport and stay searches were skipped until dates are corrected."])
-
-    lines.extend([
-        "",
-        "## 2. Destination Photo Gallery",
-        "",
-        "The client displays only provider-returned photos matched to their exact hotel, attraction or restaurant cards. Missing source photos remain clearly marked; no stock or unrelated images are substituted.",
-        "",
-        "## 3. Transport Options",
-        "",
-        "Flight-status records are not ticket fares. Public schedules and displayed fares are not confirmed seats or bookings.",
-    ])
-    for label, key, limit in (
-        ("Flight research", "flight_results", 1800),
-        ("Outbound/return transport research", "transport_results", 2200),
-    ):
-        value = state.get(key)
-        if value:
-            lines.extend(["", f"**{label}**", compact_writer_input(value, limit)])
-    for key, label in (
-        ("busplease_buses", "BusPlease outbound"),
-        ("busplease_return_buses", "BusPlease return"),
-        ("indian_trains", "Indian Railways outbound schedules"),
-        ("indian_return_trains", "Indian Railways return schedules"),
-    ):
-        value = provider_context.get(key)
-        if value and value.get("status") not in {"not_requested", "not_configured"}:
-            lines.extend(["", f"**{label}**", compact_writer_input(value, 1100)])
-
-    lines.extend(["", "## 4. Hotel Cards with Photos", ""])
-    if hotels:
-        for hotel in hotels[:6]:
-            lines.append("- " + _render_research_item(hotel) + ". Provider display only; recheck exact dates, occupancy, taxes and room availability before booking.")
-    else:
-        lines.append("No named date-matched property with a reliable total price was extracted. Hotel availability and price are not verified.")
-        if state.get("accommodation_results"):
-            lines.append(compact_writer_input(state["accommodation_results"], 1400))
-
-    lines.extend(["", "## 5. Day-wise Itinerary with Photos", ""])
     if days:
-        for day in range(1, days + 1):
-            day_date = None
-            if context.get("departure_date"):
-                try:
-                    day_date = date.fromisoformat(context["departure_date"]) + timedelta(days=day - 1)
-                except (TypeError, ValueError):
-                    day_date = None
-            day_label = f"### Day {day} — {destination}"
+        lines.append(f"- Duration: {days} calendar days")
+    if isinstance(nights, int):
+        lines.append(f"- Nights: {nights}")
+    if isinstance(budget, (int, float)):
+        lines.extend([
+            f"- Group budget: {currency} {budget:,.0f}",
+            f"- Budget per person: {currency} {budget / travelers:,.0f}",
+        ])
+    if context.get("duration_warning"):
+        lines.extend(["", f"> {context['duration_warning']}"])
+
+    lines.extend(["", "## 2. Destination Highlights", ""])
+    lines.extend("- " + _render_research_item(item) for item in attractions[:6])
+
+    lines.extend(["", "## 3. Outbound and Return Transport", ""])
+    transport_sections = [
+        ("Flight — Outbound / Return", state.get("flight_results"), ("flights", "itineraries")),
+        ("Bus — Outbound", provider.get("busplease_buses"), ("buses",)),
+        ("Bus — Return", provider.get("busplease_return_buses"), ("buses",)),
+        ("Train — Outbound", provider.get("indian_trains"), ("trains",)),
+        ("Train — Return", provider.get("indian_return_trains"), ("trains",)),
+    ]
+    for label, payload, keys in transport_sections:
+        lines.extend(_transport_fallback_lines(label, payload, keys))
+
+    lines.extend(["", "## 4. Hotel Options", ""])
+    lines.extend("- " + _render_research_item(item) for item in hotels[:6])
+
+    lines.extend(["", "## 5. Sightseeing", ""])
+    lines.extend("- " + _render_research_item(item) for item in attractions)
+
+    lines.extend(["", "## 6. Restaurants and Cafes", ""])
+    lines.extend("- " + _render_research_item(item) for item in food)
+
+    lines.extend([
+        "",
+        "## 7. Interactive Map",
+        "",
+    ])
+    if attractions or food or hotels:
+        lines.append("The map is populated from the coordinates returned for the displayed provider cards.")
+    route = provider.get("road_route") or {}
+    if route.get("status") in {"route_geometry", "route_estimate"}:
+        lines.append(f"Road route source: {route.get('provider') or 'routing provider'}.")
+
+    lines.extend(["", "## 8. Day-wise Itinerary", ""])
+    if days and departure:
+        for day_number in range(1, days + 1):
+            try:
+                day_date = date.fromisoformat(departure) + timedelta(days=day_number - 1)
+            except (TypeError, ValueError):
+                day_date = None
+            label = f"### Day {day_number}"
             if day_date:
-                day_label += f" — {day_date.isoformat()}"
-            lines.extend([day_label, ""])
-            if day == 1:
-                lines.append("**Morning:** Outbound journey, arrival transfer and check-in/luggage drop. Keep this slot flexible around the actual arrival time.")
-            elif day == days:
-                lines.append("**Morning:** Breakfast, pack and check out or leave luggage; keep the final activity close to the departure point.")
+                label += f" — {day_date.isoformat()}"
+            lines.extend([label, ""])
+            if day_number == 1:
+                lines.append("**Morning:** Begin the outbound journey and allow time for arrival, transfer and check-in.")
             else:
-                lines.append("**Morning:** Breakfast and begin with the next provider-researched nearby attraction. Group stops by locality; no unverified travel time is added.")
-            day_attractions = attractions[(day - 1) * 2:day * 2]
+                lines.append("**Morning:** Breakfast and a relaxed start.")
+            day_attractions = attractions[(day_number - 1) * 2:day_number * 2]
             if day_attractions:
-                lines.append("**Sightseeing:** " + " Then consider ".join(_render_research_item(item) for item in day_attractions) + ". Confirm opening days, entry rules and route timing with the source.")
-            elif attractions:
-                lines.append("**Sightseeing:** Keep the day flexible and choose another named place from the collected shortlist; do not add an unverified stop.")
+                lines.append("**Afternoon:** " + " · ".join(item["title"] for item in day_attractions))
             else:
-                lines.append("**Sightseeing:** No named attraction was returned by the available sources, so no stop is invented.")
-            if food_places:
-                lines.append("**Food:** " + _render_research_item(food_places[(day - 1) % len(food_places)]) + ". Menu and current opening details must be reconfirmed.")
+                lines.append("**Afternoon:** Keep time flexible for rest and exploring near the confirmed stay.")
+            if food:
+                meal = food[(day_number - 1) % len(food)]
+                lines.append(f"**Meal stop:** {meal['title']}")
+            if day_number == days:
+                lines.append("**Evening:** Check out and allow transfer time for the return journey.")
             else:
-                lines.append("**Food:** No named restaurant/cafe evidence was returned; no venue or menu price is invented.")
-            if day == days:
-                lines.append("**Evening / return:** Allow checkout and transfer time, then take the provider-listed return option that matches the confirmed schedule.")
-            else:
-                lines.append("**Evening:** Return to the stay area; keep dinner nearby and avoid a long cross-region transfer.")
+                lines.append("**Evening:** Return to the stay area and keep the evening unhurried.")
             lines.append("")
-    else:
-        lines.append("A dated day-wise schedule cannot be laid out until trip duration is confirmed.")
+    lines.extend(["", "## 9. Local Transport", ""])
+    if route.get("status") in {"route_geometry", "route_estimate"}:
+        lines.append(f"Road routing: {route.get('provider')}. Use this as a driving reference, not a public-transport timetable.")
+    for key in ("busplease_buses", "busplease_return_buses"):
+        payload = provider.get(key) or {}
+        if payload.get("status") == "bus_results":
+            lines.append(f"Intercity bus results: {payload.get('provider')}; recheck fares and seats on the provider before travel.")
 
-    lines.extend(["", "## 6. Restaurants & Food", ""])
-    if food_places:
-        for item in food_places[:12]:
-            lines.append("- " + _render_research_item(item))
-        lines.append("Menu prices and cost-for-two values are displayed only when returned by the source; periodically refreshed menu data is not live POS pricing.")
-    elif state.get("food_results"):
-        lines.append(compact_writer_input(state["food_results"], 1600))
-    else:
-        lines.append("No restaurant or cafe result with source evidence was returned.")
-    if activity_places:
-        lines.extend(["", "### Tours & ticket prices (listed prices, not date-specific availability)", ""])
-        for item in activity_places[:10]:
-            lines.append("- " + _render_research_item(item))
+    lines.extend(["", "## 10. Complete Group Budget", ""])
+    if isinstance(budget, (int, float)):
+        lines.append(f"- Group budget: {currency} {budget:,.0f}")
+        lines.append(f"- Per-person budget: {currency} {budget / travelers:,.0f}")
+    budget_summary = state.get("budget_summary") or {}
+    verified_total = budget_summary.get("verified_group_total")
+    if isinstance(verified_total, (int, float)):
+        lines.append(f"- Provider-backed trip subtotal: {currency} {verified_total:,.0f}")
+    if budget_summary.get("complete") and isinstance(budget_summary.get("remaining"), (int, float)):
+        lines.append(f"- Remaining budget: {currency} {budget_summary['remaining']:,.0f}")
 
-    lines.extend([
-        "",
-        "## 7. Interactive Travel Map",
-        "",
-        "The client map uses provider-returned coordinates for pins. Road lines are drawn only when a routing provider returns geometry; point-to-point estimates are labelled with their actual reference point and mode. A map pin alone is not a route.",
-        "",
-        "## 8. Weather Cards",
-        "",
-    ])
-    weather = provider_context.get("weather") or {}
-    if weather.get("status") == "forecast":
-        lines.append(f"Weather provider: {weather.get('provider')}; location: {weather.get('location')}; retrieved: {weather.get('retrieved_at')}. Forecast is shown only for dates inside the provider horizon.")
-    else:
-        lines.append("No destination forecast was returned for the full trip date range. Historical averages are not substituted for a forecast.")
-
-    lines.extend(["", "## 9. Budget Dashboard", ""])
-    if state.get("budget_results"):
-        lines.append(compact_writer_input(state["budget_results"], 2200))
-    else:
-        lines.append("No comparable provider cost lines were returned. Remaining balance is not calculated.")
-    if budget is not None:
-        lines.append(f"Planning budget: {budget_text}. Planning envelopes are targets only, NOT provider quotes or actual prices.")
-    lines.append("")
-
-    lines.extend([
-        "## 10. Final Recommendation",
-        "",
-        "Choose only the transport and hotel options whose provider results match the exact dates and group size. The trip cannot be confirmed as within budget until outbound transport, return transport, stay, food, local transport and activities all have comparable numeric costs.",
-    ])
-    if has_goa:
-        lines.append("Geography check: Baga and Calangute are in North Goa, not South Goa. Keep North and South Goa visits on separate area-based days.")
-    lines.extend([
-        "",
-        "## 11. Booking Checklist",
-        "",
-        "- [ ] Recheck outbound and return fares, schedules and seat availability with the provider.",
-        "- [ ] Confirm hotel dates, occupancy, taxes, cancellation rules and room availability.",
-        "- [ ] Confirm restaurant menu prices, opening hours and dietary options with the venue.",
-        "- [ ] Confirm local transport and activity/entry costs before finalizing the budget.",
-        "- [ ] Recheck route conditions, weather and attraction opening days before departure.",
-        "",
-        "This application researches and plans only; it does not book, hold seats or make payments.",
-        "",
-        "**No ticket or hotel has been booked.**",
-        "",
-        "**Writer status:** synthesis model unavailable; this report was assembled from retrieved provider and web evidence without inventing missing facts.",
-        "",
-        ("No additional trip details are required; recheck live prices and availability before booking."
-         if context.get("departure_date") and context.get("return_date")
-         else "Confirm the exact travel dates before booking."),
-    ])
-    if state.get("sightseeing_results"):
-        lines.extend(["", "**Collected sightseeing sources**", compact_writer_input(state["sightseeing_results"], 1400)])
-    if state.get("food_results"):
-        lines.extend(["", "**Collected food sources**", compact_writer_input(state["food_results"], 1200)])
-    return "\n".join(lines)
-
+    lines.extend(["", "## 11. Sources and Verification", ""])
+    sources = []
+    for payload in [
+        state.get("flight_results"), provider.get("busplease_buses"),
+        provider.get("busplease_return_buses"), provider.get("indian_trains"),
+        provider.get("indian_return_trains"), provider.get("bookingcom_hotels"),
+        provider.get("attractions"), provider.get("restaurants"),
+        provider.get("cafes"), provider.get("indiarestros_restaurants"),
+    ]:
+        if isinstance(payload, dict) and payload.get("provider"):
+            sources.append(str(payload["provider"]))
+    for source in dict.fromkeys(sources):
+        lines.append(f"- {source}")
+    lines.extend(["", "This planner researches and organizes options; it does not make bookings or payments."])
+    return "\n".join(line for line in lines if line is not None).strip()
