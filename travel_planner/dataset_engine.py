@@ -1,6 +1,7 @@
 """Offline, dataset-only travel recommendation engine. No runtime travel APIs."""
 from __future__ import annotations
 import re
+import os
 from pathlib import Path
 from functools import lru_cache
 import json
@@ -16,7 +17,8 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error
 from sklearn.preprocessing import OneHotEncoder
 
 ROOT=Path(__file__).resolve().parents[1]
-RAW=ROOT/"data"/"raw"; PROCESSED=ROOT/"data"/"processed"; MODELS=ROOT/"models"/"travel"
+DATA_ROOT=Path(os.getenv("TRAVEL_DATA_DIR", str(ROOT/"data"))).expanduser().resolve()
+RAW=DATA_ROOT/"raw"; PROCESSED=DATA_ROOT/"processed"; MODELS=DATA_ROOT/"models"/"travel"
 CATEGORIES=("hotels","flights","trains","buses","food","sightseeing","cabs")
 ALIASES={
 "name":["name","hotel_name","property_name","restaurant_name","train_name","place_name","place","attraction","bus_name","operator","bus_type","route_name","route","airline","cab_type","vehicle_type","service_type","title"],
