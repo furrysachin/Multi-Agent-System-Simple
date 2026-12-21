@@ -23,3 +23,7 @@ for row in results:
         f"price_model={row.get('price_model_evaluation')}"
     )
 print(f"Report saved: {out}")
+failed = [row for row in results if row.get("status") == "error"]
+if failed:
+    print("Training failed for:", ", ".join(row["category"] for row in failed))
+    raise SystemExit(1)
