@@ -16,18 +16,16 @@ from dotenv import load_dotenv
 from langchain_core.messages import AnyMessage, HumanMessage, AIMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 from langgraph.graph import StateGraph, START, END
-from langgraph.config import get_stream_writer
 from langgraph.checkpoint.postgres import PostgresSaver
 
 from tools.flight_tool import parse_route
 from travel_planner.budget import summarize_budget, planning_envelopes, reconcile_provider_costs
-from travel_planner.schemas import CostLine
-from travel_planner.quality import validate_sources, find_unsupported_prices, find_unsupported_route_claims, evidence_to_text, compact_writer_input, describe_writer_error, extract_writer_text, writer_model_candidates, build_research_fallback
+from travel_planner.quality import find_unsupported_prices, find_unsupported_route_claims, evidence_to_text, compact_writer_input, extract_writer_text, writer_model_candidates, build_research_fallback
 from travel_planner.providers import collect_free_travel_context, search_public_flight_fares
 from travel_planner.busplease import search_buses
 from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_days
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
-from travel_planner.agent_runtime import run_agent_safely, safe_agent_node
+from travel_planner.agent_runtime import safe_agent_node
 from travel_planner.writer import invoke_freemodel_writer
 
 AIRPORTS_BY_IATA = airportsdata.load("IATA")
@@ -910,7 +908,6 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                 if node == "final_agent":
                     llm_usage = node_update.get("llm_usage", {})
                     llm_calls = node_update.get("llm_calls", 0)
-                    final_status = (node_update.get("agent_statuses") or {}).get("final_agent", {}).get("status")
                 if node in stage_names:
                     agent_status = agent_statuses.get(node, {})
                     outcome = agent_status.get("status", "success")
