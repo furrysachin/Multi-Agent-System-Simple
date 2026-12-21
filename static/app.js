@@ -235,6 +235,12 @@ function renderBudgetCard(container, summary) {
   total.className = 'budget-summary-total';
   total.textContent = 'Group budget: ' + summary.currency + ' ' + formatMoney(summary.total_budget);
   section.append(total);
+  const travelers = Math.max(1, Number(summary.travelers) || 1);
+  const targetPerPerson = document.createElement('p');
+  targetPerPerson.className = 'budget-summary-status';
+  targetPerPerson.textContent = 'Group budget per person (target): ' + summary.currency + ' ' +
+    formatMoney(Number(summary.total_budget) / travelers);
+  section.append(targetPerPerson);
 
   const status = document.createElement('p');
   status.className = 'budget-summary-status';
