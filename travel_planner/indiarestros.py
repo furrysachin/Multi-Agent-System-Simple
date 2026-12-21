@@ -43,6 +43,16 @@ def _city_slug(city: str) -> str:
     return "-".join(city.casefold().strip().split())
 
 
+def _address_text(value: Any) -> str | None:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        parts = [value.get(key) for key in ("formatted", "full", "line1", "line2", "street", "locality", "city", "state", "pincode")]
+        text = ", ".join(str(part) for part in parts if part)
+        return text or None
+    return None
+
+
 def _photo_url(record: dict[str, Any]) -> str | None:
     candidates: list[Any] = []
     for key in ("photo_url", "image_url", "thumbnail", "cover_image", "photo"):
@@ -70,7 +80,7 @@ def search_restaurants(city: str, limit: int = 12) -> dict[str, Any]:
         name = row.get("name") or row.get("restaurant_name") or row.get("title")
         if not name:
             continue
-        address = row.get("address") or row.get("full_address") or row.get("locality")
+        address = _address_text(row.get("address") or row.get("full_address")) or row.get("locality")
         lat = row.get("latitude", row.get("lat"))
         lon = row.get("longitude", row.get("lon", row.get("lng")))
         coordinates = row.get("coordinates") or row.get("location") or {}
@@ -84,16 +94,17 @@ def search_restaurants(city: str, limit: int = 12) -> dict[str, Any]:
             "id": row.get("id"),
             "name": str(name),
             "category": row.get("kind") or row.get("type") or row.get("category"),
-            "cuisine": row.get("cuisine"),
+            "cuisine": row.get("cuisine") or ", ".join(row.get("cuisines") or []),
             "address": address,
             "latitude": lat,
             "longitude": lon,
-            "rating": row.get("rating_external") or row.get("rating"),
-            "reviews": row.get("review_count") or row.get("ratings_count"),
+            "rating": (row.get("rating_external") or {}).get("value") if isinstance(row.get("rating_external"), dict) else row.get("rating"),
+            "reviews": (row.get("rating_external") or {}).get("count") if isinstance(row.get("rating_external"), dict) else (row.get("review_count") or row.get("ratings_count")),
             "cost_for_two": row.get("cost_for_two") or row.get("price_for_two"),
             "opening_hours": row.get("opening_hours") or row.get("hours"),
+            "open_now": row.get("open_now"),
             "photo_url": _photo_url(row),
-            "website": row.get("website"),
+            "website": (row.get("website") or {}).get("v") if isinstance(row.get("website"), dict) else row.get("website"),
             "url": url,
             "source": "IndiaRestros",
             "updated": row.get("updated"),
