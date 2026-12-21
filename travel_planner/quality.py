@@ -299,6 +299,12 @@ def _provider_places(provider_context: dict, category: str) -> list[dict]:
         cost_for_two = place.get("cost_for_two")
         if cost_for_two is not None:
             summary_parts.append(f"provider cost for two ₹{cost_for_two}")
+        if place.get("price") is not None and place.get("currency"):
+            summary_parts.append(f"listed ticket price {place.get('currency')} {place.get('price')} (date/slot availability not confirmed)")
+        if place.get("duration"):
+            summary_parts.append(f"duration {place.get('duration')}")
+        if place.get("free_cancellation") is True:
+            summary_parts.append("free cancellation listed")
         if summary_parts:
             item["summary"] = "; ".join(summary_parts)
         url = place.get("website") or place.get("url") or place.get("place_url")
