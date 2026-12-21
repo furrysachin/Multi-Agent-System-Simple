@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      TRAVEL_DATA_DIR: ${{ runner.temp }}/travel-data
+      TRAVEL_DATA_DIR: ${{ github.workspace }}/.travel-data
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -48,8 +48,8 @@ jobs:
         with:
           name: india-travel-trained-artifacts
           path: |
-            ${{ runner.temp }}/travel-data/processed/
-            ${{ runner.temp }}/travel-data/models/travel/
-            ${{ runner.temp }}/travel-data/training_report.json
+            ${{ github.workspace }}/.travel-data/processed/
+            ${{ github.workspace }}/.travel-data/models/travel/
+            ${{ github.workspace }}/.travel-data/training_report.json
           if-no-files-found: error
           retention-days: 30
