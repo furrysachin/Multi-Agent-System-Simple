@@ -24,7 +24,7 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
         "# Dataset quality report", "",
         "Counts are from the current raw-loader/cleaner report. Missing-value percentages use cleaned rows.", "",
         "| Category | Input rows | Cleaned rows | Missing prices | Missing ratings | Missing coordinates | Missing images | Missing booking links |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
     cleaning_lines = [
         "# Data cleaning report", "",
