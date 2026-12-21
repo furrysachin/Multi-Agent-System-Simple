@@ -492,8 +492,11 @@ function deduplicatePlaces(places) {
   const unique = new Map();
   (Array.isArray(places) ? places : []).forEach((place) => {
     if (!place || typeof place !== 'object') return;
-    const key = String(place.name || '').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
-    if (!key) return;
+    const name = String(place.name || '').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
+    const category = String(place.category || '').trim().toLocaleLowerCase();
+    const address = String(place.address || '').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
+    const key = [category, name, address].join('|');
+    if (!name) return;
     if (!unique.has(key)) {
       unique.set(key, { ...place });
       return;
