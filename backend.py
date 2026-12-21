@@ -760,7 +760,7 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
             amount = offer.get("price")
             currency = offer.get("currency") or booking_payload.get("currency", "INR")
             price = f"{currency} {amount:,.2f}" if isinstance(amount, (int, float)) else None
-            price_label = "Total stay (taxes included)" if isinstance(amount, (int, float)) and offer.get("tax_inclusive") is True else "Total stay price"
+            price_label = "Total stay (taxes included)" if isinstance(amount, (int, float)) and offer.get("tax_inclusive") is True else "Total stay price before taxes/fees"
             tax_inclusive = offer.get("tax_inclusive") is True
             rating_value = hotel.get("review_score")
             rating = f"Rating {rating_value}/10" if rating_value is not None else None
@@ -835,9 +835,9 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
             if hotel.get("price_with_taxes") is not None:
                 amount, price_label = hotel.get("price_with_taxes"), "Total stay"
             elif hotel.get("total_price") is not None:
-                amount, price_label = hotel.get("total_price"), "Total stay"
+                amount, price_label = hotel.get("total_price"), "Total stay price before taxes/fees"
             elif hotel.get("price_type") == "total" and hotel.get("price") is not None:
-                amount, price_label = hotel.get("price"), "Total stay"
+                amount, price_label = hotel.get("price"), "Total stay price before taxes/fees"
             elif hotel.get("price_per_night") is not None:
                 amount, price_label = hotel.get("price_per_night"), "Per night"
             elif hotel.get("price") is not None:
