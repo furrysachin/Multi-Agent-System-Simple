@@ -214,8 +214,6 @@ def train_price_model(
         }
 
     eligible = frame.dropna(subset=["price"]).copy()
-    if "price_outlier_flag" in eligible:
-        eligible = eligible.loc[~eligible["price_outlier_flag"].astype(bool)].copy()
     eligible["price"] = pd.to_numeric(eligible["price"], errors="coerce")
     eligible = eligible.loc[np.isfinite(eligible["price"]) & (eligible["price"] > 0)].copy()
     if len(eligible) < MIN_TARGET_ROWS:
@@ -262,9 +260,26 @@ def train_price_model(
     train_frame = eligible.iloc[train_idx]
     validation_frame = eligible.iloc[validation_idx]
     test_frame = eligible.iloc[test_idx]
+    train_inliers = (
+        train_frame.loc[~train_frame["price_outlier_flag"].astype(bool)]
+        if "price_outlier_flag" in train_frame else train_frame
+    )
+    if len(train_inliers) < MIN_TARGET_ROWS:
+        return {
+            "status": "NOT_TRAINABLE",
+            "reason": (
+                f"Only {len(train_inliers)} non-outlier training targets remain "
+                f"after the training-only outlier filter; at least {MIN_TARGET_ROWS} are required."
+            ),
+            "price_model": None,
+            "price_model_evaluation": None,
+            "evaluation_details": {},
+            "model_comparison": [],
+            "training_metadata": {"schema_version": 1, "category": category},
+        }
     train_fit = (
-        train_frame.sample(n=MAX_TRAIN_ROWS, random_state=RANDOM_STATE)
-        if len(train_frame) > MAX_TRAIN_ROWS else train_frame
+        train_inliers.sample(n=MAX_TRAIN_ROWS, random_state=RANDOM_STATE)
+        if len(train_inliers) > MAX_TRAIN_ROWS else train_inliers
     )
 
     def as_features(part: pd.DataFrame) -> pd.DataFrame:
@@ -308,6 +323,8 @@ def train_price_model(
 
     # Refit the chosen model on train + validation; the final test rows remain untouched.
     final_fit = pd.concat([train_frame, validation_frame], axis=0)
+    if "price_outlier_flag" in final_fit:
+        final_fit = final_fit.loc[~final_fit["price_outlier_flag"].astype(bool)]
     if len(final_fit) > MAX_TRAIN_ROWS:
         final_fit = final_fit.sample(n=MAX_TRAIN_ROWS, random_state=RANDOM_STATE)
     final_encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=True)
@@ -409,6 +426,15 @@ def train_price_model(
         "train_rows": int(len(train_fit)),
         "validation_rows": int(len(validation_frame)),
         "test_rows": int(len(test_frame)),
+        "train_outliers_excluded": int(len(train_frame) - len(train_inliers)),
+        "validation_outliers_evaluated": int(
+            validation_frame["price_outlier_flag"].astype(bool).sum()
+            if "price_outlier_flag" in validation_frame else 0
+        ),
+        "test_outliers_evaluated": int(
+            test_frame["price_outlier_flag"].astype(bool).sum()
+            if "price_outlier_flag" in test_frame else 0
+        ),
         "training_rows_after_refit": int(len(final_fit)),
         "training_sample_rows": int(len(final_fit)),
         "mae_pct_of_median": round(
@@ -431,9 +457,14 @@ def train_price_model(
         "training_timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "split": split_info,
         "split_rows": {
-            "train": int(len(train_fit)),
-            "validation": int(len(validation_frame)),
-            "test": int(len(test_frame)),
+            "train_inlier_rows": int(len(train_fit)),
+            "train_rows_before_outlier_filter": int(len(train_frame)),
+            "validation_rows": int(len(validation_frame)),
+            "test_rows": int(len(test_frame)),
+        },
+        "outlier_policy": {
+            "training": "Flagged price outliers excluded from model fitting only.",
+            "validation_and_test": "Flagged but otherwise valid positive prices remain in evaluation.",
         },
         "preprocessing": {
             "encoder": "OneHotEncoder(handle_unknown='ignore', sparse_output=True)",
