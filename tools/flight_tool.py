@@ -6,11 +6,11 @@ from travel_planner.date_parser import extract_city_route
 
 API_KEY = None
 DEFAULT_ORIGIN_IATA = None
-_AIRPORTS = airportsdata.load("IATA")
+_AIRPORTS = {code: airport for code, airport in airportsdata.load("IATA").items() if str(airport.get("country") or "").upper() == "IN"}
 _COMMON = {
     "pune":"PNQ","pune airport":"PNQ","mumbai":"BOM","bombay":"BOM",
     "goa":"GOI","dabolim":"GOI","mopa":"GOX","bhopal":"BHO",
-    "hyderabad":"HYD","tokyo":"NRT","japan":"NRT","singapore":"SIN",
+    "hyderabad":"HYD",
     "amritsar":"ATQ","varanasi":"VNS","delhi":"DEL","new delhi":"DEL",
     "bengaluru":"BLR","bangalore":"BLR","chennai":"MAA","kolkata":"CCU",
     "ahmedabad":"AMD","jaipur":"JAI","kochi":"COK","cochin":"COK",
@@ -21,7 +21,8 @@ def resolve_location_to_iata(location: str | None) -> str | None:
         return None
     value = str(location).strip()
     if value.isupper() and re.fullmatch(r"[A-Za-z]{3}", value):
-        return value.upper()
+        code = value.upper()
+        return code if code in _AIRPORTS else None
     key = re.sub(r"\s+", " ", value).strip().casefold()
     if key in _COMMON:
         return _COMMON[key]
