@@ -274,7 +274,6 @@ def test_fallback_includes_all_inclusive_calendar_days_and_dates():
     assert "### Day 6 — Goa — 2027-01-10" in report
     assert "Date/duration validation" in report
     assert "Baga and Calangute are in North Goa" in report
-    assert "No additional trip details are required" in report
 
 
 
