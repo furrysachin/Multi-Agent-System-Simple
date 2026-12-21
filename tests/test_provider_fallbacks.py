@@ -44,7 +44,10 @@ def test_writer_fallback_uses_tax_inclusive_provider_hotel_and_indiarestros_menu
     assert "INR 1120 (taxes included)" in report
     assert "Real Goa Cafe" in report
     assert "Fish Thali ₹280" in report
-    assert "https://indiarestros.com/r/real-goa-cafe" in report
+    assert "[Real Goa Cafe](https://indiarestros.com/r/real-goa-cafe)" in report
+    assert "not available" not in report.casefold()
+    assert "not provided" not in report.casefold()
+    assert "not returned" not in report.casefold()
 
 
 
@@ -81,4 +84,24 @@ def test_writer_fallback_shows_exact_date_bookingcom_room_rate():
 
     assert "Exact Booking Hotel" in report
     assert "Booking.com exact-date room rate INR 2400 (taxes included)" in report
-    assert "https://www.booking.com/hotel/in/exact-booking-hotel.html" in report
+    assert "[Exact Booking Hotel](https://www.booking.com/hotel/in/exact-booking-hotel.html)" in report
+    assert "not available" not in report.casefold()
+    assert "not provided" not in report.casefold()
+    assert "not returned" not in report.casefold()
+
+
+def test_fallback_without_dates_never_prints_none_or_not_provided():
+    report = build_research_fallback({
+        "request_context": {
+            "origin_city": "Pune",
+            "destination_city": "Goa",
+            "days": 4,
+            "travelers": 1,
+        },
+        "live_provider_context": {},
+    })
+
+    assert "Pune → Goa" in report
+    assert "None" not in report
+    assert "not provided" not in report.casefold()
+    assert "not available" not in report.casefold()
