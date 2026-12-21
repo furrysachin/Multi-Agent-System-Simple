@@ -20,7 +20,9 @@ $env:TRAVEL_DATA_DIR = (Resolve-Path $DataDir).Path
 Write-Host "Dataset storage: $env:TRAVEL_DATA_DIR" -ForegroundColor Cyan
 Write-Host "Installing offline ML and dataset download dependencies..." -ForegroundColor Cyan
 python -m pip install -r (Join-Path $RepoRoot "requirements.txt")
+if ($LASTEXITCODE -ne 0) { throw "Base dependency installation failed." }
 python -m pip install -r (Join-Path $RepoRoot "requirements-dataset.txt")
+if ($LASTEXITCODE -ne 0) { throw "Dataset dependency installation failed." }
 
 Write-Host "Downloading public Indian travel datasets..." -ForegroundColor Cyan
 python (Join-Path $RepoRoot "scripts/download_datasets.py")
