@@ -364,6 +364,15 @@ def parse_route(query: str):
         arr = codes[1].upper()
         return dep, arr
 
+    # Prefer the shared deterministic city parser so trailing dates and party details
+    # cannot become part of the destination string.
+    city_route = extract_city_route(q)
+    if city_route:
+        return (
+            resolve_location_to_iata(city_route[0]),
+            resolve_location_to_iata(city_route[1]),
+        )
+
     # Pattern: from X to Y
     match = re.search(
         r"\bfrom\s+(.+?)\s+\bto\s+(.+?)(?:\s+(?:on|for|under|including|with|in|at)\b|[.!?]|$)",
@@ -392,16 +401,6 @@ def parse_route(query: str):
         dep_iata = resolve_location_to_iata(origin_text)
         arr_iata = resolve_location_to_iata(dest_text)
 
-        return dep_iata, arr_iata
-
-    # Parse explicit "from X to Y" and anchored natural forms such as
-    # "5 din ka Goa to Delhi" only after the reverse "to Y from X" form.
-    city_route = extract_city_route(q)
-    if city_route:
-        # An explicit route is authoritative even when one city has no airport mapping.
-        # Never reinterpret a one-sided route as a destination-only search.
-        dep_iata = resolve_location_to_iata(city_route[0])
-        arr_iata = resolve_location_to_iata(city_route[1])
         return dep_iata, arr_iata
 
     # Pattern: flights from X
