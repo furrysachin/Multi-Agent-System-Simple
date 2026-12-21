@@ -497,3 +497,29 @@ def test_engineered_calendar_features_are_persisted_for_runtime_price_inference(
     assert trained["price_model_status"] == "TRAINED"
     assert {"travel_month", "travel_day_of_week", "travel_season"}.issubset(persisted.columns)
     assert result["status"] != "artifact_incompatible"
+
+
+
+def test_food_india_source_code_float_one_is_normalized_correctly():
+    source = pd.DataFrame([
+        {"name": "Indian Cafe", "city": "Pune", "country_code": 1.0, "price": 500},
+        {"name": "Foreign Cafe", "city": "London", "country_code": 826.0, "price": 700},
+    ])
+    cleaned, report = dataset_engine.clean_frame(source, "food")
+    assert len(cleaned) == 1
+    assert cleaned.iloc[0]["name"] == "Indian Cafe"
+    assert report["country_filter_removed"] == 1
+
+
+def test_load_raw_discovers_supported_files_in_nested_category_directories(tmp_path, monkeypatch):
+    nested = tmp_path / "raw" / "hotels" / "download" / "nested"
+    nested.mkdir(parents=True)
+    pd.DataFrame([
+        {"hotel_name": "Nested Hotel", "city": "Pune", "price": 1500}
+    ]).to_csv(nested / "hotels.csv", index=False)
+    monkeypatch.setattr(dataset_engine, "RAW", tmp_path / "raw")
+
+    loaded = dataset_engine.load_raw("hotels")
+
+    assert len(loaded) == 1
+    assert loaded.iloc[0]["name"] == "Nested Hotel"
