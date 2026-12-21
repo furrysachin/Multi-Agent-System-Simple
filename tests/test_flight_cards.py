@@ -67,6 +67,10 @@ def test_build_flight_cards_ignores_unexpected_payloads_and_untrusted_links():
     assert build_flight_cards({"status": "no_fares_found", "flights": []}) == []
     cards = build_flight_cards({
         "status": "public_fare_results",
-        "flights": [{"offers": [{"url": "javascript:alert(1)"}]}],
+        "flights": [{
+            "price": 1500,
+            "legs": [{"origin": {"name": "Pune", "iata": "PNQ"}, "destination": {"name": "Goa", "iata": "GOI"}}],
+            "offers": [{"url": "javascript:alert(1)"}],
+        }],
     })
     assert cards[0]["offers"] == []
