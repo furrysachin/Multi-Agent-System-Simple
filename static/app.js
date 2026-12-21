@@ -312,6 +312,7 @@ function renderFlightCards(container, flights) {
       flight.duration ? 'Duration: ' + flight.duration : null,
       flight.stops !== null && flight.stops !== undefined ? 'Stops: ' + flight.stops : null,
       flight.class ? 'Class: ' + flight.class : null,
+      flight.departure_date ? 'Travel date: ' + flight.departure_date : null,
       flight.price !== null && flight.price !== undefined ? 'Historical dataset fare: ' + (flight.currency || 'INR') + ' ' + Number(flight.price).toLocaleString() : null,
       flight.estimated_price !== null && flight.estimated_price !== undefined ? 'Model-estimated fare (not live): ₹' + Number(flight.estimated_price).toLocaleString() : null,
       flight.rating ? 'Rating: ' + flight.rating : null
@@ -365,11 +366,14 @@ function renderDatasetTransportCards(container, transport) {
       }
       const details = [
         item.train_number ? 'Train no. ' + item.train_number : null,
+        item.journey_date || item.departure_date ? 'Travel date: ' + (item.journey_date || item.departure_date) : null,
       item.category_detail ? 'Class/type: ' + item.category_detail : null,
         item.operator ? 'Operator: ' + item.operator : null,
         item.departure_time ? 'Departure: ' + item.departure_time : null,
         item.arrival_time ? 'Arrival: ' + item.arrival_time : null,
         item.duration ? 'Duration: ' + item.duration : null,
+        item.discount ? 'Discount: ' + item.discount : null,
+        item.discount_percentage ? 'Discount: ' + item.discount_percentage + '%' : null,
         item.price !== null && item.price !== undefined ? (item.fare_max !== null && item.fare_max !== undefined ? 'Historical dataset fare range: ₹' + Number(item.price).toLocaleString() + '–₹' + Number(item.fare_max).toLocaleString() : 'Historical dataset fare: ₹' + Number(item.price).toLocaleString()) : null,
         item.estimated_price !== null && item.estimated_price !== undefined ? 'Model-estimated fare (not live): ₹' + Number(item.estimated_price).toLocaleString() : null
       ].filter(Boolean);
@@ -469,6 +473,8 @@ function renderHotelCards(container, hotels) {
       hotel.price ? (hotel.price_label || 'Displayed price') + ': ' + hotel.price + (taxLabel ? ' (' + taxLabel + ')' : '') : null,
       hotel.estimated_price !== null && hotel.estimated_price !== undefined ? 'Model-estimated historical price (not live): ₹' + Number(hotel.estimated_price).toLocaleString() : null,
       hotel.rating,
+      hotel.discount ? 'Discount: ' + hotel.discount : null,
+      hotel.discount_percentage ? 'Discount: ' + hotel.discount_percentage + '%' : null,
       rateStatus,
       hotel.room_name,
       hotel.free_cancellation === true ? 'Free cancellation' : null,
