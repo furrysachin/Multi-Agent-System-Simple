@@ -40,3 +40,16 @@ def test_category_model_trains_and_returns_only_dataset_rows(tmp_path, monkeypat
     assert len(result["items"]) == 3
     assert all(row["source"] == "local_dataset" for row in result["items"])
     assert all(row["price_type"] == "historical_dataset_value" for row in result["items"])
+
+
+def test_food_dataset_keeps_india_only_and_drops_reviewer_personal_fields():
+    source = pd.DataFrame([
+        {"restaurant_name": "Pune Cafe", "city": "Pune", "country_code": 1, "rating": 4.1, "average_cost_for_two": 600, "reviewer_name": "Private Person", "review": "Nice food"},
+        {"restaurant_name": "Dubai Cafe", "city": "Dubai", "country_code": 214, "rating": 4.5, "average_cost_for_two": 900, "reviewer_name": "Another Person", "review": "Good"},
+    ])
+    cleaned, report = dataset_engine.clean_frame(source, "food")
+    assert len(cleaned) == 1
+    assert cleaned.iloc[0]["city"] == "Pune"
+    assert "reviewer_name" not in cleaned.columns
+    assert "review" not in cleaned.columns
+    assert report["output_rows"] == 1
