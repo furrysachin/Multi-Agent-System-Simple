@@ -247,6 +247,22 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
 
     cleaning_lines.extend([
         "",
+        "## Raw source duplicate rows (hash-based exact-row audit)",
+        "",
+        "| Category | File | Exact duplicate rows | Audit status |",
+        "|---|---|---:|---|",
+    ])
+    for category in ("flights", "trains", "buses", "hotels", "food", "sightseeing"):
+        audit = ((categories.get(category) or {}).get("cleaning") or {}).get("source_audit") or {}
+        for file_audit in audit.get("files", []):
+            cleaning_lines.append(
+                f"| {category} | {file_audit.get('file')} | "
+                f"{file_audit.get('exact_duplicate_hash_rows', '—')} | "
+                f"{file_audit.get('status', 'unknown')} |"
+            )
+
+    cleaning_lines.extend([
+        "",
         "## Critical field completeness",
         "",
         "| Category | Critical field | Missing rows |",
