@@ -343,6 +343,22 @@ def clean_frame(frame,category):
     for extra in extras.get(category,[]):
         key=re.sub(r"[^a-z0-9]+","_",extra).strip("_")
         if key in lookup and extra not in out: out[extra]=frame[lookup[key]]
+    # Resolve the all-India guide's explicit fields directly from the raw
+    # source columns. This avoids alias collisions with generic rating/count
+    # fields when multiple sightseeing datasets are concatenated.
+    if category == "sightseeing":
+        google_rating_source = lookup.get("google_review_rating")
+        guide_count_source = lookup.get("number_of_google_review_in_lakhs")
+        if google_rating_source:
+            source_rating = pd.to_numeric(
+                frame[google_rating_source], errors="coerce"
+            )
+            out["rating"] = source_rating.where(source_rating.between(0, 5))
+        if guide_count_source:
+            out["review_count"] = (
+                pd.to_numeric(frame[guide_count_source], errors="coerce")
+                * 100000
+            )
     for field in ("name","city","location","category","image_url","booking_url","map_url"):
         if field not in out: out[field]=""
         out[field]=out[field].fillna("").astype(str).str.strip()
