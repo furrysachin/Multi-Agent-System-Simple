@@ -766,8 +766,8 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
             cards.append({
                 "name": name.strip(), "image_url": image_url, "booking_url": booking_url,
                 "price": price, "price_label": price_label,
-                "price_with_taxes": hotel.get("price_with_taxes") or hotel.get("total_price"),
-                "tax_status": "tax_inclusive" if hotel.get("price_with_taxes") is not None or hotel.get("total_price") is not None else "tax_status_not_returned",
+                "price_with_taxes": hotel.get("price_with_taxes"),
+                "tax_status": "tax_inclusive" if hotel.get("price_with_taxes") is not None else "tax_status_not_returned",
                 "currency": payload.get("currency", "INR"), "rating": rating,
                 "area": hotel.get("area") or hotel.get("address") or hotel.get("location") or hotel.get("neighborhood"),
                 "latitude": latitude, "longitude": longitude,
