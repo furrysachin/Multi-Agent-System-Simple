@@ -398,10 +398,11 @@ def parse_route(query: str):
     # "5 din ka Goa to Delhi" only after the reverse "to Y from X" form.
     city_route = extract_city_route(q)
     if city_route:
+        # An explicit route is authoritative even when one city has no airport mapping.
+        # Never reinterpret a one-sided route as a destination-only search.
         dep_iata = resolve_location_to_iata(city_route[0])
         arr_iata = resolve_location_to_iata(city_route[1])
-        if dep_iata and arr_iata:
-            return dep_iata, arr_iata
+        return dep_iata, arr_iata
 
     # Pattern: flights from X
     match = re.search(r"\bfrom\s+(.+?)(?:[.!?]|$)", q_lower)
