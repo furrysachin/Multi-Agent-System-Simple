@@ -349,3 +349,34 @@ def test_state_name_is_not_misclassified_as_city():
     cleaned, _ = dataset_engine.clean_frame(source, "sightseeing")
     assert cleaned.iloc[0]["city"] == ""
     assert cleaned.iloc[0]["state"] == "Maharashtra"
+
+
+
+def test_recommend_rejects_artifact_with_wrong_dataset_fingerprint(tmp_path, monkeypatch):
+    import joblib
+
+    raw = tmp_path / "raw"
+    processed = tmp_path / "processed"
+    models = tmp_path / "models"
+    (raw / "hotels").mkdir(parents=True)
+    pd.DataFrame([
+        {"hotel_name": f"Hotel {index}", "city": "Pune",
+         "address": f"Area {index}", "price": 1000 + index * 10,
+         "property_type": "budget"}
+        for index in range(12)
+    ]).to_csv(raw / "hotels" / "sample.csv", index=False)
+    monkeypatch.setattr(dataset_engine, "RAW", raw)
+    monkeypatch.setattr(dataset_engine, "PROCESSED", processed)
+    monkeypatch.setattr(dataset_engine, "MODELS", models)
+
+    dataset_engine.train_category("hotels")
+    artifact = models / "hotels.joblib"
+    bundle = joblib.load(artifact)
+    bundle["metadata"]["dataset_fingerprint_sha256"] = "0" * 64
+    joblib.dump(bundle, artifact)
+    dataset_engine._load_model.cache_clear()
+
+    result = dataset_engine.recommend("hotels", "hotel", city="Pune")
+
+    assert result["status"] == "artifact_incompatible"
+    assert result["reason"] == "ValueError"
