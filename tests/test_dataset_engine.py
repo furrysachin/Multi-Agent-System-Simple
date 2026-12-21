@@ -95,3 +95,22 @@ def test_sightseeing_featured_images_and_map_urls_are_kept_only_when_http():
     assert first["map_url"].startswith("https://")
     assert second["image_url"] == ""
     assert second["map_url"] == ""
+
+def test_price_parser_handles_currency_ranges_without_concatenating_digits():
+    assert dataset_engine._parse_price_value("₹1,200 - ₹2,000") == 1200
+    assert dataset_engine._parse_price_value("₹2.5k") == 2500
+    assert pd.isna(dataset_engine._parse_price_value("Price on request"))
+
+
+def test_flight_deduplication_preserves_distinct_departure_dates():
+    source = pd.DataFrame([
+        {"airline": "IndiGo", "source_city": "Pune", "destination_city": "Goa",
+         "flight": "6E123", "departure_date": "2027-01-05", "price": "₹4,500"},
+        {"airline": "IndiGo", "source_city": "Pune", "destination_city": "Goa",
+         "flight": "6E123", "departure_date": "2027-01-06", "price": "₹4,700"},
+    ])
+    cleaned, report = dataset_engine.clean_frame(source, "flights")
+    assert len(cleaned) == 2
+    assert set(cleaned["departure_date"]) == {"2027-01-05", "2027-01-06"}
+    assert set(cleaned["price"]) == {4500, 4700}
+    assert report["input_rows"] == 2
