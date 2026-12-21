@@ -1,0 +1,374 @@
+"""Leakage-aware price model selection and holdout evaluation."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import time
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from sklearn.dummy import DummyRegressor
+from sklearn.ensemble import ExtraTreesRegressor, RandomForestRegressor
+from sklearn.linear_model import Ridge
+from sklearn.metrics import (
+    mean_absolute_error,
+    mean_squared_error,
+    median_absolute_error,
+    r2_score,
+)
+from sklearn.model_selection import GroupShuffleSplit
+from sklearn.preprocessing import OneHotEncoder
+
+RANDOM_STATE = 42
+MAX_TRAIN_ROWS = 50_000
+MIN_TARGET_ROWS = 60
+MIN_GROUPS = 10
+
+
+def regression_metrics(actual: Any, predicted: Any) -> dict[str, float | None]:
+    """Return consistent regression metrics; WAPE is a fraction, not a percent."""
+    y_true = np.asarray(actual, dtype=float)
+    y_pred = np.asarray(predicted, dtype=float)
+    if y_true.ndim != 1 or y_pred.ndim != 1 or len(y_true) != len(y_pred):
+        raise ValueError("Actual and predicted values must be equally sized 1-D arrays.")
+    if not len(y_true):
+        raise ValueError("Evaluation requires at least one row.")
+    if not np.isfinite(y_true).all() or not np.isfinite(y_pred).all():
+        raise ValueError("Evaluation values must be finite.")
+
+    denominator = float(np.abs(y_true).sum())
+    return {
+        "mae": float(mean_absolute_error(y_true, y_pred)),
+        "rmse": float(mean_squared_error(y_true, y_pred) ** 0.5),
+        "r2": float(r2_score(y_true, y_pred)) if len(y_true) >= 2 else None,
+        "median_absolute_error": float(median_absolute_error(y_true, y_pred)),
+        "wape": float(np.abs(y_true - y_pred).sum() / denominator) if denominator else None,
+        "wape_percent": float(np.abs(y_true - y_pred).sum() / denominator * 100) if denominator else None,
+    }
+
+
+def _add_calendar_features(frame: pd.DataFrame, category: str) -> pd.DataFrame:
+    """Derive calendar features only from a real source travel date."""
+    result = frame.copy()
+    date_column = {
+        "flights": "departure_date",
+        "trains": "journey_date",
+        "buses": "departure_date",
+    }.get(category)
+    if not date_column or date_column not in result.columns:
+        return result
+
+    parsed = pd.to_datetime(result[date_column], errors="coerce", dayfirst=True)
+    result["travel_month"] = parsed.dt.month
+    result["travel_day_of_week"] = parsed.dt.dayofweek
+    result["travel_day_of_year"] = parsed.dt.dayofyear
+    result["travel_is_weekend"] = parsed.dt.dayofweek.isin([5, 6]).astype("int8")
+    result["travel_season"] = parsed.dt.month.map(
+        lambda month: (
+            "winter" if month in (12, 1, 2) else
+            "summer" if month in (3, 4, 5) else
+            "monsoon" if month in (6, 7, 8, 9) else
+            "post_monsoon" if pd.notna(month) else "unknown"
+        )
+    )
+    return result
+
+
+def _group_keys(frame: pd.DataFrame, category: str) -> pd.Series:
+    fields = {
+        "hotels": ["property_id", "name", "city", "location"],
+        "flights": ["flight_number", "flight", "operator", "origin", "destination"],
+        "trains": ["train_number", "origin", "destination"],
+        "buses": ["service_id", "operator", "origin", "destination", "bus_type"],
+        "food": ["name", "city", "location"],
+    }.get(category, ["name", "city", "location"])
+    fields = [field for field in fields if field in frame.columns]
+    if not fields:
+        return pd.Series(np.arange(len(frame)).astype(str), index=frame.index)
+    return (
+        frame[fields].fillna("").astype(str)
+        .apply(lambda col: col.str.casefold().str.strip())
+        .agg("|".join, axis=1)
+    )
+
+
+def _split_indices(
+    frame: pd.DataFrame, category: str
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, Any]]:
+    """Use chronological holdouts for dated fares and entity-group holdouts otherwise."""
+    time_columns = {
+        "flights": ("departure_date",),
+        "trains": ("journey_date", "fare_snapshot_at"),
+        "buses": ("departure_date", "scrape_date"),
+    }.get(category, ())
+
+    for date_column in time_columns:
+        if date_column not in frame.columns:
+            continue
+        parsed = pd.to_datetime(frame[date_column], errors="coerce", dayfirst=True, utc=True)
+        valid = parsed.notna()
+        unique_dates = np.sort(parsed[valid].unique())
+        if valid.mean() < 0.80 or len(unique_dates) < 8:
+            continue
+
+        train_cut = unique_dates[max(0, int(len(unique_dates) * 0.70) - 1)]
+        validation_cut = unique_dates[max(0, int(len(unique_dates) * 0.85) - 1)]
+        train_mask = valid & (parsed <= train_cut)
+        validation_mask = valid & (parsed > train_cut) & (parsed <= validation_cut)
+        test_mask = valid & (parsed > validation_cut)
+        train_idx = np.flatnonzero(train_mask.to_numpy())
+        validation_idx = np.flatnonzero(validation_mask.to_numpy())
+        test_idx = np.flatnonzero(test_mask.to_numpy())
+        if min(len(train_idx), len(validation_idx), len(test_idx)) >= 10:
+            return train_idx, validation_idx, test_idx, {
+                "method": "chronological",
+                "date_column": date_column,
+                "train_end": str(pd.Timestamp(train_cut).date()),
+                "validation_end": str(pd.Timestamp(validation_cut).date()),
+                "invalid_date_rows_excluded": int((~valid).sum()),
+                "random_state": RANDOM_STATE,
+            }
+
+    groups = _group_keys(frame, category)
+    if groups.nunique() < MIN_GROUPS:
+        raise ValueError(
+            f"NOT_TRAINABLE: only {groups.nunique()} independent groups; "
+            f"at least {MIN_GROUPS} are required for a grouped holdout."
+        )
+
+    first = GroupShuffleSplit(n_splits=1, test_size=0.30, random_state=RANDOM_STATE)
+    train_idx, remainder_idx = next(
+        first.split(np.zeros(len(frame)), frame["price"], groups=groups)
+    )
+    remainder_groups = groups.iloc[remainder_idx]
+    second = GroupShuffleSplit(n_splits=1, test_size=0.50, random_state=RANDOM_STATE + 1)
+    validation_relative, test_relative = next(
+        second.split(
+            np.zeros(len(remainder_idx)),
+            frame["price"].iloc[remainder_idx],
+            groups=remainder_groups,
+        )
+    )
+    validation_idx = remainder_idx[validation_relative]
+    test_idx = remainder_idx[test_relative]
+
+    train_groups = set(groups.iloc[train_idx])
+    validation_groups = set(groups.iloc[validation_idx])
+    test_groups = set(groups.iloc[test_idx])
+    if train_groups & validation_groups or train_groups & test_groups or validation_groups & test_groups:
+        raise RuntimeError("Grouped split contamination detected.")
+    return train_idx, validation_idx, test_idx, {
+        "method": "grouped_entity",
+        "group_columns": [column for column in (
+            "property_id", "name", "city", "location", "flight_number",
+            "flight", "operator", "origin", "destination", "train_number",
+            "service_id", "bus_type",
+        ) if column in frame.columns],
+        "group_counts": {
+            "train": len(train_groups),
+            "validation": len(validation_groups),
+            "test": len(test_groups),
+        },
+        "random_state": RANDOM_STATE,
+    }
+
+
+def _candidate_models() -> dict[str, Any]:
+    return {
+        "dummy_median": DummyRegressor(strategy="median"),
+        "ridge": Ridge(alpha=10.0),
+        "random_forest": RandomForestRegressor(
+            n_estimators=60, max_depth=18, min_samples_leaf=3,
+            max_features="sqrt", n_jobs=1, random_state=RANDOM_STATE,
+        ),
+        "extra_trees": ExtraTreesRegressor(
+            n_estimators=60, max_depth=18, min_samples_leaf=3,
+            max_features="sqrt", n_jobs=1, random_state=RANDOM_STATE,
+        ),
+    }
+
+
+def train_price_model(
+    frame: pd.DataFrame,
+    category: str,
+    dataset_fingerprint: str,
+) -> dict[str, Any]:
+    """Select on validation data and report final metrics on an untouched test set."""
+    if category == "sightseeing":
+        return {
+            "status": "NOT_TRAINABLE",
+            "reason": "Sightseeing entry fees are sparse and zero is a valid free-entry value; no regression target is justified.",
+            "price_model": None,
+            "price_model_evaluation": None,
+            "model_comparison": [],
+            "training_metadata": {"schema_version": 1, "category": category},
+        }
+
+    eligible = frame.dropna(subset=["price"]).copy()
+    if "price_outlier_flag" in eligible:
+        eligible = eligible.loc[~eligible["price_outlier_flag"].astype(bool)].copy()
+    eligible["price"] = pd.to_numeric(eligible["price"], errors="coerce")
+    eligible = eligible.loc[np.isfinite(eligible["price"]) & (eligible["price"] > 0)].copy()
+    if len(eligible) < MIN_TARGET_ROWS:
+        return {
+            "status": "NOT_TRAINABLE",
+            "reason": f"Only {len(eligible)} valid positive price targets; at least {MIN_TARGET_ROWS} are required.",
+            "price_model": None,
+            "price_model_evaluation": None,
+            "model_comparison": [],
+            "training_metadata": {"schema_version": 1, "category": category},
+        }
+
+    eligible = _add_calendar_features(eligible, category)
+    feature_map = {
+        "hotels": ["city", "location", "property_type", "room_type", "hotel_star_rating", "rating", "review_count", "room_area"],
+        "flights": ["origin", "destination", "operator", "flight_number", "class", "category_detail", "stops", "departure_time", "arrival_time", "duration", "days_left", "travel_month", "travel_day_of_week", "travel_is_weekend", "travel_season"],
+        "trains": ["origin", "destination", "train_number", "category_detail", "distance", "train_type", "travel_month", "travel_day_of_week", "travel_is_weekend", "travel_season"],
+        "buses": ["origin", "destination", "operator", "category_detail", "departure_time", "arrival_time", "duration", "is_ac", "is_sleeper", "travel_month", "travel_day_of_week", "travel_is_weekend", "travel_season"],
+        "food": ["city", "location", "category_detail", "cuisines", "restaurant_type", "price_range", "rating", "review_count", "votes"],
+    }
+    feature_columns = [column for column in feature_map.get(category, []) if column in eligible.columns]
+    if not feature_columns:
+        return {
+            "status": "NOT_TRAINABLE",
+            "reason": "No supported non-target feature columns are available.",
+            "price_model": None,
+            "price_model_evaluation": None,
+            "model_comparison": [],
+            "training_metadata": {"schema_version": 1, "category": category},
+        }
+
+    try:
+        train_idx, validation_idx, test_idx, split_info = _split_indices(eligible, category)
+    except ValueError as exc:
+        return {
+            "status": "NOT_TRAINABLE",
+            "reason": str(exc),
+            "price_model": None,
+            "price_model_evaluation": None,
+            "model_comparison": [],
+            "training_metadata": {"schema_version": 1, "category": category},
+        }
+
+    train_frame = eligible.iloc[train_idx]
+    validation_frame = eligible.iloc[validation_idx]
+    test_frame = eligible.iloc[test_idx]
+    train_fit = (
+        train_frame.sample(n=MAX_TRAIN_ROWS, random_state=RANDOM_STATE)
+        if len(train_frame) > MAX_TRAIN_ROWS else train_frame
+    )
+
+    def as_features(part: pd.DataFrame) -> pd.DataFrame:
+        return part[feature_columns].replace([np.inf, -np.inf], np.nan).fillna("").astype(str)
+
+    # Fit preprocessing on training data only. Validation/test categories are unknowns.
+    validation_encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=True)
+    x_train = validation_encoder.fit_transform(as_features(train_fit))
+    x_validation = validation_encoder.transform(as_features(validation_frame))
+    y_train = train_fit["price"].astype(float)
+    y_validation = validation_frame["price"].astype(float)
+
+    comparisons: list[dict[str, Any]] = []
+    candidate_objects = _candidate_models()
+    candidate_results: dict[str, Any] = {}
+    for model_name, model in candidate_objects.items():
+        started = time.perf_counter()
+        model.fit(x_train, y_train)
+        fit_seconds = time.perf_counter() - started
+        started = time.perf_counter()
+        prediction = model.predict(x_validation)
+        predict_seconds = time.perf_counter() - started
+        metrics = regression_metrics(y_validation, prediction)
+        comparisons.append({
+            "model": model_name,
+            **{key: round(value, 6) if value is not None else None for key, value in metrics.items()},
+            "validation_rows": int(len(validation_frame)),
+            "training_rows": int(len(train_fit)),
+            "fit_seconds": round(fit_seconds, 4),
+            "prediction_ms_per_row": round(predict_seconds * 1000 / max(len(validation_frame), 1), 6),
+        })
+        candidate_results[model_name] = (model, metrics)
+
+    selected_name = min(
+        candidate_results,
+        key=lambda name: (
+            candidate_results[name][1]["mae"],
+            candidate_results[name][1]["wape"] if candidate_results[name][1]["wape"] is not None else float("inf"),
+        ),
+    )
+
+    # Refit the chosen model on train + validation; the final test rows remain untouched.
+    final_fit = pd.concat([train_frame, validation_frame], axis=0)
+    if len(final_fit) > MAX_TRAIN_ROWS:
+        final_fit = final_fit.sample(n=MAX_TRAIN_ROWS, random_state=RANDOM_STATE)
+    final_encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=True)
+    x_final = final_encoder.fit_transform(as_features(final_fit))
+    x_test = final_encoder.transform(as_features(test_frame))
+    final_model = _candidate_models()[selected_name]
+    started = time.perf_counter()
+    final_model.fit(x_final, final_fit["price"].astype(float))
+    fit_seconds = time.perf_counter() - started
+    started = time.perf_counter()
+    test_prediction = final_model.predict(x_test)
+    prediction_seconds = time.perf_counter() - started
+
+    test_metrics = regression_metrics(test_frame["price"].astype(float), test_prediction)
+    median_baseline = float(final_fit["price"].median())
+    baseline_prediction = np.full(len(test_frame), median_baseline, dtype=float)
+    baseline_metrics = regression_metrics(test_frame["price"].astype(float), baseline_prediction)
+    test_metrics.update({
+        "baseline_median_mae": round(baseline_metrics["mae"], 2),
+        "beats_median_baseline": bool(test_metrics["mae"] < baseline_metrics["mae"]),
+        "train_rows": int(len(train_fit)),
+        "validation_rows": int(len(validation_frame)),
+        "test_rows": int(len(test_frame)),
+        "training_rows_after_refit": int(len(final_fit)),
+        "training_sample_rows": int(len(final_fit)),
+        "mae_pct_of_median": round(
+            float(test_metrics["mae"]) / max(float(test_frame["price"].median()), 1.0), 4
+        ),
+        "training_time_seconds": round(fit_seconds, 4),
+        "prediction_ms_per_row": round(
+            prediction_seconds * 1000 / max(len(test_frame), 1), 6
+        ),
+    })
+
+    metadata = {
+        "schema_version": 1,
+        "model_version": "1.0.0",
+        "category": category,
+        "dataset_fingerprint_sha256": dataset_fingerprint,
+        "target_column": "price",
+        "feature_columns": feature_columns,
+        "encoded_feature_names": final_encoder.get_feature_names_out(feature_columns).tolist(),
+        "training_timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "split": split_info,
+        "split_rows": {
+            "train": int(len(train_fit)),
+            "validation": int(len(validation_frame)),
+            "test": int(len(test_frame)),
+        },
+        "preprocessing": {
+            "encoder": "OneHotEncoder(handle_unknown='ignore', sparse_output=True)",
+            "validation_encoder_fit_scope": "train_only",
+            "final_encoder_fit_scope": "train_plus_validation",
+            "test_used_for_model_selection": False,
+        },
+        "random_state": RANDOM_STATE,
+    }
+    price_model = {
+        "encoder": final_encoder,
+        "model": final_model,
+        "model_name": selected_name,
+        "evaluation": test_metrics,
+        "feature_columns": feature_columns,
+        "metadata": metadata,
+    }
+    return {
+        "status": "TRAINED",
+        "reason": None,
+        "price_model": price_model,
+        "price_model_evaluation": test_metrics,
+        "model_comparison": comparisons,
+        "training_metadata": metadata,
+    }
