@@ -564,13 +564,33 @@ def build_research_fallback(state: dict) -> str:
     currency = context.get("budget_currency") or "INR"
     provider = state.get("live_provider_context") or {}
     datasets = provider.get("datasets") or {}
-    hotels = (datasets.get("hotels") or {}).get("items", []) if datasets else _provider_hotels(provider)
-    attractions = (datasets.get("sightseeing") or {}).get("items", []) if datasets else (_provider_places(provider, "attractions") + _provider_places(provider, "bookingcom_attractions"))
-    food = (datasets.get("food") or {}).get("items", []) if datasets else (_provider_places(provider, "restaurants") + _provider_places(provider, "indiarestros_restaurants") + _provider_places(provider, "cafes"))
+    def prepare_dataset_item(item):
+        if not isinstance(item, dict):
+            return {}
+        row = dict(item)
+        row["title"] = row.get("title") or row.get("name") or row.get("train_name") or row.get("bus_name") or row.get("operator") or "Dataset record"
+        details = [
+            row.get("city"), row.get("location"), row.get("category_detail"),
+            row.get("operator"), row.get("train_number"), row.get("flight_number"),
+        ]
+        summary = " · ".join(str(value) for value in details if value not in (None, ""))
+        if row.get("price") is not None:
+            summary = (summary + " · " if summary else "") + f"Historical dataset value: INR {row['price']}"
+        if row.get("fare_max") is not None:
+            summary += f"–INR {row['fare_max']}"
+        if row.get("price_label"):
+            summary = (summary + " · " if summary else "") + str(row["price_label"])
+        row["summary"] = row.get("summary") or summary
+        row["url"] = row.get("url") or row.get("booking_url") or row.get("map_url")
+        return row
+
+    hotels = [prepare_dataset_item(item) for item in (datasets.get("hotels") or {}).get("items", [])] if datasets else _provider_hotels(provider)
+    attractions = [prepare_dataset_item(item) for item in (datasets.get("sightseeing") or {}).get("items", [])] if datasets else (_provider_places(provider, "attractions") + _provider_places(provider, "bookingcom_attractions"))
+    food = [prepare_dataset_item(item) for item in (datasets.get("food") or {}).get("items", [])] if datasets else (_provider_places(provider, "restaurants") + _provider_places(provider, "indiarestros_restaurants") + _provider_places(provider, "cafes"))
     def unique(items):
         result, seen = [], set()
         for item in items:
-            key = str(item.get("title") or "").casefold().strip()
+            key = str(item.get("title") or item.get("name") or "").casefold().strip()
             if key and key not in seen:
                 seen.add(key)
                 result.append(item)
@@ -679,7 +699,7 @@ def build_research_fallback(state: dict) -> str:
     ) if datasets else False
     route = provider.get("road_route") or {}
     if map_has_coordinates:
-        lines.append("Map pins use provider-returned coordinates.")
+        lines.append("Map pins use coordinates included in the downloaded local datasets.")
     if isinstance(route.get("geometry"), dict) and route["geometry"].get("coordinates"):
         lines.append("Road lines use provider-returned route geometry.")
     if route.get("status") in {"route_geometry", "route_estimate"}:
@@ -714,7 +734,16 @@ def build_research_fallback(state: dict) -> str:
                 lines.append("**Evening:** Return to the stay area and keep the evening unhurried.")
             lines.append("")
     lines.extend(["", "## 9. Local Transport", ""])
-    if route.get("status") in {"route_geometry", "route_estimate"}:
+    if datasets:
+        for category, label in (("cabs", "Cab sample"), ("buses", "Intercity bus sample")):
+            payload = datasets.get(category) or {}
+            for item in payload.get("items", [])[:5]:
+                name = item.get("title") or item.get("name") or item.get("operator") or label
+                route_text = " → ".join(str(item.get(key)) for key in ("origin", "destination") if item.get(key))
+                price = item.get("price")
+                detail = f" — Historical dataset value: INR {price}" if price is not None else ""
+                lines.append(f"- {label}: {name}" + (f" · {route_text}" if route_text else "") + detail + " · Not a live quote.")
+    elif route.get("status") in {"route_geometry", "route_estimate"}:
         lines.append(f"Road routing: {route.get('provider')}. Use this as a driving reference, not a public-transport timetable.")
     for key in ("busplease_buses", "busplease_return_buses"):
         payload = provider.get(key) or {}
@@ -747,7 +776,7 @@ def build_research_fallback(state: dict) -> str:
         lines.append(f"- Remaining budget: {budget_currency} {budget_summary['remaining']:,.0f}")
 
     lines.extend(["", "## 11. Sources and Verification", ""])
-    sources = []
+    sources = ["Local downloaded Indian travel datasets (historical snapshots)"] if datasets else []
     for payload in [
         state.get("flight_results"), provider.get("public_hotel_offers"),
         provider.get("busplease_buses"), provider.get("busplease_return_buses"),
