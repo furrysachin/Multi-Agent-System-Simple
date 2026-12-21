@@ -59,10 +59,5 @@
       }
     ],
     "image_semantics": "Only Featured Image/image URL fields from the downloaded place dataset are rendered; missing or non-HTTP URLs are omitted."
-  },
-  "cabs": {
-    "kaggle": "jessiasusanjohn/cab-fares-surge-pricing-in-cities-india",
-    "description": "Indian city cab fare/surge sample; city coverage and collection period must be validated.",
-    "price": "Historical sample fare; not a live cab quote."
   }
 }
