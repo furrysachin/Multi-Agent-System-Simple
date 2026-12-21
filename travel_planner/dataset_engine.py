@@ -86,8 +86,8 @@ def load_raw(category):
     # Keep every Indian fare observation (station-pair + class + snapshot).
     # Joining only schedule terminal stations drops intermediate-station fares.
     if category == "trains":
-        schedule_files = list(folder.rglob("*schedules.csv"))
-        fare_files = list(folder.rglob("*price_data.csv"))
+        schedule_files = [path for path in folder.rglob("*") if path.is_file() and path.name.casefold().endswith("schedules.csv")]
+        fare_files = [path for path in folder.rglob("*") if path.is_file() and path.name.casefold().endswith("price_data.csv")]
 
         if schedule_files and fare_files:
             schedules = read_file(schedule_files[0])
@@ -171,7 +171,7 @@ def load_raw(category):
     if category == "sightseeing":
         master_frames = []
 
-        for path in folder.rglob("*.xlsx"):
+        for path in [path for path in folder.rglob("*") if path.is_file() and path.suffix.casefold() == ".xlsx"]:
             frame = read_file(path)
             if frame.empty or "name" not in frame.columns:
                 continue
@@ -234,7 +234,7 @@ def load_raw(category):
             master_frames.append(master)
 
         # Aggregate the large review dataset using only the required columns.
-        review_files = list(folder.rglob("*Review_db.csv"))
+        review_files = [path for path in folder.rglob("*") if path.is_file() and path.name.casefold().endswith("review_db.csv")]
         if master_frames and review_files:
             reviews = read_file(
                 review_files[0], usecols=["Place", "Rating"]
@@ -289,11 +289,10 @@ def load_raw(category):
             if master_frames else pd.DataFrame()
         )
 
+    supported_suffixes = {".csv", ".parquet", ".json", ".xlsx"}
     files = [
-        *folder.rglob("*.csv"),
-        *folder.rglob("*.parquet"),
-        *folder.rglob("*.json"),
-        *folder.rglob("*.xlsx"),
+        path for path in folder.rglob("*")
+        if path.is_file() and path.suffix.casefold() in supported_suffixes
     ]
     frames = []
 
