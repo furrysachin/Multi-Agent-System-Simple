@@ -580,11 +580,17 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
                     lat = lon = None
             except (TypeError, ValueError):
                 lat = lon = None
-            photos = place.get("photos") or place.get("images") or []
-            photo = place.get("thumbnail") or place.get("thumbnail_url") or place.get("image") or place.get("image_url")
+            photos = place.get("photos") or place.get("images") or place.get("photos_sample") or []
+            photo = (
+                place.get("provider_photo_url") or place.get("thumbnail")
+                or place.get("thumbnail_url") or place.get("image") or place.get("image_url")
+            )
             if not photo and isinstance(photos, list) and photos:
                 first = photos[0]
-                photo = first if isinstance(first, str) else (first.get("url") or first.get("image_url") if isinstance(first, dict) else None)
+                photo = first if isinstance(first, str) else (
+                    first.get("photo_url_large") or first.get("photo_url") or first.get("url") or first.get("image_url")
+                    if isinstance(first, dict) else None
+                )
             if not isinstance(photo, str) or not photo.startswith(("https://", "http://")):
                 photo = None
             address = place.get("address") or place.get("full_address") or place.get("formatted_address") or place.get("vicinity")
@@ -604,6 +610,8 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 "hours": place.get("hours") or place.get("working_hours"),
                 "price_level": place.get("price_level"),
                 "directions_url": directions, "source": payload.get("provider") or "API.SH Google Maps",
+                "route_from_reference": place.get("route_from_reference"),
+                "photo_provider": place.get("photo_provider") or payload.get("provider"),
                 "cached": payload.get("cached"), "source_fetched_at": payload.get("source_fetched_at"),
             })
             if len(cards) >= 24:
