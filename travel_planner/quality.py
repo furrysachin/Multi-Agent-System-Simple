@@ -505,7 +505,7 @@ def build_research_fallback(state: dict) -> str:
     else:
         lines.append("No comparable provider cost lines were returned. Remaining balance is not calculated.")
     if budget is not None:
-        lines.append(f"Planning budget: {budget_text}. Any planning envelopes are targets only, not actual prices.")
+        lines.append(f"Planning budget: {budget_text}. Planning envelopes are targets only, NOT provider quotes or actual prices.")
     lines.append("")
 
     lines.extend([
