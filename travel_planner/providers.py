@@ -588,7 +588,8 @@ def collect_free_travel_context(origin: str | None, destination: str,
         airport_rows = (result.get("airports") or {}).get("places") or []
         airport = next((
             row for row in airport_rows if isinstance(row, dict)
-            and "international airport" in str(row.get("name") or row.get("title") or "").casefold()
+            and "airport" in str(row.get("name") or row.get("title") or "").casefold()
+            and any(term in str(row.get("name") or row.get("title") or "").casefold() for term in ("goa", "dabolim"))
         ), None)
         if airport:
             gps = airport.get("gps_coordinates") or airport.get("coordinates") or airport.get("location") or {}
@@ -619,7 +620,8 @@ def collect_free_travel_context(origin: str | None, destination: str,
         airport_rows_for_food = (result.get("airports") or {}).get("places") or []
         food_airport = next((
             row for row in airport_rows_for_food if isinstance(row, dict)
-            and "international airport" in str(row.get("name") or row.get("title") or "").casefold()
+            and "airport" in str(row.get("name") or row.get("title") or "").casefold()
+            and any(term in str(row.get("name") or row.get("title") or "").casefold() for term in ("goa", "dabolim"))
         ), None)
         if food_airport:
             gps = food_airport.get("gps_coordinates") or food_airport.get("coordinates") or food_airport.get("location") or {}
@@ -743,7 +745,8 @@ def collect_free_travel_context(origin: str | None, destination: str,
         airport_rows = (result.get("airports") or {}).get("places") or []
         airport = next((
             row for row in airport_rows if isinstance(row, dict)
-            and "international airport" in str(row.get("name") or row.get("title") or "").casefold()
+            and "airport" in str(row.get("name") or row.get("title") or "").casefold()
+            and any(term in str(row.get("name") or row.get("title") or "").casefold() for term in ("goa", "dabolim"))
         ), None)
         if airport:
             airport_gps = airport.get("gps_coordinates") or airport.get("coordinates") or airport.get("location") or {}
