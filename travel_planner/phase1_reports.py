@@ -214,6 +214,22 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
 
     cleaning_lines.extend([
         "",
+        "## Normalized spelling collision candidates (reported, not auto-merged)",
+        "",
+        "| Category | Name collision groups | Name rows involved | City collision groups | City rows involved |",
+        "|---|---:|---:|---:|---:|",
+    ])
+    for category in ("flights", "trains", "buses", "hotels", "food", "sightseeing"):
+        clean = (categories.get(category) or {}).get("cleaning") or {}
+        cleaning_lines.append(
+            f"| {category} | {clean.get('name_normalization_collision_groups', 0)} | "
+            f"{clean.get('name_normalization_collision_rows', 0)} | "
+            f"{clean.get('city_normalization_collision_groups', 0)} | "
+            f"{clean.get('city_normalization_collision_rows', 0)} |"
+        )
+
+    cleaning_lines.extend([
+        "",
         "## Critical field completeness",
         "",
         "| Category | Critical field | Missing rows |",
