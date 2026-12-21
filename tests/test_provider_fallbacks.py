@@ -45,3 +45,40 @@ def test_writer_fallback_uses_tax_inclusive_provider_hotel_and_indiarestros_menu
     assert "Real Goa Cafe" in report
     assert "Fish Thali ₹280" in report
     assert "https://indiarestros.com/r/real-goa-cafe" in report
+
+
+
+def test_writer_fallback_shows_exact_date_bookingcom_room_rate():
+    report = build_research_fallback({
+        "request_context": {
+            "origin_city": "Pune",
+            "destination_city": "Goa",
+            "days": 2,
+            "nights": 1,
+            "travelers": 2,
+            "departure_date": "2027-01-05",
+            "return_date": "2027-01-06",
+            "dates": "2027-01-05 to 2027-01-06",
+        },
+        "live_provider_context": {
+            "bookingcom_hotels": {
+                "status": "hotel_results",
+                "check_in": "2027-01-05",
+                "check_out": "2027-01-06",
+                "hotels": [{
+                    "name": "Exact Booking Hotel",
+                    "url": "https://www.booking.com/hotel/in/exact-booking-hotel.html",
+                    "room_rate_status": "available",
+                    "best_room_offer": {
+                        "price": 2400,
+                        "tax_inclusive": True,
+                        "room_name": "Double Room",
+                    },
+                }],
+            },
+        },
+    })
+
+    assert "Exact Booking Hotel" in report
+    assert "Booking.com exact-date room rate INR 2400 (taxes included)" in report
+    assert "https://www.booking.com/hotel/in/exact-booking-hotel.html" in report
