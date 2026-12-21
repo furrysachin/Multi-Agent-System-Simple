@@ -136,7 +136,7 @@ def reconcile_provider_costs(
             amount, hotel, source_url = min(priced, key=lambda row: row[0])
             items.append(CostLine(
                 category="stay",
-                description=f"{hotel.get('name') or 'Provider hotel'}; {hotels_payload.get('check_in')} to {hotels_payload.get('check_out')}; tax-inclusive total where returned",
+                description=f"{hotel.get('name') or 'Provider hotel'}; {hotels_payload.get('check_in')} to {hotels_payload.get('check_out')}; provider-returned total stay price",
                 amount=amount,
                 currency=str(hotels_payload.get("currency") or "INR").upper(),
                 scope="group",
