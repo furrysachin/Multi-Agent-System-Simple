@@ -92,11 +92,24 @@ function decorateReportSections(element) {
   if (images.length) images[0].classList.add('report-hero-photo');
 }
 
+function normalizeReportMarkdown(markdown) {
+  return String(markdown || '')
+    // Photos belong to structured provider cards, never free-form model Markdown.
+    .replace(/!\[[^\]]*\]\((?:<[^>]+>|[^)]+)\)/g, '')
+    .replace(/<img\b[^>]*>/gi, '')
+    .replace(/\\&/g, '&')
+    .replace(/&#x20;/gi, '%20')
+    .replace(/<br\s*\/?>/gi, ' · ');
+}
+
 function renderAssistantMarkdown(element, markdown) {
   if (window.marked && window.DOMPurify) {
+    const normalizedMarkdown = normalizeReportMarkdown(markdown);
     element.innerHTML = window.DOMPurify.sanitize(
-      window.marked.parse(markdown, { breaks: true, gfm: true })
+      window.marked.parse(normalizedMarkdown, { breaks: true, gfm: true })
     );
+    // Final guard: image elements are allowed only in provider-backed cards below.
+    element.querySelectorAll('img').forEach((image) => image.remove());
     element.querySelectorAll('img').forEach((image) => {
       image.loading = 'lazy';
       image.decoding = 'async';
@@ -183,6 +196,7 @@ function insertReportSection(container, section, headingPattern) {
 }
 
 function renderBudgetCard(container, summary) {
+  if (container.querySelector('.budget-summary-card')) return;
   if (!summary || !summary.total_budget || !summary.envelopes || typeof summary.envelopes !== 'object') return;
   const section = document.createElement('section');
   section.className = 'budget-summary-card';
@@ -257,6 +271,14 @@ function renderBudgetCard(container, summary) {
 }
 
 function renderHotelCards(container, hotels) {
+  if (container.querySelector('.hotel-results')) return;
+  const seen = new Set();
+  hotels = (Array.isArray(hotels) ? hotels : []).filter((hotel) => {
+    const key = String(hotel && hotel.name || '').trim().toLocaleLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   const section = document.createElement('section');
   section.className = 'hotel-results';
   const heading = document.createElement('h3');
@@ -274,7 +296,12 @@ function renderHotelCards(container, hotels) {
       image.alt = hotel.name ? `Photo of ${hotel.name}` : 'Hotel photo';
       image.loading = 'lazy';
       image.referrerPolicy = 'no-referrer';
-      image.onerror = () => image.remove();
+      image.onerror = () => {
+        const placeholder = document.createElement('div');
+        placeholder.className = 'hotel-card-no-image';
+        placeholder.textContent = 'Photo not provided by source';
+        image.replaceWith(placeholder);
+      };
       card.append(image);
     } else {
       const placeholder = document.createElement('div');
@@ -455,8 +482,28 @@ function createPlaceCard(place) {
   return card;
 }
 
+function deduplicatePlaces(places) {
+  const unique = new Map();
+  (Array.isArray(places) ? places : []).forEach((place) => {
+    if (!place || typeof place !== 'object') return;
+    const key = String(place.name || '').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
+    if (!key) return;
+    if (!unique.has(key)) {
+      unique.set(key, { ...place });
+      return;
+    }
+    const current = unique.get(key);
+    Object.entries(place).forEach(([field, value]) => {
+      if ((current[field] === null || current[field] === undefined || current[field] === '') &&
+          value !== null && value !== undefined && value !== '') current[field] = value;
+    });
+  });
+  return Array.from(unique.values());
+}
+
 function renderPlaceCards(container, places, route = null) {
-  places = Array.isArray(places) ? places : [];
+  if (container.querySelector('.map-report-section')) return;
+  places = deduplicatePlaces(places);
   const routeCoordinates = route && route.geometry && Array.isArray(route.geometry.coordinates) ? route.geometry.coordinates : [];
   if (!places.length && routeCoordinates.length < 2) return;
 
