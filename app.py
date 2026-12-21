@@ -23,12 +23,6 @@ class ChatRequest(BaseModel):
     thread_id: str | None = Field(default=None, max_length=128)
 
 
-class BusSearchRequest(BaseModel):
-    source_city: str = Field(min_length=1, max_length=100)
-    destination_city: str = Field(min_length=1, max_length=100)
-    journey_date: str = Field(min_length=10, max_length=10)
-
-
 @app.get("/", include_in_schema=False)
 async def home():
     return FileResponse(BASE_DIR / "templates" / "index.html")
@@ -38,22 +32,6 @@ async def home():
 async def health():
     # Liveness only: this does not assert that external APIs or PostgreSQL are reachable.
     return {"status": "ok", "service": "travel-assistant"}
-
-
-@app.post("/api/bus/search")
-async def bus_search(request: BusSearchRequest):
-    """Search live BusPlease buses, fares and seats-left counts; never books."""
-    from travel_planner.busplease import search_buses
-    result = await run_in_threadpool(
-        search_buses,
-        request.source_city.strip(),
-        request.destination_city.strip(),
-        request.journey_date,
-    )
-    if result.get("status") in {"invalid_route", "invalid_date"}:
-        raise HTTPException(status_code=422, detail=result["reason"])
-    result.setdefault("provider", "BusPlease")
-    return result
 
 
 @app.post("/chat")
