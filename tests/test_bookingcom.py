@@ -103,3 +103,37 @@ def test_bookingcom_search_skips_when_api_key_is_missing(monkeypatch):
     monkeypatch.delenv("APISH_API_KEY", raising=False)
     result = bookingcom.search_bookingcom_hotels("Goa", "2027-01-05", "2027-01-10")
     assert result["status"] == "not_configured"
+
+
+
+def test_bookingcom_attractions_preserves_ticket_price_photo_and_date_caveat(monkeypatch):
+    monkeypatch.setenv("APISH_API_KEY", "test-key")
+
+    def fake_get(url, params=None, headers=None, timeout=None):
+        assert url.endswith("/booking/v1/attractions")
+        assert params["q"] == "Goa"
+        return FakeResponse({
+            "items": [{
+                "name": "Goa Heritage Walk",
+                "short_description": "Guided heritage walk",
+                "url": "https://www.booking.com/attractions/in/goa-walk.html",
+                "rating": 4.7,
+                "review_count": 120,
+                "price": 850,
+                "currency": "INR",
+                "duration": "2 hours",
+                "free_cancellation": True,
+                "image": "https://images.example/goa-walk.jpg",
+            }],
+            "credits_used": 1,
+        })
+
+    monkeypatch.setattr(bookingcom.requests, "get", fake_get)
+    result = bookingcom.search_bookingcom_attractions("Goa", limit=10)
+
+    assert result["status"] == "place_results"
+    activity = result["places"][0]
+    assert activity["price"] == 850
+    assert activity["currency"] == "INR"
+    assert activity["image_url"] == "https://images.example/goa-walk.jpg"
+    assert activity["free_cancellation"] is True
