@@ -17,7 +17,7 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.postgres import PostgresSaver
 
 from tools.flight_tool import parse_route
-from travel_planner.budget import summarize_budget, planning_envelopes, reconcile_provider_costs
+from travel_planner.budget import summarize_budget, planning_envelopes
 from travel_planner.quality import find_unsupported_prices, find_unsupported_route_claims, evidence_to_text, compact_writer_input, extract_writer_text, writer_model_candidates, build_research_fallback, sanitize_report_text
 from travel_planner.dataset_engine import recommend as recommend_dataset
 from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_days, extract_traveler_count, is_one_way_request
@@ -862,6 +862,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     started_at = time.perf_counter()
     provider_context: dict = {}
     flight_results: object = {}
+    transport_results: dict = {}
     budget_summary: dict = {}
     llm_usage: dict = {}
     llm_calls = 0
@@ -918,6 +919,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     provider_context = node_update.get("live_provider_context", {})
                 if node == "flight_agent":
                     flight_results = node_update.get("flight_results", {})
+                if node == "transport_agent":
+                    transport_results = node_update.get("transport_results", {})
                 if node in {"budget_agent", "budget_reconcile_agent"}:
                     budget_summary = node_update.get("budget_summary", budget_summary)
                 agent_statuses.update(node_update.get("agent_statuses") or {})
@@ -965,6 +968,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "flight_cards": (flight_results or {}).get("items", []) if isinstance(flight_results, dict) else [],
         "hotel_cards": hotel_cards,
         "place_cards": place_cards,
+        "transport_cards": transport_results,
         "map_points": [
             {"name": p["name"], "latitude": p["latitude"], "longitude": p["longitude"],
              "category": p.get("category", "place"), "directions_url": p.get("directions_url")}
