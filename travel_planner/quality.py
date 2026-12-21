@@ -718,11 +718,24 @@ def build_research_fallback(state: dict) -> str:
         lines.append(f"- Per-person budget: {currency} {budget / travelers:,.0f}")
     budget_summary = state.get("budget_summary") or {}
     verified_total = budget_summary.get("verified_group_total")
+    budget_currency = budget_summary.get("currency") or currency
     if isinstance(verified_total, (int, float)):
         subtotal_label = "Provider-backed trip total" if budget_summary.get("complete") else "Provider-backed partial subtotal"
-        lines.append(f"- {subtotal_label}: {currency} {verified_total:,.0f}")
+        lines.append(f"- {subtotal_label}: {budget_currency} {verified_total:,.0f}")
+    for item in budget_summary.get("items") or []:
+        if not isinstance(item, dict) or not isinstance(item.get("amount"), (int, float)):
+            continue
+        amount = float(item["amount"])
+        scope = item.get("scope") or "group"
+        group_amount = amount * travelers if scope == "per_person" else amount
+        description = item.get("description") or item.get("category") or "Provider cost"
+        item_currency = item.get("currency") or budget_currency
+        lines.append(
+            f"- {item.get('category', 'cost')}: {description} — "
+            f"{item_currency} {amount:,.0f} ({scope}; group contribution {item_currency} {group_amount:,.0f})"
+        )
     if budget_summary.get("complete") and isinstance(budget_summary.get("remaining"), (int, float)):
-        lines.append(f"- Remaining budget: {currency} {budget_summary['remaining']:,.0f}")
+        lines.append(f"- Remaining budget: {budget_currency} {budget_summary['remaining']:,.0f}")
 
     lines.extend(["", "## 11. Sources and Verification", ""])
     sources = []
