@@ -2,6 +2,9 @@ name: India-only dataset download and training
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/india-only-travel-ai-v2
 
 permissions:
   contents: read
