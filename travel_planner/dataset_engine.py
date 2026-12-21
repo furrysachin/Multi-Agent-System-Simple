@@ -452,6 +452,26 @@ def clean_frame(frame,category):
     )
     key = key_frame.agg("|".join, axis=1)
     out = out.loc[~key.duplicated(keep="last")].copy()
+    # Normalize the all-India guide review count (stored in lakhs) without
+    # confusing it with a raw integer count.
+    if "Number of google review in lakhs" in out:
+        guide_counts = pd.to_numeric(out["Number of google review in lakhs"], errors="coerce") * 100000
+        if "review_count" not in out:
+            out["review_count"] = guide_counts
+        else:
+            out["review_count"] = out["review_count"].fillna(guide_counts)
+    if "review_count" in out:
+        out["review_count"] = pd.to_numeric(out["review_count"], errors="coerce")
+        out.loc[out["review_count"] < 0, "review_count"] = np.nan
+    out["popularity_score"] = np.nan
+    out["is_popular"] = False
+    if category == "sightseeing":
+        counts = out["review_count"] if "review_count" in out else pd.Series(np.nan, index=out.index)
+        strong_review_evidence = counts.ge(10000)
+        out["is_popular"] = out["rating"].ge(4.5) & strong_review_evidence
+        out["popularity_score"] = (
+            out["rating"].fillna(0) * np.log1p(counts.fillna(0))
+        ).round(3)
     out["category_name"]=category; out["price_label"]="Historical dataset value — not a live quote"
     search_fields=[c for c in ("name","city","location","locality","state","province","category","category_detail","hotel_facilities","room_type","property_type","hotel_description","cuisines","bus_type","fare_min","fare_max","via","service_id","origin","destination","operator","train_number","flight_number","departure_time","arrival_time","duration","stops","flight","days_left","departure_date","journey_date","train_type","classes","entry_fee","vehicle_type","pickup_location","drop_location","surge_multiplier") if c in out]
     out["search_text"] = [
@@ -485,7 +505,18 @@ def train_category(category):
     price_model=None
     if len(price_rows)>=30 and category != "sightseeing":
         # Bound supervised price training to keep memory predictable on an 8 GB laptop.
-        sample=price_rows.sample(n=min(50000,len(price_rows)),random_state=42)
+        # Flights use balanced class-wise undersampling (not synthetic SMOTE) so
+        # Business fares are not drowned out by Economy observations.
+        if category == "flights" and "class" in price_rows.columns:
+            class_counts = price_rows["class"].fillna("unknown").astype(str).value_counts()
+            per_class = min(25000, int(class_counts.min()))
+            balanced = [
+                group.sample(n=per_class, random_state=42)
+                for _, group in price_rows.assign(_class=price_rows["class"].fillna("unknown").astype(str)).groupby("_class")
+            ]
+            sample = pd.concat(balanced, ignore_index=False).sample(frac=1, random_state=42)
+        else:
+            sample=price_rows.sample(n=min(50000,len(price_rows)),random_state=42)
         encoder=OneHotEncoder(handle_unknown="ignore",sparse_output=True)
         price_features={
             "hotels":["city","location","property_type","room_type","hotel_star_rating"],
@@ -500,7 +531,7 @@ def train_category(category):
         features=encoder.fit_transform(feature_frame)
         group_fields={
             "hotels":["property_id","name","city","location"],
-            "flights":["flight_number","flight","operator","origin","destination","route"],
+            "flights":["flight_number","flight","operator","origin","destination","route","departure_date"],
             "trains":["train_number","origin","destination","category_detail"],
             "buses":["service_id","operator","origin","destination","bus_type"],
             "food":["name","city","location"],
