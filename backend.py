@@ -271,7 +271,7 @@ def budget_reconcile_agent(state: TravelState):
     if summary.items:
         lines.append("Sourced cost lines:")
         for item in summary.items:
-            group_amount = item.amount * summary.items[0].amount if False else item.amount
+            group_amount = item.amount
             if item.scope == "per_person":
                 group_amount = item.amount * context.get("travelers", 1)
             lines.append(f"- {item.category}: {item.description}; {item.currency} {item.amount:,.2f} ({item.scope}; group contribution {group_amount:,.2f}; {item.evidence}). Source: {item.source_url or 'provider result without a direct URL'}.")
