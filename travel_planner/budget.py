@@ -44,7 +44,10 @@ def summarize_budget(items: list[CostLine], travelers: int, currency: str, total
         group_amount = item.amount * travelers if item.scope == "per_person" else item.amount
         totals[item.category] += group_amount
     known_total = sum(totals.values())
-    missing = sorted(set(REQUIRED_CATEGORIES) - set(totals) | unknown)
+    covered = set(totals)
+    if "round_trip_transport" in covered:
+        covered.update({"outbound_transport", "return_transport"})
+    missing = sorted(set(REQUIRED_CATEGORIES) - covered | unknown)
     complete = not missing
     remaining = round(total_budget - known_total, 2) if total_budget is not None and complete else None
     return BudgetSummary(
@@ -80,6 +83,7 @@ def reconcile_provider_costs(
     travelers: int,
     currency: str,
     total_budget: float | None = None,
+    flight_results: dict | None = None,
 ) -> BudgetSummary:
     """Calculate only sourced date-matched hotel totals and provider-listed per-seat bus fares.
 
@@ -87,6 +91,49 @@ def reconcile_provider_costs(
     provider data exists. A partial subtotal is not a complete trip budget.
     """
     items: list[CostLine] = []
+    flight_payload = flight_results if isinstance(flight_results, dict) else {}
+    if flight_payload.get("status") == "public_fare_results" and flight_payload.get("adults") == travelers:
+        itineraries = flight_payload.get("itineraries") or flight_payload.get("flights") or []
+        flight_candidates = []
+        for itinerary in itineraries:
+            if not isinstance(itinerary, dict):
+                continue
+            legs = itinerary.get("legs") or []
+            is_round_trip = bool(flight_payload.get("return_date"))
+            if is_round_trip and len(legs) < 2:
+                continue
+            amount = _provider_amount(itinerary.get("price"))
+            offers = itinerary.get("offers") or []
+            offer_urls = [
+                offer.get("url") for offer in offers
+                if isinstance(offer, dict) and isinstance(offer.get("url"), str)
+                and offer.get("url").startswith("https://")
+            ]
+            if amount is None:
+                offer_prices = [
+                    _provider_amount(offer.get("price")) for offer in offers
+                    if isinstance(offer, dict)
+                ]
+                offer_prices = [value for value in offer_prices if value is not None]
+                amount = min(offer_prices) if offer_prices else None
+            if amount is not None:
+                flight_candidates.append((amount, itinerary, offer_urls[0] if offer_urls else None))
+        if flight_candidates:
+            amount, itinerary, source_url = min(flight_candidates, key=lambda row: row[0])
+            items.append(CostLine(
+                category="round_trip_transport" if flight_payload.get("return_date") else "outbound_transport",
+                description=(
+                    f"Skyscanner {flight_payload.get('origin')} to {flight_payload.get('destination')}; "
+                    f"{flight_payload.get('departure_date')}"
+                    + (f" to {flight_payload.get('return_date')}" if flight_payload.get("return_date") else "")
+                    + "; provider itinerary total for requested adult count"
+                ),
+                amount=amount,
+                currency=str(flight_payload.get("currency") or currency).upper(),
+                scope="group",
+                evidence="provider_quote",
+                source_url=source_url,
+            ))
     booking_payload = provider_context.get("bookingcom_hotels") or {}
     if booking_payload.get("status") == "hotel_results":
         priced_booking = []
