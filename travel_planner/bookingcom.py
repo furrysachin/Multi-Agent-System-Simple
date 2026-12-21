@@ -196,3 +196,63 @@ def search_bookingcom_hotels(
             "check_out": checkout,
             "reason": str(exc)[:240],
         }
+
+
+
+def search_bookingcom_attractions(destination: str, limit: int = 20) -> dict[str, Any]:
+    """Return public Booking.com tour/ticket listings, photos and listed prices."""
+    if not destination:
+        return {"status": "not_requested", "provider": "Booking.com via API.SH"}
+    if not os.getenv("APISH_API_KEY"):
+        return {"status": "not_configured", "provider": "Booking.com via API.SH"}
+    try:
+        data = _request("/booking/v1/attractions", {
+            "q": destination,
+            "sort": "lowest_price",
+            "limit": max(1, min(int(limit), 50)),
+            "fresh": 1,
+            "raw": 0,
+        })
+        places = []
+        for item in data.get("items") or []:
+            if not isinstance(item, dict):
+                continue
+            name = item.get("name")
+            if not isinstance(name, str) or not name.strip():
+                continue
+            url = item.get("url")
+            image = item.get("image")
+            places.append({
+                "name": name.strip(),
+                "description": item.get("short_description") or item.get("description"),
+                "url": url if isinstance(url, str) and url.startswith("https://") else None,
+                "city": item.get("city") or destination,
+                "rating": item.get("rating"),
+                "reviews": item.get("review_count"),
+                "price": _number(item.get("price")),
+                "currency": item.get("currency"),
+                "duration": item.get("duration"),
+                "free_cancellation": item.get("free_cancellation"),
+                "image_url": image if isinstance(image, str) and image.startswith(("https://", "http://")) else None,
+                "labels": item.get("labels") or [],
+                "offer_count": item.get("offer_count"),
+                "source": "Booking.com via API.SH",
+            })
+        return {
+            "status": "place_results" if places else "no_places_found",
+            "provider": "Booking.com via API.SH",
+            "destination": destination,
+            "places": places,
+            "total": data.get("total"),
+            "cached": data.get("cached"),
+            "credits_used": data.get("credits_used"),
+            "source_fetched_at": data.get("fetched_at"),
+            "note": "Ticket and tour prices are public listing prices, not date/slot-specific availability or a booking confirmation. Check the provider page for the selected date.",
+        }
+    except (requests.RequestException, ValueError, TypeError, RuntimeError) as exc:
+        return {
+            "status": "provider_error",
+            "provider": "Booking.com via API.SH",
+            "destination": destination,
+            "reason": str(exc)[:240],
+        }
