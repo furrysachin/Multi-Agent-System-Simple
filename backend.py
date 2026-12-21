@@ -522,7 +522,7 @@ EVIDENCE:
 
 OUTPUT CONTRACT:
 - Begin with the exact title "# {context.get('origin_city')} → {context.get('destination_city')}".
-- Sections 2 and 7 are rendered from structured photo/map cards by the client. Do not claim a gallery or map is populated unless evidence.presentation shows matching photo or pin counts; leave those sections concise and factual.
+- Sections 2 and 7 are rendered from structured photo/map cards by the client. Claim a photo gallery only when place_photo_count or hotel_photo_count is positive. Claim map pins only when map_pin_count is positive, and road lines only when road_geometry is true. Otherwise leave those sections concise without filler.
 - Use these sections in this order:
   ## 1. Trip Overview
   ## 2. Destination Photo Gallery
