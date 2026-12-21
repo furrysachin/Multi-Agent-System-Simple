@@ -621,18 +621,45 @@ function renderPlaceCards(container, places, route = null) {
     mapSection.append(routeNote);
   }
 
-  const attractions = places.filter((place) => place.category === 'attraction');
-  if (attractions.length) {
+  const attractions = places.filter((place) => ['attraction', 'activity'].includes(place.category));
+  const photoAttractions = attractions.filter((place) => place.image_url && /^https?:\/\//i.test(place.image_url));
+  if (photoAttractions.length) {
     const gallery = document.createElement('section');
     gallery.className = 'place-results destination-gallery-results';
     const heading = document.createElement('h3');
-    heading.textContent = 'Provider photo gallery';
+    heading.textContent = 'Destination photo gallery';
     gallery.append(heading);
     const grid = document.createElement('div');
     grid.className = 'place-card-grid';
-    attractions.forEach((place) => grid.append(createPlaceCard(place)));
+    photoAttractions.slice(0, 12).forEach((place) => {
+      const figure = document.createElement('figure');
+      figure.className = 'place-card destination-photo-card';
+      const image = document.createElement('img');
+      image.className = 'place-card-image';
+      image.src = place.image_url;
+      image.alt = 'Photo of ' + place.name;
+      image.loading = 'lazy';
+      image.referrerPolicy = 'no-referrer';
+      image.onerror = () => figure.remove();
+      const caption = document.createElement('figcaption');
+      caption.textContent = place.name;
+      figure.append(image, caption);
+      grid.append(figure);
+    });
     gallery.append(grid);
     insertReportSection(container, gallery, /^2\./);
+  }
+  if (attractions.length) {
+    const sightseeing = document.createElement('section');
+    sightseeing.className = 'place-results sightseeing-results';
+    const heading = document.createElement('h3');
+    heading.textContent = 'Sightseeing options';
+    sightseeing.append(heading);
+    const grid = document.createElement('div');
+    grid.className = 'place-card-grid';
+    attractions.forEach((place) => grid.append(createPlaceCard(place)));
+    sightseeing.append(grid);
+    insertReportSection(container, sightseeing, /^5\./);
   }
 
   const foodPlaces = places.filter((place) => ['restaurant', 'cafe'].includes(place.category));
