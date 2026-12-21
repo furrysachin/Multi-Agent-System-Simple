@@ -620,8 +620,11 @@ def build_research_fallback(state: dict) -> str:
         lines.append("Geography: Baga and Calangute are in North Goa; group South Goa stops separately.")
 
     lines.extend(["", "## 3. Outbound and Return Transport", ""])
+    flight_payload = state.get("flight_results") or {}
+    if isinstance(flight_payload, dict) and flight_payload.get("requested_adults") not in (None, flight_payload.get("adults")):
+        flight_payload = {}
     transport_sections = [
-        ("Flight — Outbound / Return", state.get("flight_results"), ("flights", "itineraries")),
+        ("Flight — Outbound / Return", flight_payload, ("flights", "itineraries")),
         ("Bus — Outbound", provider.get("busplease_buses"), ("buses",)),
         ("Bus — Return", provider.get("busplease_return_buses"), ("buses",)),
         ("Train — Outbound", provider.get("indian_trains"), ("trains",)),
