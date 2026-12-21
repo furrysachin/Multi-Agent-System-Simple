@@ -654,10 +654,14 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
             name = hotel.get("name") or hotel.get("title")
             if not isinstance(name, str) or not name.strip():
                 continue
+            status = str(hotel.get("room_rate_status") or "").casefold()
+            if status in {"sold_out", "unavailable", "not_available", "no_availability"}:
+                continue
             offer = hotel.get("best_room_offer") or {}
             amount = offer.get("price")
             currency = offer.get("currency") or booking_payload.get("currency", "INR")
             price = f"{currency} {amount:,.2f}" if isinstance(amount, (int, float)) else None
+            price_label = "Total stay" if isinstance(amount, (int, float)) and offer.get("tax_inclusive") is True else "Displayed room rate"
             tax_inclusive = offer.get("tax_inclusive") is True
             rating_value = hotel.get("review_score")
             rating = f"Rating {rating_value}/10" if rating_value is not None else None
@@ -675,9 +679,15 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
             status = hotel.get("room_rate_status") or "rate_not_confirmed"
             cards.append({
                 "name": name.strip(),
-                "image_url": hotel.get("image") if isinstance(hotel.get("image"), str) and hotel.get("image").startswith(("https://", "http://")) else None,
-                "booking_url": hotel.get("url") if isinstance(hotel.get("url"), str) and hotel.get("url").startswith(("https://", "http://")) else None,
-                "price": price,
+                "image_url": next((value for value in (
+                    hotel.get("image"), hotel.get("image_url"), hotel.get("photo_url"),
+                    hotel.get("thumbnail_url"), hotel.get("thumbnail")
+                ) if isinstance(value, str) and value.startswith(("https://", "http://"))), None),
+                "booking_url": next((value for value in (
+                    hotel.get("url"), hotel.get("booking_url"), hotel.get("deep_link"),
+                    hotel.get("hotel_url"), hotel.get("link")
+                ) if isinstance(value, str) and value.startswith(("https://", "http://"))), None),
+                "price": price, "price_label": price_label,
                 "price_with_taxes": amount if tax_inclusive else None,
                 "tax_status": "tax_inclusive" if tax_inclusive else ("tax_excluded" if amount is not None else "tax_status_not_returned"),
                 "currency": currency,
@@ -689,7 +699,7 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 "check_out": booking_payload.get("check_out"),
                 "booking_provider": "Booking.com",
                 "provider": "Booking.com via API.SH",
-                "room_rate_status": status,
+                "room_rate_status": status or "rate_not_confirmed",
                 "room_name": offer.get("room_name"),
                 "cancellation_type": offer.get("cancellation_type"),
                 "free_cancellation": offer.get("free_cancellation"),
@@ -722,7 +732,18 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 image_url = None
             if not isinstance(booking_url, str) or not booking_url.startswith(("https://", "http://")):
                 booking_url = None
-            amount = hotel.get("price_with_taxes") or hotel.get("total_price") or hotel.get("price") or hotel.get("lowest_price") or hotel.get("price_per_night")
+            if hotel.get("price_with_taxes") is not None:
+                amount, price_label = hotel.get("price_with_taxes"), "Total stay"
+            elif hotel.get("total_price") is not None:
+                amount, price_label = hotel.get("total_price"), "Total stay"
+            elif hotel.get("price_type") == "total" and hotel.get("price") is not None:
+                amount, price_label = hotel.get("price"), "Total stay"
+            elif hotel.get("price_per_night") is not None:
+                amount, price_label = hotel.get("price_per_night"), "Per night"
+            elif hotel.get("price") is not None:
+                amount, price_label = hotel.get("price"), "Displayed price"
+            else:
+                amount, price_label = hotel.get("lowest_price"), "Displayed price"
             price = f"{payload.get('currency', 'INR')} {amount}" if amount is not None else None
             rating_value = hotel.get("rating") or hotel.get("stars")
             rating = f"Rating {rating_value}" if rating_value is not None else None
@@ -744,12 +765,14 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 latitude = longitude = None
             cards.append({
                 "name": name.strip(), "image_url": image_url, "booking_url": booking_url,
-                "price": price, "price_with_taxes": hotel.get("price_with_taxes") or hotel.get("total_price"),
+                "price": price, "price_label": price_label,
+                "price_with_taxes": hotel.get("price_with_taxes") or hotel.get("total_price"),
                 "tax_status": "tax_inclusive" if hotel.get("price_with_taxes") is not None or hotel.get("total_price") is not None else "tax_status_not_returned",
                 "currency": payload.get("currency", "INR"), "rating": rating,
                 "area": hotel.get("area") or hotel.get("address") or hotel.get("location") or hotel.get("neighborhood"),
                 "latitude": latitude, "longitude": longitude,
                 "check_in": payload.get("check_in"), "check_out": payload.get("check_out"),
+                "source_fetched_at": hotel.get("retrieved_at") or payload.get("source_fetched_at"),
                 "booking_provider": next((offer.get("site") for offer in offers if isinstance(offer, dict) and offer.get("url") == booking_url), None) if isinstance(offers, list) else None,
                 "provider": payload.get("provider") or "API.SH Skyscanner",
                 "room_rate_status": "public_displayed_offer",
