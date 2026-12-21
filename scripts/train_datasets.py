@@ -9,12 +9,14 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from travel_planner.dataset_engine import train_all  # noqa: E402
+from travel_planner.phase1_reports import write_phase1_reports  # noqa: E402
 
 DATA_ROOT = Path(os.getenv("TRAVEL_DATA_DIR", str(ROOT / "data"))).expanduser().resolve()
 results = train_all()
 out = DATA_ROOT / "training_report.json"
 out.parent.mkdir(parents=True, exist_ok=True)
-out.write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
+out.write_text(json.dumps(results, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+report_paths = write_phase1_reports(results, DATA_ROOT / "reports" / "phase1")
 
 for row in results:
     print(
@@ -23,6 +25,8 @@ for row in results:
         f"price_model={row.get('price_model_evaluation')}"
     )
 print(f"Report saved: {out}")
+for report_name, report_path in report_paths.items():
+    print(f"Phase 1 report saved: {report_name} -> {report_path}")
 failed = [row for row in results if row.get("status") in {"error", "no_dataset"}]
 if failed:
     print("Training failed for:", ", ".join(row["category"] for row in failed))
