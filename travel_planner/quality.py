@@ -10,6 +10,7 @@ def sanitize_report_text(answer: str) -> str:
         return ""
     answer = re.sub(r"(?s)\x60\x60\x60.*?\x60\x60\x60", "", answer)
     answer = re.sub(r"(?is)<img\b[^>]*>", "", answer)
+    answer = re.sub(r"!\[[^\]]*\]\((?:<[^>]+>|[^)]+)\)", "", answer)
     missing_data = re.compile(
         r"\b(?:not available|not provided|not supplied|not returned|not verified|"
         r"not confirmed|unavailable|unknown|not configured|not requested|"
@@ -31,7 +32,7 @@ def sanitize_report_text(answer: str) -> str:
         if "raw json" in stripped.casefold() or "api payload" in stripped.casefold():
             continue
         line = re.sub(r"(?<!\]\()https?://[^\s)]+", "", line)
-        if line.strip(" .:·-—"):
+        if line.strip(" .:·-—").casefold() not in {"", "see", "source", "link"}:
             cleaned.append(line)
     return re.sub(r"\n{3,}", "\n\n", "\n".join(cleaned)).strip()
 
