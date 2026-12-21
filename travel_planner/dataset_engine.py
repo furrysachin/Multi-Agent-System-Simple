@@ -46,8 +46,8 @@ def clean_frame(frame,category):
         out[field]=out[field].fillna("").astype(str).str.strip()
     for field in ("price","rating","latitude","longitude"):
         if field not in out: out[field]=np.nan
-        out[field]=pd.to_numeric(out[field].astype(str).str.replace(r"[^0-9.\\-]","",regex=True),errors="coerce")
-    start=len(out); out["name"]=out["name"].str.replace(r"\\s+"," ",regex=True)
+        out[field]=pd.to_numeric(out[field].astype(str).str.replace(r"[^0-9.\-]","",regex=True),errors="coerce")
+    start=len(out); out["name"]=out["name"].str.replace(r"\s+"," ",regex=True)
     out=out[out.name.ne("")]; missing_names=start-len(out)\n    out["category_detail"]=out["category"]\n    out["category"]={"hotels":"hotel","flights":"flight","trains":"train","buses":"bus","food":"restaurant","sightseeing":"attraction","cabs":"cab"}[category]
     out.loc[~out.rating.between(0,5),"rating"]=np.nan
     out.loc[~out.latitude.between(6,38),"latitude"]=np.nan
