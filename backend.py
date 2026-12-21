@@ -23,7 +23,7 @@ from travel_planner.quality import find_unsupported_prices, find_unsupported_rou
 from travel_planner.providers import collect_free_travel_context, search_public_flight_fares
 from travel_planner.flight_cards import build_flight_cards
 from travel_planner.busplease import search_buses
-from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_days, extract_traveler_count
+from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_days, extract_traveler_count, is_one_way_request
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
 from travel_planner.agent_runtime import safe_agent_node
 from travel_planner.writer import invoke_freemodel_writer
@@ -93,7 +93,7 @@ def request_analyzer(state: TravelState):
     departure_date = trip_dates[0] if trip_dates else None
     return_date = trip_dates[1] if len(trip_dates) > 1 else None
     explicit_return_date = bool(return_date)
-    one_way_request = bool(re.search(r"\b(?:one[- ]way|single[- ]journey)\b", query, re.I)) and not explicit_return_date
+    one_way_request = is_one_way_request(query) and not explicit_return_date
     checkout_date = return_date
     nights = None
     declared_days = trip_days
