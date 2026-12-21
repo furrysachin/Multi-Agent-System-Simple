@@ -684,7 +684,7 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
 def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
     """Normalize only provider-returned Google Maps places; never invent coordinates or photos."""
     cards: list[dict] = []
-    seen_places: set[str] = set()
+    seen_places: dict[str, dict] = {}
     for category in ("attractions", "cafes", "restaurants", "indiarestros_restaurants", "bookingcom_attractions", "airports", "railway_stations"):
         payload = provider_context.get(category) or {}
         if payload.get("status") != "place_results":
@@ -696,9 +696,6 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
             if not name:
                 continue
             place_key = " ".join(str(name).casefold().split())
-            if place_key in seen_places:
-                continue
-            seen_places.add(place_key)
             gps = place.get("gps_coordinates") or place.get("coordinates") or place.get("location") or {}
             if isinstance(gps, dict):
                 lat = gps.get("latitude", gps.get("lat")) or place.get("latitude", place.get("lat"))
@@ -736,7 +733,7 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
             directions = ("https://www.google.com/maps/dir/?api=1&destination=" +
                           quote(str(lat) + "," + str(lon)) if lat is not None else
                           "https://www.google.com/maps/search/?api=1&query=" + quote(str(name) + " " + str(payload.get("destination") or "")))
-            cards.append({
+            card = {
                 "name": str(name), "category": ("restaurant" if category == "indiarestros_restaurants" else "activity" if category == "bookingcom_attractions" else (category[:-1] if category.endswith("s") else category)),
                 "address": address, "latitude": lat, "longitude": lon, "image_url": photo,
                 "rating": rating, "reviews": reviews, "website": website,
@@ -758,7 +755,16 @@ def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
                 "activity_duration": place.get("duration"), "free_cancellation": place.get("free_cancellation"),
                 "activity_labels": place.get("labels") or [],
                 "cached": payload.get("cached"), "source_fetched_at": payload.get("source_fetched_at"),
-            })
+            }
+            existing = seen_places.get(place_key)
+            if existing is not None:
+                # Merge richer fields from another provider record for the same named place.
+                for field, value in card.items():
+                    if existing.get(field) in (None, "", [], {}) and value not in (None, "", [], {}):
+                        existing[field] = value
+                continue
+            seen_places[place_key] = card
+            cards.append(card)
             if len(cards) >= 24:
                 return cards
     return cards
