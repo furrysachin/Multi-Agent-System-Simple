@@ -488,7 +488,8 @@ def final_agent(state: TravelState):
                 {field: item.get(field) for field in ("category", "description", "amount", "currency", "scope", "evidence")
                  if item.get(field) not in (None, "", [], {})}
                 for item in (state.get("budget_summary") or {}).get("items", [])
-                if isinstance(item, dict)
+                if isinstance(item, dict) and item.get("amount") is not None
+                and item.get("evidence") != "unknown"
             ]
         },
     }
