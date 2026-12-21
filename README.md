@@ -74,6 +74,22 @@ pip install -r requirements.txt
 pip install -r requirements-dataset.txt
 ```
 
+### One-command Windows setup
+
+Activate your project's `.venv`, then run:
+
+```powershell
+.\scripts\setup_dataset_pipeline.ps1
+```
+
+To store the datasets away from the system drive:
+
+```powershell
+.\scripts\setup_dataset_pipeline.ps1 -DataDir "E:\TravelData"
+```
+
+The script installs dependencies, downloads all configured datasets, cleans them, trains the seven category models, and leaves `TRAVEL_DATA_DIR` set in that PowerShell session. Keep the same window open when starting FastAPI.
+
 ### Dataset acquisition (one-time, not used by the running app)
 
 To avoid filling the Windows system drive, you can store raw datasets, cleaned Parquet files and model binaries on another drive before downloading:
