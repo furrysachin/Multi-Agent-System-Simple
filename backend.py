@@ -153,7 +153,7 @@ def request_analyzer(state: TravelState):
         "return_date_basis": "user_provided" if return_date else ("derived_from_trip_days" if checkout_date else "not_available"),
         "travelers": int(travelers_match.group(1)) if travelers_match else 1,
         "budget_amount": float(budget_match.group(2).replace(",", "")) if budget_match else None,
-        "budget_currency": budget_match.group(1) if budget_match else None,
+        "budget_currency": ({"₹": "INR", "INR": "INR", "$": "USD", "USD": "USD", "€": "EUR", "EUR": "EUR", "¥": "JPY"}.get(budget_match.group(1).upper(), "INR") if budget_match else None),
         "days": trip_days,
         "declared_days": declared_days,
         "nights": nights,
@@ -252,6 +252,119 @@ def budget_agent(state: TravelState):
             "missing_categories": summary.missing_categories,
         },
     }
+
+
+def _provider_amount(value):
+    """Parse a provider-returned numeric amount without inventing a currency."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    if isinstance(value, str):
+        match = re.search(r"\\d[\\d,]*(?:\\.\\d{1,2})?", value)
+        if match:
+            try:
+                return float(match.group(0).replace(",", ""))
+            except ValueError:
+                return None
+    if isinstance(value, dict):
+        return _provider_amount(value.get("amount") or value.get("value") or value.get("total"))
+    return None
+
+
+def budget_reconcile_agent(state: TravelState):
+    """Reconcile provider-returned hotel and live bus prices after all research agents finish."""
+    context = state.get("request_context", {})
+    provider = state.get("live_provider_context", {})
+    currency = context.get("budget_currency") or "INR"
+    travelers = context.get("travelers", 1)
+    items: list[CostLine] = []
+
+    hotels_payload = provider.get("public_hotel_offers") or {}
+    if hotels_payload.get("status") == "public_hotel_results":
+        priced = []
+        for hotel in hotels_payload.get("hotels") or []:
+            if not isinstance(hotel, dict):
+                continue
+            amount = _provider_amount(hotel.get("price_with_taxes"))
+            if amount is None and hotel.get("price_type") == "total":
+                amount = _provider_amount(hotel.get("price"))
+            if amount is None:
+                continue
+            offers = hotel.get("offers") or []
+            source_url = next((offer.get("url") for offer in offers
+                               if isinstance(offer, dict) and isinstance(offer.get("url"), str)
+                               and offer.get("url").startswith("https://")), None) if isinstance(offers, list) else None
+            priced.append((amount, hotel, source_url))
+        if priced:
+            amount, hotel, source_url = min(priced, key=lambda row: row[0])
+            items.append(CostLine(
+                category="stay",
+                description=f"{hotel.get('name') or 'Provider hotel'}; {hotels_payload.get('check_in')} to {hotels_payload.get('check_out')}; tax-inclusive total where returned",
+                amount=amount,
+                currency=str(hotels_payload.get("currency") or "INR").upper(),
+                scope="group",
+                evidence="provider_quote",
+                source_url=source_url,
+            ))
+
+    for key, category, label in (
+        ("busplease_buses", "outbound_transport", "Outbound BusPlease fare"),
+        ("busplease_return_buses", "return_transport", "Return BusPlease fare"),
+    ):
+        payload = provider.get(key) or {}
+        if payload.get("status") != "bus_results":
+            continue
+        fares = []
+        for bus in payload.get("buses") or []:
+            if not isinstance(bus, dict):
+                continue
+            amount = _provider_amount(bus.get("fare_inr") or bus.get("fare") or bus.get("price_per_seat"))
+            if amount is None:
+                continue
+            url = bus.get("book_url") or bus.get("booking_url") or payload.get("search_url")
+            fares.append((amount, bus, url if isinstance(url, str) and url.startswith("https://") else None))
+        if fares:
+            amount, bus, source_url = min(fares, key=lambda row: row[0])
+            items.append(CostLine(
+                category=category,
+                description=f"{label}: {bus.get('operator') or bus.get('name') or 'provider bus'}; lowest listed fare per seat",
+                amount=amount,
+                currency="INR",
+                scope="per_person",
+                evidence="provider_quote",
+                source_url=source_url,
+            ))
+
+    summary = summarize_budget(items, travelers=travelers, currency=currency, total_budget=context.get("budget_amount"))
+    lines = [
+        f"User-stated group budget: {currency} {context.get('budget_amount'):,.2f}." if isinstance(context.get("budget_amount"), (int, float)) else "No total group budget supplied.",
+        f"Provider-backed subtotal: {currency} {summary.group_total:,.2f}." if summary.group_total is not None else "No comparable numeric provider costs were returned.",
+        f"Provider-backed per-person subtotal: {currency} {summary.per_person:,.2f}." if summary.per_person is not None else "Per-person subtotal unavailable.",
+    ]
+    if items:
+        lines.append("Sourced cost lines:")
+        for item in items:
+            group_amount = item.amount * travelers if item.scope == "per_person" else item.amount
+            lines.append(f"- {item.category}: {item.description}; {item.currency} {item.amount:,.2f} ({item.scope}; group contribution {group_amount:,.2f}; {item.evidence}). Source: {item.source_url or 'provider result without a direct URL'}.")
+    lines.append("Missing required categories: " + (", ".join(summary.missing_categories) if summary.missing_categories else "none") + ".")
+    if summary.complete and summary.remaining is not None:
+        lines.append(f"Remaining after all required sourced costs: {currency} {summary.remaining:,.2f}.")
+    else:
+        lines.append("Remaining budget is not calculated because one or more required categories lack comparable numeric provider costs.")
+    return {
+        "budget_results": "\\n".join(lines),
+        "budget_summary": {
+            "total_budget": context.get("budget_amount"),
+            "currency": summary.currency,
+            "travelers": travelers,
+            "verified_group_total": summary.group_total,
+            "verified_per_person": summary.per_person,
+            "remaining": summary.remaining,
+            "complete": summary.complete,
+            "missing_categories": summary.missing_categories,
+            "items": [item.model_dump() for item in items],
+        },
+    }
+
 
 def final_agent(state: TravelState):
     history = state.get("messages", [])
@@ -409,6 +522,7 @@ workflow.add_node("budget_agent", safe_agent_node(
 ))
 # Keep the final LLM call in the LangGraph execution context so token events
 # are captured by stream_mode="messages". The final_agent handles model errors.
+workflow.add_node("budget_reconcile_agent", budget_reconcile_agent)
 workflow.add_node("final_agent", final_agent)
 workflow.add_node("verification_agent", verification_agent)
 workflow.add_edge(START, "request_analyzer")
@@ -421,7 +535,8 @@ for specialist in [
 workflow.add_edge([
     "flight_agent", "free_provider_agent", "accommodation_agent", "transport_agent",
     "food_agent", "sightseeing_agent", "budget_agent"
-], "final_agent")
+], "budget_reconcile_agent")
+workflow.add_edge("budget_reconcile_agent", "final_agent")
 workflow.add_edge("final_agent", "verification_agent")
 workflow.add_edge("verification_agent", END)
 
@@ -656,7 +771,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "transport_agent": "Outbound and return transport research",
         "food_agent": "Food and cafe research",
         "sightseeing_agent": "Sightseeing research",
-        "budget_agent": "Budget validation",
+        "budget_agent": "Initial budget validation",
+        "budget_reconcile_agent": "Provider-backed budget reconciliation",
     }
     for agent, label in stage_names.items():
         yield {
