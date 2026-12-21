@@ -36,7 +36,7 @@ RESEARCH_TASKS = (
         "only when the source supplies them. For every claimed distance or travel time, identify BOTH the exact origin and "
         "destination points, travel mode, route provider, returned distance/duration, and source URL. Prefer routes from the "
         "actual accommodation when known; otherwise state the explicit reference point used (such as the arrival airport), "
-        "and never imply it is the accommodation. Do not estimate a route from general knowledge, straight-line distance, "
+        "and never imply it is the accommodation. Never estimate a route from general knowledge, straight-line distance, "
         "city-centre geocodes, or a different landmark. If exact route evidence is absent, write 'Distance/time not verified' "
         "and omit numeric distance/time. Do not infer opening hours, ticket prices, or booking availability. Avoid duplicate "
         "attractions and do not mix attractions from different Goa regions in one short local cluster."
