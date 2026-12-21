@@ -1,0 +1,52 @@
+name: India-only dataset download and training
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  download-clean-train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      TRAVEL_DATA_DIR: ${{ runner.temp }}/travel-data
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dataset.txt
+
+      - name: Install application and dataset dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-dataset.txt
+
+      - name: Download public India travel datasets
+        run: python scripts/download_datasets.py
+
+      - name: Clean, evaluate and train category models
+        run: python scripts/train_datasets.py
+
+      - name: Run test suite
+        run: python -m pytest -q
+
+      - name: Upload cleaned datasets, models and training report
+        uses: actions/upload-artifact@v4
+        with:
+          name: india-travel-trained-artifacts
+          path: |
+            ${{ runner.temp }}/travel-data/processed/
+            ${{ runner.temp }}/travel-data/models/travel/
+            ${{ runner.temp }}/travel-data/training_report.json
+          if-no-files-found: error
+          retention-days: 30
