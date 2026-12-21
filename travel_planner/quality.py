@@ -20,14 +20,14 @@ def find_unsupported_prices(answer: str, source_text: str) -> list[str]:
         for match in PRICE_PATTERN.finditer(evidence)
     }
     field_pattern = re.compile(
-        r"(?i)[\"']?(?:price|fare|amount|cost_for_two|ticket_price|total_price|budget_amount)[\"']?\\s*:\\s*[\"']?([\\d,]+(?:\\.\\d{1,2})?)"
+        r"(?i)[\"']?(?:price|fare|amount|cost_for_two|ticket_price|total_price|budget_amount)[\"']?\s*:\s*[\"']?([\d,]+(?:\.\d{1,2})?)"
     )
     supported.update(amount_key(match.group(1)) for match in field_pattern.finditer(evidence))
     supported.discard(None)
 
     warnings = []
     for match in PRICE_PATTERN.finditer(answer or ""):
-        token = re.search(r"[\\d,]+(?:\\.\\d{1,2})?", match.group(0))
+        token = re.search(r"[\d,]+(?:\.\d{1,2})?", match.group(0))
         if not token or amount_key(token.group(0)) not in supported:
             warnings.append(match.group(0))
     return warnings
