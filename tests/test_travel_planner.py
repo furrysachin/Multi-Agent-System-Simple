@@ -538,3 +538,45 @@ def test_pre_tax_hotel_total_is_counted_but_prevents_remaining_budget_claim():
     assert "taxes_and_fees" in summary.missing_categories
     assert summary.complete is False
     assert summary.remaining is None
+
+
+def test_budget_selects_one_cheapest_round_trip_mode_without_double_counting():
+    from travel_planner.budget import reconcile_provider_costs
+
+    summary = reconcile_provider_costs(
+        {
+            "busplease_buses": {
+                "status": "bus_results",
+                "buses": [{"operator": "Bus A", "fare": 600}],
+            },
+            "busplease_return_buses": {
+                "status": "bus_results",
+                "date": "2027-01-10",
+                "buses": [{"operator": "Bus B", "fare": 600}],
+            },
+            "indian_trains": {
+                "status": "schedule_results",
+                "date": "2027-01-05",
+                "trains": [{"name": "Train Out", "fares": {"SL": {"adult": 400}}}],
+            },
+            "indian_return_trains": {
+                "status": "schedule_results",
+                "date": "2027-01-10",
+                "trains": [{"name": "Train Back", "fares": {"SL": {"adult": 500}}}],
+            },
+        },
+        travelers=2,
+        currency="INR",
+        flight_results={
+            "status": "public_fare_results",
+            "adults": 2,
+            "return_date": "2027-01-10",
+            "currency": "INR",
+            "flights": [{"price": 8200, "legs": [{}, {}]}],
+        },
+    )
+
+    assert summary.group_total == 1800
+    assert len(summary.items) == 1
+    assert summary.items[0].category == "round_trip_transport"
+    assert "Indian Railways round trip" in summary.items[0].description
