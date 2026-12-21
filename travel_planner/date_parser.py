@@ -96,23 +96,23 @@ _ARROW_NATURAL_ROUTE_PATTERN = re.compile(
 
 _ROUTE_PATTERN = re.compile(
     r"\bfrom\s+([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
-    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including|from|trip|travel|banao|plan)\b|\s+\d|\s+(?:dates?|travellers?|travelers?|people|persons|adults?|departure|starting)\b|\s*[,?.!]|$)",
+    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including|from|trip|travel|banao|plan)\b|\s+\d|\s+(?:dates?|travellers?|travelers?|people|persons|adults?|departure|starting)\b|\s*[,|?.!]|$)",
     re.IGNORECASE,
 )
 _NATURAL_ROUTE_PATTERN = re.compile(
     r"^\s*(?:\d{1,2}\s*[- ]?\s*(?:days?|din|दिन|दिवस)(?:\s+(?:ka|ki|ke))?\s+)?"
     r"([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
-    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:\d|on\b|for\b|with\b|return\b|round\b|budget\b|under\b|including\b|trip\b|travel\b)|\s+\d|\s+(?:dates?|travellers?|travelers?|people|persons|adults?|departure|starting)\b|\s*[,?.!]|$)",
+    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:\d|on\b|for\b|with\b|return\b|round\b|budget\b|under\b|including\b|trip\b|travel\b)|\s+\d|\s+(?:dates?|travellers?|travelers?|people|persons|adults?|departure|starting)\b|\s*[,|?.!]|$)",
     re.IGNORECASE,
 )
 _ANYWHERE_ROUTE_PATTERN = re.compile(
     r"\b([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
-    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including|from|trip|travel|banao|plan|se|tak)\b|\s+\d|\s+(?:dates?|travellers?|travelers?|people|persons|adults?|departure|starting)\b|\s*[,?.!]|$)",
+    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including|from|trip|travel|banao|plan|se|tak)\b|\s+\d|\s+(?:dates?|travellers?|travelers?|people|persons|adults?|departure|starting)\b|\s*[,|?.!]|$)",
     re.IGNORECASE,
 )
 _REVERSE_ROUTE_PATTERN = re.compile(
     r"\bto\s+([A-Za-z][A-Za-z .'-]*?)\s+from\s+"
-    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including|trip|travel|banao|plan)\b|\s+\d|\s*[,?.!]|$)",
+    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:on|for|with|return|round|budget|under|including|trip|travel|banao|plan)\b|\s+\d|\s*[,|?.!]|$)",
     re.IGNORECASE,
 )
 
@@ -154,8 +154,8 @@ def extract_city_route(query: str) -> tuple[str, str] | None:
 def extract_traveler_count(query: str) -> int | None:
     """Extract group size from common English and Hinglish traveler forms."""
     match = re.search(
-        r"\\b(\\d{1,2})\\s*(?:people|persons|travelers?|travellers?|adults?|pax|लोग)"
-        r"(?:\\s*\\(\\s*s\\s*\\))?(?=\\s|[,|?.!]|$)",
+        r"\b(\d{1,2})\s*(?:people|persons|travelers?|travellers?|adults?|pax|लोग)"
+        r"(?:\s*\(\s*s\s*\))?(?=\s|[,|?.!]|$)",
         query or "",
         re.IGNORECASE,
     )
