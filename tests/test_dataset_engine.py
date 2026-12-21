@@ -430,3 +430,14 @@ def test_blank_country_text_falls_back_to_explicit_country_code():
     cleaned, _ = dataset_engine.clean_frame(source, "hotels")
     assert len(cleaned) == 1
     assert cleaned.iloc[0]["name"] == "Indian Hotel"
+
+
+
+def test_india_manifest_source_rows_without_country_metadata_are_preserved():
+    source = pd.DataFrame([
+        {"hotel_name": "Goa Hotel", "city": "Goa", "price": 2500},
+        {"hotel_name": "Pune Hotel", "city": "Pune", "price": 1800},
+    ])
+    cleaned, report = dataset_engine.clean_frame(source, "hotels")
+    assert len(cleaned) == 2
+    assert report["country_filter_removed"] == 0
