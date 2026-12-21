@@ -114,3 +114,13 @@ def test_source_labels_hide_api_gateway_names():
     assert _friendly_source_name("API.SH Google Maps Places") == "Google Maps"
     assert _friendly_source_name("API.SH Skyscanner Flights") == "Skyscanner"
     assert _friendly_source_name("IndiaRestros") == "IndiaRestros"
+
+
+def test_nested_transport_provider_fields_render_as_readable_text():
+    from travel_planner.quality import _display_provider_value
+
+    assert _display_provider_value({
+        "name": "Air India",
+        "iata": "AI",
+        "airport": {"name": "Pune Airport", "iata": "PNQ"},
+    }) == "Air India · AI · Pune Airport · PNQ"
