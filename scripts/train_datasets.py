@@ -27,6 +27,11 @@ out.write_text(json.dumps(results, indent=2, ensure_ascii=False, default=str), e
 report_paths = write_phase1_reports(results, DATA_ROOT / "reports" / "phase1")
 
 for row in results:
+    if row.get("status") == "error":
+        print(
+            f"TRAINING_ERROR {row.get('category')}: "
+            f"{row.get('error_type', 'UnknownError')}: {row.get('error', 'No details')}"
+        )
     clean = row.get("cleaning") or {}
     source_audit = clean.get("source_audit") or {}
     print(
