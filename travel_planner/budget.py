@@ -328,12 +328,25 @@ def reconcile_provider_costs(
             priced.append((amount, hotel, source_url))
         if priced:
             amount, hotel, source_url = min(priced, key=lambda row: row[0])
+            hotel_currency = str(hotels_payload.get("currency") or "INR").upper()
+            tax_inclusive = hotel.get("price_with_taxes") is not None
             items.append(CostLine(
                 category="stay",
-                description=f"{hotel.get('name') or 'Provider hotel'}; {hotels_payload.get('check_in')} to {hotels_payload.get('check_out')}; provider-returned total stay price",
-                amount=amount, currency=str(hotels_payload.get('currency') or "INR").upper(),
+                description=(
+                    f"{hotel.get('name') or 'Provider hotel'}; {hotels_payload.get('check_in')} to "
+                    f"{hotels_payload.get('check_out')}; "
+                    + ("tax-inclusive provider total stay price" if tax_inclusive else "provider total stay price before taxes/fees")
+                ),
+                amount=amount, currency=hotel_currency,
                 scope="group", evidence="provider_quote", source_url=source_url,
             ))
+            if not tax_inclusive:
+                items.append(CostLine(
+                    category="taxes_and_fees",
+                    description="Additional hotel taxes and fees are outside the returned base total",
+                    amount=None, currency=hotel_currency, scope="unknown",
+                    evidence="unknown", source_url=source_url,
+                ))
 
     return summarize_budget(
         items, travelers=travelers, currency=currency, total_budget=total_budget,
