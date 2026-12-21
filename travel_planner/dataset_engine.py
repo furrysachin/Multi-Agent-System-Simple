@@ -11,10 +11,8 @@ import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.neighbors import NearestNeighbors
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.model_selection import train_test_split, GroupShuffleSplit
-from sklearn.metrics import mean_absolute_error, mean_squared_error
-from sklearn.preprocessing import OneHotEncoder
+import hashlib
+from travel_planner.model_training import train_price_model
 
 ROOT=Path(__file__).resolve().parents[1]
 DATA_ROOT=Path(os.getenv("TRAVEL_DATA_DIR", str(ROOT/"data"))).expanduser().resolve()
@@ -25,7 +23,7 @@ CATEGORIES=("hotels","flights","trains","buses","food","sightseeing")
 TRAVEL_STOP_WORDS=("a","an","and","are","as","at","be","by","can","could","do","for","find","from","give","i","in","is","it","me","my","of","on","or","please","show","some","the","there","to","want","with","would")
 ALIASES={
 "name":["name","hotel_name","property_name","restaurant_name","train_name","trainname","place_name","place","attraction","bus_name","operator","bus_type","route_name","route","airline","cab_type","vehicle_type","service_type","title"],
-"city":["city","city_y","destination_city","source_city","location_city","place","state"],
+"city":["city","city_y","destination_city","source_city","location_city","place"],
 "location":["address","locality","location","area","destination","station_name","source_station","destination_station","pickup_location"],
 "price":["price","fare","ticket_price","entry_fee","entrance_fee","entrance_fee_inr","entrance_fee_in_inr","admission_fee","cost","approx_cost_for_two","average_cost_for_two","price_per_night","hotel_price","avg_price","fare_amount","fare_inr","fare_min","fare_max","total_fare","totalfare","base_fare","basefare","amount"],
 "rating":["rating","aggregate_rating","review_scores_rating","site_review_rating","google_review_rating","star_rating","hotel_rating","hotel_star_rating"],
@@ -106,6 +104,10 @@ def load_raw(category):
             fare_keys = [
                 "trainNumber", "fromStnCode", "toStnCode", "classCode"
             ]
+            # Preserve fare history across distinct snapshots. Only collapse
+            # duplicate observations for the same route/class/snapshot.
+            if "timeStamp" in fares.columns:
+                fare_keys.append("timeStamp")
             fares = fares.sort_values("timeStamp").drop_duplicates(
                 subset=fare_keys, keep="last"
             )
@@ -531,113 +533,64 @@ def clean_frame(frame,category):
         "price_outliers_flagged":int(out.price_outlier_flag.sum()),
     }
 def train_category(category):
-    if category not in CATEGORIES: raise ValueError(f"Unknown category: {category}")
-    frame,stats=clean_frame(load_raw(category),category)
-    if frame.empty: return {"category":category,"status":"no_dataset","cleaning":stats}
-    PROCESSED.mkdir(parents=True,exist_ok=True); MODELS.mkdir(parents=True,exist_ok=True)
-    frame.to_parquet(PROCESSED/f"{category}.parquet",index=False)
-    vectorizer=TfidfVectorizer(ngram_range=(1,2),max_features=30000,dtype=np.float32,sublinear_tf=True,stop_words=list(TRAVEL_STOP_WORDS))
-    matrix=vectorizer.fit_transform(frame.search_text.fillna("").tolist())
-    ranker=NearestNeighbors(metric="cosine",algorithm="brute").fit(matrix)
-    price_rows=frame.dropna(subset=["price"])
-    if "price_outlier_flag" in price_rows:
-        price_rows=price_rows[~price_rows["price_outlier_flag"]]
-    price_model=None
-    if len(price_rows)>=30 and category != "sightseeing":
-        # Bound supervised price training to keep memory predictable on an 8 GB laptop.
-        # Flights use balanced class-wise undersampling (not synthetic SMOTE) so
-        # Business fares are not drowned out by Economy observations.
-        balance_field = (
-            "class" if category == "flights" and "class" in price_rows.columns
-            else "category_detail" if category == "trains" and "category_detail" in price_rows.columns
-            else None
-        )
-        class_metrics_field = balance_field
-        if balance_field:
-            labels = price_rows[balance_field].fillna("unknown").astype(str)
-            class_counts = labels.value_counts()
-            eligible_classes = class_counts[class_counts >= 10].index
-            if len(eligible_classes) >= 2:
-                per_class = min(25000, int(class_counts.loc[eligible_classes].min()))
-                balanced_groups = [
-                    group.sample(n=per_class, random_state=42)
-                    for _, group in price_rows.assign(_balance_label=labels).groupby("_balance_label")
-                    if group["_balance_label"].iloc[0] in eligible_classes
-                ]
-                sample = pd.concat(balanced_groups, ignore_index=False).sample(frac=1, random_state=42)
-            else:
-                sample = price_rows.sample(n=min(50000, len(price_rows)), random_state=42)
-        else:
-            sample=price_rows.sample(n=min(50000,len(price_rows)),random_state=42)
-        encoder=OneHotEncoder(handle_unknown="ignore",sparse_output=True)
-        price_features={
-            "hotels":["city","location","property_type","room_type","hotel_star_rating"],
-            "flights":["origin","destination","operator","flight_number","class","category_detail","stops","departure_time","arrival_time","duration","days_left"],
-            "trains":["origin","destination","train_number","category_detail","distance","train_type"],
-            "buses":["origin","destination","operator","category_detail","departure_time","arrival_time","duration"],
-            "food":["city","location","category_detail"],
-            "sightseeing":["city","location","category_detail"],
-        }[category]
-        feature_columns=[column for column in price_features if column in sample.columns] or ["category"]
-        feature_frame=sample[feature_columns].fillna("").astype(str)
-        features=encoder.fit_transform(feature_frame)
-        group_fields={
-            "hotels":["property_id","name","city","location"],
-            "flights":["flight_number","flight","operator","origin","destination","route","departure_date"],
-            "trains":["train_number","origin","destination"],
-            "buses":["service_id","operator","origin","destination","bus_type"],
-            "food":["name","city","location"],
-            "sightseeing":["name","city","location"],
-        }[category]
-        group_fields=[column for column in group_fields if column in sample.columns]
-        groups=(
-            sample[group_fields].fillna("").astype(str).agg("|".join,axis=1)
-            if group_fields else pd.Series(np.arange(len(sample)),index=sample.index)
-        )
-        if groups.nunique() >= 5:
-            splitter=GroupShuffleSplit(n_splits=1,test_size=0.2,random_state=42)
-            train_idx,test_idx=next(splitter.split(features,sample.price,groups=groups))
-            x_train,x_test=features[train_idx],features[test_idx]
-            y_train,y_test=sample.price.iloc[train_idx],sample.price.iloc[test_idx]
-        else:
-            x_train,x_test,y_train,y_test=train_test_split(
-                features,sample.price,test_size=0.2,random_state=42
-            )
-        model_args={"n_estimators":60,"max_depth":18,"min_samples_leaf":3,"max_features":"sqrt","n_jobs":1,"random_state":42}
-        evaluator=RandomForestRegressor(**model_args).fit(x_train,y_train)
-        predicted=evaluator.predict(x_test)
-        mae=float(mean_absolute_error(y_test,predicted))
-        median_target=max(float(np.median(y_test)),1.0)
-        baseline_prediction=np.full(len(y_test),float(np.median(y_train)))
-        baseline_mae=float(mean_absolute_error(y_test,baseline_prediction))
-        wape_denominator = float(np.abs(y_test.to_numpy()).sum())
-        metrics={
-            "mae":round(mae,2),
-            "rmse":round(float(mean_squared_error(y_test,predicted)**0.5),2),
-            "mae_pct_of_median":round(mae/median_target,4),
-            "wape":round(float(np.abs(y_test.to_numpy()-predicted).sum()/wape_denominator),4) if wape_denominator else None,
-            "baseline_median_mae":round(baseline_mae,2),
-            "beats_median_baseline":bool(mae < baseline_mae),
-            "test_rows":len(y_test),
-            "training_sample_rows":len(sample),
-        }
-        if class_metrics_field and class_metrics_field in sample.columns:
-            class_metrics = {}
-            test_classes = sample.iloc[test_idx][class_metrics_field].fillna("unknown").astype(str).to_numpy()
-            test_targets = y_test.to_numpy()
-            for class_name in sorted(set(test_classes)):
-                mask = test_classes == class_name
-                class_metrics[class_name] = {
-                    "test_rows": int(mask.sum()),
-                    "mae": round(float(mean_absolute_error(test_targets[mask], predicted[mask])), 2),
-                }
-            metrics["per_class"] = class_metrics
-        final_model=RandomForestRegressor(**model_args).fit(features,sample.price)
-        price_model={"encoder":encoder,"model":final_model,"evaluation":metrics,"feature_columns":feature_columns}
-    joblib.dump({"category":category,"vectorizer":vectorizer,"ranker":ranker,"rows":len(frame),"price_model":price_model},MODELS/f"{category}.joblib",compress=3)
+    if category not in CATEGORIES:
+        raise ValueError(f"Unknown category: {category}")
+    frame, stats = clean_frame(load_raw(category), category)
+    if frame.empty:
+        return {"category": category, "status": "no_dataset", "cleaning": stats}
+
+    PROCESSED.mkdir(parents=True, exist_ok=True)
+    MODELS.mkdir(parents=True, exist_ok=True)
+    processed_path = PROCESSED / f"{category}.parquet"
+    frame.to_parquet(processed_path, index=False)
+    dataset_fingerprint = hashlib.sha256(processed_path.read_bytes()).hexdigest()
+
+    training = train_price_model(frame, category, dataset_fingerprint)
+    price_model = training.get("price_model")
+    metadata = training.get("training_metadata") or {}
+    bundle = {
+        "category": category,
+        "schema_version": 1,
+        "vectorizer": None,
+        "ranker": None,
+        "rows": len(frame),
+        "price_model": price_model,
+        "metadata": {
+            "schema_version": 1,
+            "model_version": "1.0.0",
+            "category": category,
+            "dataset_fingerprint_sha256": dataset_fingerprint,
+            "training_timestamp_utc": metadata.get("training_timestamp_utc"),
+            "feature_schema": metadata.get("feature_columns", []),
+            "training_metadata": metadata,
+        },
+    }
+
+    vectorizer = TfidfVectorizer(
+        ngram_range=(1, 2), max_features=30000, dtype=np.float32,
+        sublinear_tf=True, stop_words=list(TRAVEL_STOP_WORDS),
+    )
+    matrix = vectorizer.fit_transform(frame.search_text.fillna("").tolist())
+    ranker = NearestNeighbors(metric="cosine", algorithm="brute").fit(matrix)
+    bundle["vectorizer"] = vectorizer
+    bundle["ranker"] = ranker
+
+    joblib.dump(bundle, MODELS / f"{category}.joblib", compress=3)
     _load_processed.cache_clear()
     _load_model.cache_clear()
-    return {"category":category,"status":"trained","rows":len(frame),"cleaning":stats,"price_model_evaluation":(price_model or {}).get("evaluation") }
+    return {
+        "category": category,
+        "status": "trained",
+        "rows": len(frame),
+        "cleaning": stats,
+        "price_model_status": training.get("status", "NOT_TRAINABLE"),
+        "price_model_reason": training.get("reason"),
+        "price_model_evaluation": training.get("price_model_evaluation"),
+        "model_comparison": training.get("model_comparison", []),
+        "training_metadata": metadata,
+    }
+
+
 def train_all():
     """Train every supported category independently and retain per-category failures."""
     results = []
@@ -659,10 +612,23 @@ def _load_processed(category):
 
 @lru_cache(maxsize=7)
 def _load_model(category):
-    return joblib.load(MODELS/f"{category}.joblib")
+    bundle = joblib.load(MODELS / f"{category}.joblib")
+    if not isinstance(bundle, dict):
+        raise ValueError("Model artifact must be a dictionary.")
+    if bundle.get("category") != category:
+        raise ValueError("Model artifact category does not match the requested category.")
+    if bundle.get("vectorizer") is None or bundle.get("ranker") is None:
+        raise ValueError("Model artifact is missing its retrieval components.")
+    metadata = bundle.get("metadata") or {}
+    if metadata and (
+        metadata.get("schema_version") != 1
+        or metadata.get("category") != category
+    ):
+        raise ValueError("Model artifact metadata schema is incompatible.")
+    return bundle
 
 
-def recommend(category,query,city=None,budget=None,limit=8):
+def recommend(category, query, city=None, budget=None, limit=8, origin=None, destination=None):
     if category not in CATEGORIES:
         raise ValueError(f"Unknown category: {category}")
     path=MODELS/f"{category}.joblib"
@@ -676,16 +642,36 @@ def recommend(category,query,city=None,budget=None,limit=8):
     if vector.nnz == 0:
         return {"status":"no_match","category":category,"items":[],"dataset_rows":bundle["rows"]}
     # Filter by destination first, then rank only matching sparse rows.
-    normalized_city=(city or "").casefold().strip()
-    if normalized_city:
-        city_values=frame["city"].fillna("").astype(str).str.casefold()
-        candidate_indices=np.flatnonzero(
-            city_values.str.contains(re.escape(normalized_city),regex=True).to_numpy()
-        )
-    else:
-        candidate_indices=np.arange(len(frame))
+    def normalize_location(value):
+        return re.sub(r"[^a-z0-9]+", " ", str(value or "").casefold()).strip()
+
+    candidate_mask = np.ones(len(frame), dtype=bool)
+    if city:
+        requested_city = normalize_location(city)
+        city_values = frame["city"].fillna("").astype(str).map(normalize_location)
+        candidate_mask &= city_values.eq(requested_city).to_numpy()
+
+    route_filter = {"origin": origin, "destination": destination}
+    for field, requested in route_filter.items():
+        if not requested:
+            continue
+        if field not in frame.columns:
+            return {
+                "status": "no_match", "category": category, "items": [],
+                "reason": f"route_{field}_field_missing",
+                "route_filter": route_filter,
+            }
+        values = frame[field].fillna("").astype(str).map(normalize_location)
+        candidate_mask &= values.eq(normalize_location(requested)).to_numpy()
+
+    candidate_indices = np.flatnonzero(candidate_mask)
     if not len(candidate_indices):
-        return {"status":"no_match","category":category,"items":[],"dataset_rows":bundle["rows"]}
+        return {
+            "status": "no_match", "category": category, "items": [],
+            "dataset_rows": bundle["rows"],
+            "route_filter": route_filter if origin or destination else None,
+            "city_filter": city,
+        }
     from sklearn.metrics.pairwise import cosine_similarity
     candidate_matrix=bundle["ranker"]._fit_X[candidate_indices]
     scores=cosine_similarity(vector,candidate_matrix).ravel()
