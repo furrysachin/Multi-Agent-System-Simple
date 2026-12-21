@@ -31,8 +31,8 @@ The graph uses parallel research branches to reduce wall-clock time and one fina
 
 - FreeModel OpenAI-compatible chat endpoint; model configurable by environment.
 - Parallel flight-status and web research for accommodation, transport, food and sightseeing.
-- Free provider enrichment: BusPlease public MCP bus search (live departures, fares and seats-left), Open-Meteo destination weather, OSRM city-centre driving estimate, optional OpenTripMap POI discovery, API.SH Skyscanner flight fares and date-specific hotel offers, Indian Railways schedules/indicative fares, and optional Amadeus TEST offers.
-- Google Maps local place cards can include provider coordinates, listing metadata, photo-gallery URLs and directions links. For Goa (GOI), the planner can request a bounded Google Maps Distance Matrix lookup from Dabolim Airport to up to eight attraction coordinates; these are airport-reference driving estimates, not hotel-origin routes or guaranteed future ETAs. Photo and route enrichment uses additional API.SH credits and degrades to placeholders/unverified labels when unavailable.
+- Free/low-cost provider enrichment: BusPlease public MCP bus search (live departures, fares and seats-left), Open-Meteo weather, OSRM driving estimates, optional OpenTripMap POI discovery, API.SH Skyscanner flight/hotel search and Google Maps places/photos/routes, Indian Railways public schedules/indicative fares, and IndiaRestros keyless Indian restaurant/menu search with INR prices where available.
+- Google Maps local place cards can include provider coordinates, listing metadata, photo-gallery URLs and directions links. IndiaRestros restaurant cards include published menu items, INR prices, vegetarian flags, cost-for-two and photo/source links where the dataset has them; these records are periodically refreshed, not live POS data. For Goa (GOI), the planner can request a bounded Google Maps Distance Matrix lookup from Dabolim Airport to up to eight attraction coordinates; these are airport-reference driving estimates, not hotel-origin routes or guaranteed future ETAs. Photo and route enrichment uses additional API.SH credits and degrades to placeholders/unverified labels when unavailable.
 - SSE status events followed by incremental final-answer tokens.
 - Trip/source/cost/budget Pydantic contracts.
 - Deterministic budget normalization for per-person vs group costs. Remaining budget is not shown when required categories are missing.
@@ -58,7 +58,7 @@ The graph uses parallel research branches to reduce wall-clock time and one fina
 | Attractions / POIs | Optional OpenTripMap API | Free plan is non-commercial only; check terms before commercial use |
 | Local places and driving route estimates | API.SH Google Maps search + Distance Matrix | Public listing data and route estimates; confirm current opening hours and traffic; transit directions still need separate verification |
 
-| Cafes/restaurants | Tavily research | Places/menu/availability provider for current operational details |
+| Cafes/restaurants | API.SH Google Maps + IndiaRestros keyless API (menus and INR prices where available) | Google listings can omit menu prices; IndiaRestros is periodically refreshed, not a live POS feed and has no published SLA. Recheck menu prices/hours with the venue |
 | Reservations/payments | No live booking | Contracted supplier, payment/security/compliance design and explicit user confirmation |
 
 Do not use AviationStack as an airfare provider. Do not claim a hotel room, seat or reservation is available based only on a search result.
