@@ -515,14 +515,26 @@ def train_category(category):
         # Bound supervised price training to keep memory predictable on an 8 GB laptop.
         # Flights use balanced class-wise undersampling (not synthetic SMOTE) so
         # Business fares are not drowned out by Economy observations.
-        if category == "flights" and "class" in price_rows.columns:
-            class_counts = price_rows["class"].fillna("unknown").astype(str).value_counts()
-            per_class = min(25000, int(class_counts.min()))
-            balanced = [
-                group.sample(n=per_class, random_state=42)
-                for _, group in price_rows.assign(_class=price_rows["class"].fillna("unknown").astype(str)).groupby("_class")
-            ]
-            sample = pd.concat(balanced, ignore_index=False).sample(frac=1, random_state=42)
+        balance_field = (
+            "class" if category == "flights" and "class" in price_rows.columns
+            else "category_detail" if category == "trains" and "category_detail" in price_rows.columns
+            else None
+        )
+        class_metrics_field = balance_field
+        if balance_field:
+            labels = price_rows[balance_field].fillna("unknown").astype(str)
+            class_counts = labels.value_counts()
+            eligible_classes = class_counts[class_counts >= 10].index
+            if len(eligible_classes) >= 2:
+                per_class = min(25000, int(class_counts.loc[eligible_classes].min()))
+                balanced_groups = [
+                    group.sample(n=per_class, random_state=42)
+                    for _, group in price_rows.assign(_balance_label=labels).groupby("_balance_label")
+                    if group["_balance_label"].iloc[0] in eligible_classes
+                ]
+                sample = pd.concat(balanced_groups, ignore_index=False).sample(frac=1, random_state=42)
+            else:
+                sample = price_rows.sample(n=min(50000, len(price_rows)), random_state=42)
         else:
             sample=price_rows.sample(n=min(50000,len(price_rows)),random_state=42)
         encoder=OneHotEncoder(handle_unknown="ignore",sparse_output=True)
@@ -540,7 +552,7 @@ def train_category(category):
         group_fields={
             "hotels":["property_id","name","city","location"],
             "flights":["flight_number","flight","operator","origin","destination","route","departure_date"],
-            "trains":["train_number","origin","destination","category_detail"],
+            "trains":["train_number","origin","destination"],
             "buses":["service_id","operator","origin","destination","bus_type"],
             "food":["name","city","location"],
             "sightseeing":["name","city","location"],
@@ -577,9 +589,9 @@ def train_category(category):
             "test_rows":len(y_test),
             "training_sample_rows":len(sample),
         }
-        if category == "flights" and "class" in sample.columns:
+        if class_metrics_field and class_metrics_field in sample.columns:
             class_metrics = {}
-            test_classes = sample.iloc[test_idx]["class"].fillna("unknown").astype(str).to_numpy()
+            test_classes = sample.iloc[test_idx][class_metrics_field].fillna("unknown").astype(str).to_numpy()
             test_targets = y_test.to_numpy()
             for class_name in sorted(set(test_classes)):
                 mask = test_classes == class_name
