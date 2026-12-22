@@ -345,7 +345,7 @@ def parse_route(query: str):
     # so "GOA" resolves through the Goa city alias to GOI.
     route_patterns = (
         r"\bfrom\s+([A-Za-z][A-Za-z .'-]*?)\s+to\s+([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:\d|on\b|for\b|with\b|return\b|round\b|budget\b|under\b|including\b|people\b|persons\b)|[,?.!]|$)",
-        r"\b([A-Za-z][A-Za-z .'-]*?)\s+to\s+([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:\d|on\b|for\b|with\b|return\b|round\b|budget\b|under\b|including\b|people\b|persons\b)|[,?.!]|$)",
+        r"^\s*(?:plan\s+(?:a\s+)?(?:trip|journey)\s+)?([A-Za-z][A-Za-z .'-]*?)\s+to\s+([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:\d|on\b|for\b|with\b|return\b|round\b|budget\b|under\b|including\b|people\b|persons\b)|[,?.!]|$)",
     )
     for pattern in route_patterns:
         match = re.search(pattern, q_lower)
