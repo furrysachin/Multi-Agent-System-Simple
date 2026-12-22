@@ -105,6 +105,52 @@ function renderBudgetCard(container, budget) {
 }
 
 
+function renderAgentStatusCard(container, statuses) {
+  if (!statuses || typeof statuses !== 'object' || !Object.keys(statuses).length) return;
+  const section = document.createElement('section');
+  section.className = 'agent-status-results';
+  const heading = document.createElement('h3');
+  heading.textContent = 'Agent execution';
+  section.append(heading);
+
+  const labels = {
+    request_analyzer: 'Request analyzer',
+    flight_agent: 'Flight status research',
+    flight_fares_agent: 'Flight fares API',
+    hotel_api_agent: 'Hotel API',
+    accommodation_agent: 'Hotel research',
+    train_api_agent: 'Indian train API',
+    bus_api_agent: 'BusPlease API',
+    transport_agent: 'Transport research',
+    food_places_agent: 'Restaurants and cafes API',
+    food_agent: 'Food research',
+    sightseeing_places_agent: 'Sightseeing places API',
+    sightseeing_agent: 'Sightseeing research',
+    weather_agent: 'Weather API',
+    route_api_agent: 'Maps and route API',
+    budget_agent: 'Budget agent',
+    final_agent: 'FreeModel itinerary writer',
+    verification_agent: 'Price verification',
+    free_provider_agent: 'Provider API coordinator'
+  };
+  const list = document.createElement('ul');
+  list.className = 'agent-status-list';
+  Object.entries(statuses).forEach(([name, detail]) => {
+    const item = document.createElement('li');
+    const label = document.createElement('span');
+    label.textContent = labels[name] || name.replaceAll('_', ' ');
+    const status = document.createElement('strong');
+    const value = detail && typeof detail === 'object' ? (detail.status || 'unknown') : 'unknown';
+    status.textContent = value;
+    status.className = 'agent-status-value status-' + String(value).replace(/[^a-z-]/gi, '');
+    item.append(label, status);
+    list.append(item);
+  });
+  section.append(list);
+  container.append(section);
+}
+
+
 function renderHotelCards(container, hotels) {
   const section = document.createElement('section');
   section.className = 'hotel-results';
@@ -291,7 +337,7 @@ function renderPlaceCards(container, places, route = null) {
 }
 
 
-function addMessage(role, text, loading = false, hotels = [], places = [], route = null, budget = null) {
+function addMessage(role, text, loading = false, hotels = [], places = [], route = null, budget = null, agentStatuses = {}) {
   const row = document.createElement('div');
   row.className = `message ${role}${loading ? ' loading' : ''}`;
   if (role === 'assistant') row.innerHTML = iconMarkup();
@@ -306,6 +352,7 @@ function addMessage(role, text, loading = false, hotels = [], places = [], route
     content.textContent = text;
   }
   row.append(content);
+  if (role === 'assistant' && Object.keys(agentStatuses || {}).length) renderAgentStatusCard(content, agentStatuses);
   if (role === 'assistant' && budget) renderBudgetCard(content, budget);
   if (role === 'assistant' && hotels.length) renderHotelCards(content, hotels);
   if (role === 'assistant' && (places.length || (route && route.geometry))) renderPlaceCards(content, places, route);
@@ -317,7 +364,7 @@ function addMessage(role, text, loading = false, hotels = [], places = [], route
 function renderMessages() {
   messageList.replaceChildren();
   welcome.hidden = activeChat.messages.length > 0;
-  activeChat.messages.forEach(({ role, text, hotels = [], places = [], route = null, budget = null }) => addMessage(role, text, false, hotels, places, route, budget));
+  activeChat.messages.forEach(({ role, text, hotels = [], places = [], route = null, budget = null, agentStatuses = {} }) => addMessage(role, text, false, hotels, places, route, budget, agentStatuses));
   renderChatList();
 }
 
@@ -362,6 +409,7 @@ async function sendMessage(message) {
   let placeCards = [];
   let roadRoute = null;
   let budgetSnapshot = null;
+  let agentStatuses = {};
 
   try {
     const response = await fetch('/chat/stream', {
@@ -405,6 +453,8 @@ async function sendMessage(message) {
         placeCards = Array.isArray(event.place_cards) ? event.place_cards : [];
         roadRoute = event.road_route || null;
         budgetSnapshot = event.budget_snapshot || null;
+        agentStatuses = event.agent_statuses || {};
+        if (Object.keys(agentStatuses).length) renderAgentStatusCard(assistant.content, agentStatuses);
         if (budgetSnapshot) renderBudgetCard(assistant.content, budgetSnapshot);
         if (hotelCards.length) renderHotelCards(assistant.content, hotelCards);
         if (placeCards.length || (roadRoute && roadRoute.geometry)) renderPlaceCards(assistant.content, placeCards, roadRoute);
@@ -424,7 +474,7 @@ async function sendMessage(message) {
     if (buffer.trim()) handleEvent(buffer);
 
     if (!answer) throw new Error('The assistant returned an empty response. Check server logs.');
-    chat.messages.push({ role: 'assistant', text: answer, hotels: hotelCards, places: placeCards, route: roadRoute, budget: budgetSnapshot });
+    chat.messages.push({ role: 'assistant', text: answer, hotels: hotelCards, places: placeCards, route: roadRoute, budget: budgetSnapshot, agentStatuses });
   } catch (error) {
     const errorText = error.message || 'Could not reach the assistant. Please try again.';
     const finalText = answer ? answer + '\n\n' + errorText : errorText;
