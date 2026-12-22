@@ -135,6 +135,7 @@ def test_goa_train_station_names_are_accepted_but_genoa_is_rejected():
 def test_bus_route_identity_rejects_genoa_as_goa():
     assert route_identity_matches("Pune", "Goa, India", "Pune", "Goa")
     assert not route_identity_matches("Pune", "Goa, India", "Pune", "Genoa, Italy")
+    assert not route_identity_matches("Pune", "Goa, India", "Pune", "Goa, Italy")
 
 
 
