@@ -378,7 +378,7 @@ workflow.add_edge(START, "request_analyzer")
 # Fan out from the analyzer to all specialist agents in parallel.
 for specialist in [
     "flight_agent", "free_provider_agent", "accommodation_agent", "transport_agent",
-    "food_agent", "sightseeing_agent", "budget_agent"
+    "food_agent", "sightseeing_agent",
 ]:
     workflow.add_edge("request_analyzer", specialist)
 research_fan_in = [
