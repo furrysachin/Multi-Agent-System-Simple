@@ -169,6 +169,14 @@ textarea::placeholder { color: #a1a7a1; }
   animation: pulse 1s ease-in-out infinite;
 }
 
+.budget-summary { margin-top: 20px; padding: 14px; border: 1px solid #e3e9e3; border-radius: 12px; background: #f8faf7; }
+.budget-summary > h3 { margin: 0 0 10px; color: #26352b; font: 700 16px 'Manrope', sans-serif; }
+.budget-summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.budget-summary-item { display: flex; flex-direction: column; gap: 5px; padding: 11px; border-radius: 9px; background: #fff; }
+.budget-summary-item span { color: #7d867e; font-size: 10px; }
+.budget-summary-item strong { color: #26352b; font: 700 18px 'Manrope', sans-serif; }
+.budget-summary-note { margin: 10px 0 0 !important; color: #7d867e; font-size: 10px; line-height: 1.5; }
+
 .hotel-results { margin-top: 22px; }
 .hotel-results > h3 { margin: 0 0 12px; color: #26352b; font: 700 16px 'Manrope', sans-serif; }
 .hotel-card-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
