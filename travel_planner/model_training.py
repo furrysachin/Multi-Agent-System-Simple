@@ -77,15 +77,23 @@ def engineer_category_features(frame: pd.DataFrame, category: str) -> pd.DataFra
     return result
 
 
+def _group_fields(frame: pd.DataFrame, category: str) -> list[str]:
+    """Return the identity fields that must remain disjoint across grouped splits."""
+    fields_by_category = {
+        "hotels": ("property_id", "name", "city", "location"),
+        # Flight numbers/operators on the same directional route are not independent
+        # observations for a route-level generalization test.
+        "flights": ("origin", "destination"),
+        "trains": ("train_number", "origin", "destination"),
+        "buses": ("service_id", "operator", "origin", "destination", "bus_type"),
+        "food": ("name", "city", "location"),
+    }
+    fields = fields_by_category.get(category, ("name", "city", "location"))
+    return [field for field in fields if field in frame.columns]
+
+
 def _group_keys(frame: pd.DataFrame, category: str) -> pd.Series:
-    fields = {
-        "hotels": ["property_id", "name", "city", "location"],
-        "flights": ["flight_number", "flight", "operator", "origin", "destination"],
-        "trains": ["train_number", "origin", "destination"],
-        "buses": ["service_id", "operator", "origin", "destination", "bus_type"],
-        "food": ["name", "city", "location"],
-    }.get(category, ["name", "city", "location"])
-    fields = [field for field in fields if field in frame.columns]
+    fields = _group_fields(frame, category)
     if not fields:
         return pd.Series(np.arange(len(frame)).astype(str), index=frame.index)
     return (
@@ -194,11 +202,7 @@ def _split_indices(
             "and eight-unique-date requirements."
             if time_columns else "No category-specific travel/snapshot date field is available."
         ),
-        "group_columns": [column for column in (
-            "property_id", "name", "city", "location", "flight_number",
-            "flight", "operator", "origin", "destination", "train_number",
-            "service_id", "bus_type",
-        ) if column in frame.columns],
+        "group_columns": _group_fields(frame, category),
         "group_counts": {
             "train": len(train_groups),
             "validation": len(validation_groups),
