@@ -128,7 +128,11 @@ def flight_record_matches_destination(record: Any, destination_iata: str | None)
         if isinstance(value, dict):
             for key, child in value.items():
                 key_text = str(key).casefold()
-                if isinstance(child, str) and any(token in key_text for token in ("destination", "arrival", "to")):
+                is_destination_field = any(token in key_text for token in ("destination", "arrival", "to"))
+                is_nested_iata = bool(key_context) and any(
+                    token in key_context for token in ("destination", "arrival", "to")
+                ) and key_text in {"iata", "code"}
+                if isinstance(child, str) and (is_destination_field or is_nested_iata):
                     if re.fullmatch(r"[A-Za-z]{3}", child.strip()):
                         found.append(child.strip().upper())
                 else:
