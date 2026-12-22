@@ -17,13 +17,71 @@ from sklearn.metrics import (
     r2_score,
 )
 from sklearn.model_selection import GroupShuffleSplit
-from sklearn.preprocessing import OneHotEncoder
+from sklearn.compose import ColumnTransformer, TransformedTargetRegressor
+from sklearn.impute import SimpleImputer
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from travel_planner.date_utils import parse_travel_dates
 
 RANDOM_STATE = 42
 MAX_TRAIN_ROWS = 50_000
 MIN_TARGET_ROWS = 60
 MIN_GROUPS = 10
+
+# Continuous/ordinal inputs must stay numeric. Treating every number as a
+# one-hot category prevents interpolation to unseen values (e.g. a new rating
+# or room area) and creates unnecessarily wide sparse matrices.
+NUMERIC_FEATURE_COLUMNS = frozenset({
+    "hotel_star_rating", "rating", "review_count", "room_area",
+    "guest_capacity", "max_guests", "stops", "days_left", "distance",
+    "is_ac", "is_sleeper", "travel_month", "travel_day_of_week",
+    "travel_day_of_year", "travel_is_weekend", "price_range", "votes",
+})
+
+
+def prepare_price_features(
+    frame: pd.DataFrame,
+    numeric_columns: list[str],
+    categorical_columns: list[str],
+) -> pd.DataFrame:
+    """Build inference features with the same numeric/categorical dtypes as training."""
+    result = pd.DataFrame(index=frame.index)
+    for column in numeric_columns:
+        result[column] = pd.to_numeric(frame[column], errors="coerce")
+    for column in categorical_columns:
+        result[column] = frame[column].fillna("").astype(str)
+    return result
+
+
+def _build_preprocessor(
+    numeric_columns: list[str],
+    categorical_columns: list[str],
+) -> ColumnTransformer:
+    transformers = []
+    if numeric_columns:
+        transformers.append((
+            "numeric",
+            Pipeline([
+                ("imputer", SimpleImputer(strategy="median", keep_empty_features=True)),
+                ("scaler", StandardScaler(with_mean=False)),
+            ]),
+            numeric_columns,
+        ))
+    if categorical_columns:
+        transformers.append((
+            "categorical",
+            Pipeline([
+                ("imputer", SimpleImputer(strategy="constant", fill_value="unknown")),
+                ("onehot", OneHotEncoder(
+                    handle_unknown="ignore", sparse_output=True, min_frequency=2
+                )),
+            ]),
+            categorical_columns,
+        ))
+    return ColumnTransformer(
+        transformers, remainder="drop", sparse_threshold=0.3,
+        verbose_feature_names_out=True,
+    )
 
 
 def regression_metrics(actual: Any, predicted: Any) -> dict[str, float | None]:
@@ -213,16 +271,28 @@ def _split_indices(
 
 
 def _candidate_models() -> dict[str, Any]:
+    """Diverse baselines plus raw/log-target models for skewed INR distributions."""
     return {
         "dummy_median": DummyRegressor(strategy="median"),
         "ridge": Ridge(alpha=10.0),
+        "ridge_log_target": TransformedTargetRegressor(
+            regressor=Ridge(alpha=10.0), func=np.log1p, inverse_func=np.expm1,
+            check_inverse=False,
+        ),
         "random_forest": RandomForestRegressor(
-            n_estimators=60, max_depth=18, min_samples_leaf=3,
-            max_features="sqrt", n_jobs=1, random_state=RANDOM_STATE,
+            n_estimators=80, max_depth=20, min_samples_leaf=2,
+            max_features=0.8, n_jobs=1, random_state=RANDOM_STATE,
         ),
         "extra_trees": ExtraTreesRegressor(
-            n_estimators=60, max_depth=18, min_samples_leaf=3,
-            max_features="sqrt", n_jobs=1, random_state=RANDOM_STATE,
+            n_estimators=100, max_depth=20, min_samples_leaf=2,
+            max_features=0.8, n_jobs=1, random_state=RANDOM_STATE,
+        ),
+        "extra_trees_log_target": TransformedTargetRegressor(
+            regressor=ExtraTreesRegressor(
+                n_estimators=80, max_depth=20, min_samples_leaf=2,
+                max_features=0.8, n_jobs=1, random_state=RANDOM_STATE,
+            ),
+            func=np.log1p, inverse_func=np.expm1, check_inverse=False,
         ),
     }
 
@@ -312,11 +382,20 @@ def train_price_model(
         if len(train_inliers) > MAX_TRAIN_ROWS else train_inliers
     )
 
-    def as_features(part: pd.DataFrame) -> pd.DataFrame:
-        return part[feature_columns].replace([np.inf, -np.inf], np.nan).fillna("").astype(str)
+    numeric_columns = [
+        column for column in feature_columns
+        if column in NUMERIC_FEATURE_COLUMNS
+        or pd.api.types.is_numeric_dtype(eligible[column].dtype)
+    ]
+    categorical_columns = [
+        column for column in feature_columns if column not in numeric_columns
+    ]
 
-    # Fit preprocessing on training data only. Validation/test categories are unknowns.
-    validation_encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=True)
+    def as_features(part: pd.DataFrame) -> pd.DataFrame:
+        return prepare_price_features(part, numeric_columns, categorical_columns)
+
+    # Imputation, scaling and category vocabulary are learned from training only.
+    validation_encoder = _build_preprocessor(numeric_columns, categorical_columns)
     x_train = validation_encoder.fit_transform(as_features(train_fit))
     x_validation = validation_encoder.transform(as_features(validation_frame))
     y_train = train_fit["price"].astype(float)
@@ -357,7 +436,7 @@ def train_price_model(
         final_fit = final_fit.loc[~final_fit["price_outlier_flag"].astype(bool)]
     if len(final_fit) > MAX_TRAIN_ROWS:
         final_fit = final_fit.sample(n=MAX_TRAIN_ROWS, random_state=RANDOM_STATE)
-    final_encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=True)
+    final_encoder = _build_preprocessor(numeric_columns, categorical_columns)
     x_final = final_encoder.fit_transform(as_features(final_fit))
     x_test = final_encoder.transform(as_features(test_frame))
     final_model = _candidate_models()[selected_name]
@@ -477,13 +556,15 @@ def train_price_model(
     })
 
     metadata = {
-        "schema_version": 1,
-        "model_version": "1.0.0",
+        "schema_version": 2,
+        "model_version": "1.2.0",
         "category": category,
         "dataset_fingerprint_sha256": dataset_fingerprint,
         "target_column": "price",
         "feature_columns": feature_columns,
-        "encoded_feature_names": final_encoder.get_feature_names_out(feature_columns).tolist(),
+        "numeric_feature_columns": numeric_columns,
+        "categorical_feature_columns": categorical_columns,
+        "encoded_feature_names": final_encoder.get_feature_names_out().tolist(),
         "training_timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "split": split_info,
         "split_rows": {
@@ -497,7 +578,7 @@ def train_price_model(
             "validation_and_test": "Flagged but otherwise valid positive prices remain in evaluation.",
         },
         "preprocessing": {
-            "encoder": "OneHotEncoder(handle_unknown='ignore', sparse_output=True)",
+            "encoder": "ColumnTransformer(numeric median imputation + scaling; categorical imputation + OneHotEncoder(min_frequency=2))",
             "validation_encoder_fit_scope": "train_only",
             "final_encoder_fit_scope": "train_plus_validation",
             "test_used_for_model_selection": False,
@@ -510,6 +591,8 @@ def train_price_model(
         "model_name": selected_name,
         "evaluation": test_metrics,
         "feature_columns": feature_columns,
+        "numeric_feature_columns": numeric_columns,
+        "categorical_feature_columns": categorical_columns,
         "metadata": metadata,
     }
     return {
