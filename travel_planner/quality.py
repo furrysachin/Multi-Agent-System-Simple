@@ -47,7 +47,7 @@ def find_unsupported_prices(answer: str, source_text: str) -> list[str]:
         if _NON_QUOTE_CONTEXT.search(line):
             continue
         lowered = line.casefold()
-        if "budget" in lowered and not re.search(r"\\b(?:fare|price|cost|rate|hotel|flight|bus|train|ticket)\\b", lowered):
+        if "budget" in lowered and not re.search(r"\b(?:fare|price|cost|rate|hotel|flight|bus|train|ticket)\b", lowered):
             continue
         for match in PRICE_PATTERN.finditer(line):
             value = match.group(0)
