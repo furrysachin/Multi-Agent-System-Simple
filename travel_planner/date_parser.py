@@ -22,8 +22,8 @@ def extract_trip_dates(query: str) -> list[str]:
     matches: list[tuple[int, str]] = []
     # Common compact ranges such as "5–10 January 2027" and "Jan 5-10, 2027".
     range_patterns = (
-        re.compile(r"\\b(\\d{1,2})\\s*(?:-|–|—|to)\\s*(\\d{1,2})\\s+([A-Za-z]{3,9}),?\\s+(20\\d{2})\\b", re.I),
-        re.compile(r"\\b([A-Za-z]{3,9})\\s+(\\d{1,2})\\s*(?:-|–|—|to)\\s*(\\d{1,2}),?\\s+(20\\d{2})\\b", re.I),
+        re.compile(r"\b(\d{1,2})\s*(?:-|–|—|to)\s*(\d{1,2})\s+([A-Za-z]{3,9}),?\s+(20\d{2})\b", re.I),
+        re.compile(r"\b([A-Za-z]{3,9})\s+(\d{1,2})\s*(?:-|–|—|to)\s*(\d{1,2}),?\s+(20\d{2})\b", re.I),
     )
     for pattern in range_patterns:
         for match in pattern.finditer(query or ""):
@@ -32,10 +32,18 @@ def extract_trip_dates(query: str) -> list[str]:
                     month, first_day, last_day, year = match.groups()
                 else:
                     first_day, last_day, month, year = match.groups()
-                first = datetime.strptime(f"{first_day} {month} {year}", "%d %B %Y").date()
-                last = datetime.strptime(f"{last_day} {month} {year}", "%d %B %Y").date()
-                matches.extend(((match.start(), first.isoformat()), (match.start() + 1, last.isoformat())))
-            except ValueError:
+                parsed_range = []
+                for month_format in ("%B", "%b"):
+                    try:
+                        first = datetime.strptime(f"{first_day} {month} {year}", f"%d {month_format} %Y").date()
+                        last = datetime.strptime(f"{last_day} {month} {year}", f"%d {month_format} %Y").date()
+                        parsed_range = [first, last]
+                        break
+                    except ValueError:
+                        continue
+                matches.extend(((match.start(), parsed_range[0].isoformat()),
+                                (match.start() + 1, parsed_range[1].isoformat())) if parsed_range else ())
+            except (ValueError, IndexError):
                 continue
     for pattern, formats in _DATE_PATTERNS:
         for match in pattern.finditer(query or ""):
