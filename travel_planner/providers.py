@@ -232,6 +232,7 @@ def search_public_flight_fares(origin_iata: str | None, destination_iata: str | 
     raw_flights = data.get("itineraries") or []
     flights = [item for item in raw_flights
                if flight_record_matches_destination(item, destination_iata)]
+    rejected_total = len(raw_flights) - len(flights)
     searched_destination = destination_iata
 
     # Goa has two commercial airports. Search Mopa (GOX) only when the primary
@@ -251,13 +252,15 @@ def search_public_flight_fares(origin_iata: str | None, destination_iata: str | 
             item for item in alternate_raw
             if flight_record_matches_destination(item, "GOI")
         ]
+        alternate_rejected = len(alternate_raw) - len(alternate_flights)
+        rejected_total += alternate_rejected
         if alternate_flights:
             data = alternate_data
             raw_flights = alternate_raw
             flights = alternate_flights
             searched_destination = "GOX"
 
-    rejected = len(raw_flights) - len(flights)
+    rejected = rejected_total
     status = "public_fare_results" if flights else (
         "destination_unverified" if rejected or raw_flights else "no_fares_found"
     )
