@@ -183,7 +183,7 @@ def search_google_maps_places(destination: str, category: str, limit: int = 8) -
             "rejected_destination_records": rejected,
             "category": category, "places": places[:limit],
             "cached": data.get("cached"), "source_fetched_at": data.get("fetched_at"),
-            "credits_used": data.get("credits_used"),
+            "api_calls": api_calls, "credits_used": credits_used,
             "retrieved_at": datetime.now(timezone.utc).isoformat(),
             "note": "Public Google Maps listing data. Ratings/review counts are provider-reported; verify current hours, menu, prices and availability before visiting."}
 
@@ -227,6 +227,8 @@ def search_public_flight_fares(origin_iata: str | None, destination_iata: str | 
     if return_date:
         params["return_date"] = return_date
     data = _apish_get("/skyscanner/v1/flights", params)
+    api_calls = 1
+    credits_used = data.get("credits_used")
     raw_flights = data.get("itineraries") or []
     flights = [item for item in raw_flights
                if flight_record_matches_destination(item, destination_iata)]
@@ -238,6 +240,12 @@ def search_public_flight_fares(origin_iata: str | None, destination_iata: str | 
         alternate_params = dict(params)
         alternate_params["destination"] = "GOX"
         alternate_data = _apish_get("/skyscanner/v1/flights", alternate_params)
+        api_calls += 1
+        alternate_credits = alternate_data.get("credits_used")
+        if isinstance(credits_used, (int, float)) and isinstance(alternate_credits, (int, float)):
+            credits_used += alternate_credits
+        elif isinstance(alternate_credits, (int, float)):
+            credits_used = alternate_credits
         alternate_raw = alternate_data.get("itineraries") or []
         alternate_flights = [
             item for item in alternate_raw
