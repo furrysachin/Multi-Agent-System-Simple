@@ -532,27 +532,3 @@ document.addEventListener('keydown', (event) => {
 });
 
 renderChatList();
-: 'USD', USD: 'USD',
-    '€': 'EUR', EUR: 'EUR', '¥': 'JPY', JPY: 'JPY'
-  })[budget.currency] || 'INR';
-  amountValue.textContent = new Intl.NumberFormat('en-IN', {
-    style: 'currency', currency: currencyCode, maximumFractionDigits: 0
-  }).format(Number(budget.total_budget));
-  amount.append(amountLabel, amountValue);
-
-  const travelers = document.createElement('div');
-  travelers.className = 'budget-summary-item';
-  const travelersLabel = document.createElement('span');
-  travelersLabel.textContent = 'Travelers';
-  const travelersValue = document.createElement('strong');
-  travelersValue.textContent = String(budget.travelers || 1);
-  travelers.append(travelersLabel, travelersValue);
-  grid.append(amount, travelers);
-  section.append(grid);
-
-  const note = document.createElement('p');
-  note.className = 'budget-summary-note';
-  note.textContent = budget.note || 'This is your stated budget cap, not a confirmed trip quote.';
-  section.append(note);
-  container.append(section);
-}
