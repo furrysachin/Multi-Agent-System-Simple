@@ -111,7 +111,10 @@ def request_analyzer(state: TravelState):
         "days": trip_days,
         "dates": (f"{departure_date} to {return_date}" if return_date else departure_date) or "not supplied",
     }
-    return {"request_context": context}
+    return {
+        "request_context": context,
+        "agent_statuses": {"request_analyzer": {"status": "success"}},
+    }
 
 def flight_agent(state: TravelState):
     return {"flight_results": search_flights(state["user_query"])}
@@ -337,7 +340,16 @@ def verification_agent(state: TravelState):
     final_answer = state.get("final_answer", "")
     if warnings:
         final_answer += "\n\n**Verification note:** The following displayed price(s) could not be matched to retrieved research and should be treated as unverified: " + ", ".join(warnings) + "."
-    return {"verification_warnings": warnings, "final_answer": final_answer}
+    return {
+        "verification_warnings": warnings,
+        "final_answer": final_answer,
+        "agent_statuses": {
+            "verification_agent": {
+                "status": "partial" if warnings else "success",
+                "warnings_count": len(warnings),
+            }
+        },
+    }
 
 workflow = StateGraph(TravelState)
 workflow.add_node("request_analyzer", request_analyzer)
