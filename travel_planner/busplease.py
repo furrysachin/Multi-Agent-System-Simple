@@ -10,6 +10,7 @@ from datetime import date, datetime, timezone
 from typing import Any
 
 import requests
+from travel_planner.destinations import route_identity_matches
 
 MCP_URL = "https://busplease.com/api/mcp"
 MCP_PROTOCOL_VERSION = "2025-06-18"
@@ -175,12 +176,22 @@ def search_buses(
             )
             raise BusPleaseError(message or "BusPlease search returned an error.")
         data = _extract_bus_data(raw)
+        actual_origin = data.get("from") or origin.strip()
+        actual_destination = data.get("to") or destination.strip()
+        if not route_identity_matches(origin, destination, actual_origin, actual_destination):
+            return {
+                "status": "destination_mismatch", "provider": "BusPlease",
+                "origin": actual_origin, "destination": actual_destination,
+                "rejected_destination_records": len(data.get("buses") or []),
+                "buses": [],
+                "reason": "Provider route does not match the requested origin and destination; results were discarded.",
+            }
         buses = data.get("buses") or []
         return {
             "status": "bus_results" if buses else "no_buses_found",
             "provider": "BusPlease",
-            "origin": data.get("from") or origin.strip(),
-            "destination": data.get("to") or destination.strip(),
+            "origin": actual_origin,
+            "destination": actual_destination,
             "journey_date": data.get("date") or journey_date,
             "count": data.get("count", len(buses)),
             "total_buses": data.get("total_buses"),
