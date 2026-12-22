@@ -68,3 +68,35 @@ def test_google_maps_route_is_optional_without_key(monkeypatch):
     monkeypatch.delenv("APISH_API_KEY", raising=False)
     result = providers.get_google_maps_route("Delhi", "Goa")
     assert result["status"] == "not_configured"
+
+
+def test_provider_aggregator_collects_independent_travel_categories(monkeypatch):
+    monkeypatch.setattr(providers, "search_public_flight_fares", lambda *a: {"status": "public_fare_results"})
+    monkeypatch.setattr(providers, "search_public_hotel_offers", lambda *a: {"status": "public_hotel_results"})
+    monkeypatch.setattr(providers, "search_indian_trains", lambda *a: {"status": "train_results"})
+    monkeypatch.setattr(providers, "get_weather", lambda *a: {"status": "forecast"})
+    monkeypatch.setattr(providers, "get_road_route", lambda *a: {"status": "estimate"})
+    monkeypatch.setattr(providers, "get_google_maps_route", lambda *a: {"status": "route_estimate"})
+    monkeypatch.setattr(providers, "search_google_maps_places", lambda *a: {"status": "place_results"})
+    monkeypatch.setattr(providers, "get_places", lambda *a: {"status": "poi_results"})
+    monkeypatch.setattr(providers, "search_amadeus_test_fares", lambda *a: {"status": "test_offers"})
+    monkeypatch.setattr(providers, "search_amadeus_test_hotels", lambda *a: {"status": "test_offers"})
+
+    result = providers.collect_free_travel_context(
+        origin="Pune",
+        destination="Goa",
+        departure_date="2027-01-05",
+        return_date="2027-01-10",
+        travelers=2,
+        origin_iata="PNQ",
+        destination_iata="GOI",
+    )
+
+    for key in (
+        "public_flight_fares", "public_hotel_offers", "indian_trains",
+        "indian_return_trains", "weather", "road_route", "google_maps_route",
+        "cafes", "restaurants", "attractions", "places",
+        "flight_test_offers", "hotel_test_offers",
+    ):
+        assert key in result
+        assert isinstance(result[key], dict)
