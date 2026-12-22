@@ -44,14 +44,14 @@ def extract_trip_dates(query: str) -> list[str]:
 
 _ROUTE_PATTERNS = (
     re.compile(
-        r"\\bfrom\\s+([A-Za-z][A-Za-z .'-]*?)\\s+to\\s+"
-        r"([A-Za-z][A-Za-z .'-]*?)(?=\\s+(?:\\d|on|for|with|return|round|budget|under|including|people|persons)\\b|[,?.!]|$)",
+        r"\bfrom\s+([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
+        r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:\d|on|for|with|return|round|budget|under|including|people|persons)\b|[,?.!]|$)",
         re.IGNORECASE,
     ),
     re.compile(
-        r"^\\s*(?:plan\\s+(?:a\\s+)?(?:trip|journey)\\s+)?"
-        r"([A-Za-z][A-Za-z .'-]*?)\\s+to\\s+"
-        r"([A-Za-z][A-Za-z .'-]*?)(?=\\s+(?:\\d|on|for|with|return|round|budget|under|including|people|persons)\\b|[,?.!]|$)",
+        r"^\s*(?:plan\s+(?:a\s+)?(?:trip|journey)\s+)?"
+        r"([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
+        r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:\d|on|for|with|return|round|budget|under|including|people|persons)\b|[,?.!]|$)",
         re.IGNORECASE,
     ),
 )
