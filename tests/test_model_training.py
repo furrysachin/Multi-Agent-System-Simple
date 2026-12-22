@@ -205,3 +205,42 @@ def test_train_fare_snapshot_split_uses_timestamp_not_calendar_day():
     assert train_times.isdisjoint(validation_times)
     assert train_times.isdisjoint(test_times)
     assert validation_times.isdisjoint(test_times)
+
+def test_flight_grouped_split_keeps_directional_routes_disjoint():
+    routes = [
+        (f"City {index}", f"Destination {index}")
+        for index in range(12)
+    ]
+    rows = [
+        {
+            "origin": origin,
+            "destination": destination,
+            "flight_number": f"FL{flight_index:03d}",
+            "operator": f"Carrier {flight_index % 3}",
+            "price": float(1000 + route_index * 100 + flight_index),
+        }
+        for route_index, (origin, destination) in enumerate(routes)
+        for flight_index in range(10)
+    ]
+    frame = pd.DataFrame(rows)
+
+    train_idx, validation_idx, test_idx, info = _split_indices(frame, "flights")
+
+    def route_set(indices):
+        return set(
+            zip(
+                frame.iloc[indices]["origin"],
+                frame.iloc[indices]["destination"],
+            )
+        )
+
+    train_routes = route_set(train_idx)
+    validation_routes = route_set(validation_idx)
+    test_routes = route_set(test_idx)
+
+    assert info["method"] == "grouped_entity"
+    assert info["group_columns"] == ["origin", "destination"]
+    assert train_routes.isdisjoint(validation_routes)
+    assert train_routes.isdisjoint(test_routes)
+    assert validation_routes.isdisjoint(test_routes)
+
