@@ -57,8 +57,15 @@ function renderBudgetCard(container, budget) {
   const amountLabel = document.createElement('span');
   amountLabel.textContent = 'Your total budget';
   const amountValue = document.createElement('strong');
-  const currencyCode = ({
-    '₹': 'INR', INR: 'INR', '
+  const currencyLabel = String(budget.currency || 'INR');
+  const currencyCode = currencyLabel === '₹' ? 'INR'
+    : currencyLabel === String.fromCharCode(36) ? 'USD'
+    : currencyLabel === '€' ? 'EUR'
+    : currencyLabel === '¥' ? 'JPY'
+    : currencyLabel.toUpperCase();
+  amountValue.textContent = new Intl.NumberFormat('en-IN', {
+    style: 'currency', currency: currencyCode, maximumFractionDigits: 0
+  }).format(Number(budget.total_budget));
   amount.append(amountLabel, amountValue);
 
   const travelers = document.createElement('div');
