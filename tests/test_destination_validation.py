@@ -1,4 +1,4 @@
-from travel_planner.date_parser import extract_city_route
+from travel_planner.date_parser import extract_city_route, extract_trip_dates
 from travel_planner.destinations import (
     destination_identity_matches,
     filter_destination_records,
@@ -49,3 +49,9 @@ def test_flight_arrival_must_match_goa_airport_candidates():
 
 def test_missing_destination_identity_fails_closed():
     assert destination_identity_matches({"name": "Hotel without location"}, "Goa, India") is False
+
+
+
+def test_compact_inclusive_date_range_extracts_both_dates():
+    assert extract_trip_dates("Pune to Goa, 5–10 January 2027") == ["2027-01-05", "2027-01-10"]
+    assert extract_trip_dates("Goa trip Jan 5-10, 2027") == ["2027-01-05", "2027-01-10"]
