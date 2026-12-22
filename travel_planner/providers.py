@@ -413,10 +413,9 @@ def collect_free_travel_context(origin: str | None, destination: str,
     def run_one(name: str, job):
         try:
             return name, job()
-        except requests.RequestException as exc:
-            return name, {"status": "provider_error", "reason": str(exc)[:240]}
-        except (ValueError, KeyError, TypeError, RuntimeError) as exc:
-            return name, {"status": "provider_error", "reason": str(exc)[:240]}
+        except Exception as exc:
+            # A faulty optional integration must not discard successful sibling results.
+            return name, {"status": "provider_error", "reason": f"{type(exc).__name__}: {str(exc)[:200]}"}
 
     # Independent providers run concurrently; one slow provider cannot serialize all lookups.
     with ThreadPoolExecutor(max_workers=5) as pool:
