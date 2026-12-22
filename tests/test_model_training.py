@@ -276,3 +276,13 @@ def test_numeric_features_remain_continuous_and_unknown_categories_are_safe():
     assert any(name.startswith("numeric__") for name in names)
     assert not any("Nashik" in name for name in names)
     assert np.isfinite(transformed.toarray() if hasattr(transformed, "toarray") else transformed).all()
+
+
+
+def test_regression_metrics_report_explicit_tolerance_accuracy():
+    metrics = regression_metrics([100.0, 200.0, 300.0, 400.0], [95.0, 240.0, 330.0, 520.0])
+
+    assert metrics["within_10pct_percent"] == pytest.approx(25.0)
+    assert metrics["within_20pct_percent"] == pytest.approx(75.0)
+    assert metrics["within_30pct_percent"] == pytest.approx(100.0)
+    assert metrics["smape_percent"] > 0
