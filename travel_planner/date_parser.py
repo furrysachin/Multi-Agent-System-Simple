@@ -90,4 +90,8 @@ def extract_city_route(query: str) -> tuple[str, str] | None:
     origin, destination = (part.strip(" ,.") for part in match.groups())
     if not origin or not destination or origin.casefold() == destination.casefold():
         return None
+    if origin.casefold() in {"plan", "trip", "plan a trip", "plan trip", "flights", "travel"}:
+        return None
+    if any(word in origin.casefold().split() for word in {"plan", "trip", "flights", "travel", "journey"}):
+        return None
     return origin, destination
