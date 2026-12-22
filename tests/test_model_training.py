@@ -77,7 +77,8 @@ def test_model_selection_fits_encoder_without_test_only_categories():
     assert result["status"] == "TRAINED"
     assert result["price_model"] is not None
     assert result["price_model"]["model_name"] in {
-        "dummy_median", "ridge", "random_forest", "extra_trees"
+        "dummy_median", "ridge", "ridge_log_target", "random_forest",
+        "extra_trees", "extra_trees_log_target"
     }
     assert result["price_model_evaluation"]["test_rows"] == len(test_idx)
     assert result["price_model_evaluation"]["r2"] is not None
