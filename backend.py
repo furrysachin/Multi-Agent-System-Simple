@@ -636,6 +636,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     budget_summary: dict = {}
     llm_usage: dict = {}
     llm_calls = 0
+    itinerary_missing_days: list[int] = []
+    itinerary_complete = False
     user_input = user_input.strip()
     if not user_input:
         raise ValueError("Travel request cannot be empty.")
@@ -700,6 +702,9 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                 if node == "final_agent":
                     llm_usage = node_update.get("llm_usage", {})
                     llm_calls = node_update.get("llm_calls", 0)
+                if node == "verification_agent":
+                    itinerary_missing_days = node_update.get("itinerary_missing_days", [])
+                    itinerary_complete = node_update.get("itinerary_complete", False)
                 if node in stage_names:
                     agent_status = agent_statuses.get(node, {})
                     outcome = agent_status.get("status", "completed")
@@ -707,9 +712,13 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                         stage_names[node] + f" ended with {outcome}; continuing with available results."
                     )
                     yield {"type": "status", "stage": "research", "agent": node, "status": outcome, "content": message}
-                if node == "verification_agent" and node_update.get("verification_warnings"):
-                    warnings = ", ".join(node_update["verification_warnings"])
-                    yield {"type": "token", "content": "\n\n**Verification note:** Some displayed prices could not be matched to retrieved research and remain unverified: " + warnings + "."}
+                if node == "verification_agent":
+                    if node_update.get("verification_warnings"):
+                        warnings = ", ".join(node_update["verification_warnings"])
+                        yield {"type": "token", "content": "\n\n**Price verification warning:** These displayed fare/rate claims were not matched to retrieved provider evidence: " + warnings + "."}
+                    if node_update.get("itinerary_missing_days"):
+                        missing = ", ".join(f"Day {day}" for day in node_update["itinerary_missing_days"])
+                        yield {"type": "token", "content": "\n\n**Itinerary completeness: PARTIAL.** Missing day sections: " + missing + ". Retry generation before relying on this plan."}
             required = set(stage_names)
             if required.issubset(completed):
                 yield {"type": "status", "stage": "writing", "content": "Research complete. Writing and verifying your trip plan…"}
@@ -744,6 +753,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
             ),
         } if request_context.get("budget_amount") is not None else None),
         "agent_statuses": agent_statuses,
+        "itinerary_missing_days": itinerary_missing_days,
+        "itinerary_complete": itinerary_complete,
         "metrics": {
             **provider_usage,
             "latency_ms": round((time.perf_counter() - started_at) * 1000, 1),
