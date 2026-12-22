@@ -605,9 +605,13 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "route_api_agent": "Maps and route API",
     }
     for agent, label in stage_names.items():
+        content = (
+            label + " will run after research agents finish."
+            if agent == "budget_agent" else label + " started in parallel."
+        )
         yield {
             "type": "status", "stage": "research", "agent": agent,
-            "status": "running", "content": label + " started in parallel.",
+            "status": "running", "content": content,
         }
     for agent, label in provider_stage_names.items():
         yield {
