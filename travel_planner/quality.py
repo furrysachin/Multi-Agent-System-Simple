@@ -32,10 +32,36 @@ def build_evidence_text(*values: Any) -> str:
     return "\n".join(text for value in values if (text := evidence_to_text(value)))
 
 
+_NON_QUOTE_CONTEXT = re.compile(
+    r"\\b(?:user[- ]stated budget|group budget|budget cap|proposed|spending cap|"
+    r"per[- ]person budget|remaining budget|excluded|assumption|budget target)\\b",
+    re.I,
+)
+
+
 def find_unsupported_prices(answer: str, source_text: str) -> list[str]:
-    """Return displayed price strings absent from the collected evidence."""
+    """Check actual fare/rate claims, not user budgets, assumptions or proposed caps."""
     evidence = source_text.casefold()
-    return [match.group(0) for match in PRICE_PATTERN.finditer(answer) if match.group(0).casefold() not in evidence]
+    warnings: list[str] = []
+    for line in (answer or "").splitlines():
+        if _NON_QUOTE_CONTEXT.search(line):
+            continue
+        for match in PRICE_PATTERN.finditer(line):
+            value = match.group(0)
+            if value.casefold() not in evidence and value not in warnings:
+                warnings.append(value)
+    return warnings
+
+
+def missing_itinerary_days(answer: str, expected_days: int | None) -> list[int]:
+    """Return missing numbered day sections; never infer completion from a partial answer."""
+    if not expected_days or expected_days < 1:
+        return []
+    present = {
+        int(match.group(1))
+        for match in re.finditer(r"(?im)^\\s*#{2,4}\\s*Day\\s+(\\d{1,2})\\b", answer or "")
+    }
+    return [day for day in range(1, expected_days + 1) if day not in present]
 
 
 def validate_sources(sources: list[dict]) -> list[dict]:
