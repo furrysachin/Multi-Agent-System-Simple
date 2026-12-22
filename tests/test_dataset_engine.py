@@ -634,3 +634,50 @@ def test_recommend_rejects_price_feature_schema_missing_from_dataset(tmp_path, m
     assert result["status"] == "artifact_incompatible"
     assert result["reason"] == "price_feature_schema_mismatch"
 
+
+
+
+def test_clean_frame_preserves_price_relevant_hotel_and_bus_attributes():
+    hotel_source = pd.DataFrame([{
+        "hotel_name": "Pune Central Hotel",
+        "city": "Pune",
+        "state": "Maharashtra",
+        "hotel_brand": "Example Group",
+        "hotel_category": "Business",
+        "room_count": 80,
+        "image_count": 12,
+        "latitude": 18.52,
+        "longitude": 73.85,
+        "price": 2400,
+    }])
+    hotels, _ = dataset_engine.clean_frame(hotel_source, "hotels")
+    assert hotels.loc[0, "state"] == "Maharashtra"
+    assert hotels.loc[0, "hotel_brand"] == "Example Group"
+    assert hotels.loc[0, "hotel_category"] == "Business"
+    assert hotels.loc[0, "room_count"] == 80
+
+    bus_source = pd.DataFrame([{
+        "name": "Pune-Goa Express",
+        "source": "Pune",
+        "destination": "Goa",
+        "operator": "Example Travels",
+        "bus_type": "AC Sleeper",
+        "bus_class": "Premium",
+        "operator_grp": "Private",
+        "is_govt": False,
+        "days_to_departure": 12,
+        "day_of_week": 5,
+        "is_weekend_dep": True,
+        "is_festival": False,
+        "dep_slot": "Night",
+        "duration_hrs": 10.5,
+        "num_reviews": 120,
+        "service_key": "PUN-GOI-001",
+        "fare": 1400,
+    }])
+    buses, _ = dataset_engine.clean_frame(bus_source, "buses")
+    assert buses.loc[0, "bus_class"] == "Premium"
+    assert buses.loc[0, "operator_grp"] == "Private"
+    assert buses.loc[0, "days_to_departure"] == 12
+    assert buses.loc[0, "dep_slot"] == "Night"
+    assert buses.loc[0, "service_key"] == "PUN-GOI-001"
