@@ -105,6 +105,7 @@ def request_analyzer(state: TravelState):
     context = {
         "origin_iata": origin_iata,
         "destination_iata": destination_iata,
+        "destination_iata_candidates": ["GOI", "GOX"] if destination_city and destination_city.casefold() == "goa, india" else ([destination_iata] if destination_iata else []),
         "origin_city": origin_city,
         "destination_city": destination_city,
         "expected_itinerary_days": expected_days,
@@ -168,7 +169,7 @@ def free_provider_agent(state: TravelState):
             return {"status": "success", "provider_status": status}
         if status in {"provider_error", "unavailable", "not_configured", "not_requested",
                       "no_fares_found", "no_test_offers", "no_test_hotels", "no_trains_found",
-                      "no_buses_found", "no_places_found"}:
+                      "no_buses_found", "no_places_found", "destination_mismatch", "destination_unverified"}:
             return {"status": "unavailable", "provider_status": status}
         return {"status": "partial", "provider_status": status or "unknown"}
 
@@ -268,7 +269,9 @@ BUDGET ENGINE: {state.get('budget_results', '')}
 FREE PROVIDER DATA (each field includes status and limitations): {compact_evidence(state.get('live_provider_context', {}), 6000)}
 
 Rules:
-- Use the user's actual origin, destination, dates, party size and budget. Ask one essential follow-up only if a route cannot be identified; otherwise state assumptions.
+- Use the user's actual origin, destination, dates, party size and budget. Explicit city names outrank ambiguous IATA-like words. For Goa, India use GOI as the primary airport and GOX as an alternate; never resolve Goa to GOA (Genoa, Italy).
+- Never use provider records whose explicit city/country/arrival airport conflicts with the requested destination. If a provider marks destination_mismatch or destination_unverified, treat that category as unavailable and do not cite its records.
+- For an explicit inclusive date range, create one complete itinerary section for every calendar date, including both arrival and departure days.
 - Produce a day-by-day itinerary with sensible nearby-area grouping, transfer time considerations, food/cafe suggestions, check-in/check-out timing guidance, and a return journey plan.
 - Clearly distinguish flight status from airfare. AviationStack is NOT a ticket-pricing or seat-availability API.
 - Tavily snippets are web research, NOT live hotel rooms, restaurant availability, train seats or confirmed prices.
