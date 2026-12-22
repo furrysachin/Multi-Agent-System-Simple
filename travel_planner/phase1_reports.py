@@ -91,15 +91,18 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
             comparison_lines.extend([f"**NOT TRAINABLE** — {reason}", ""])
         else:
             comparison_lines.extend([
-                "| Candidate | Validation MAE | RMSE | R² | Median AE | WAPE | Fit seconds |",
-                "|---|---:|---:|---:|---:|---:|---:|",
+                "| Candidate | Validation MAE | RMSE | R² | Median AE | WAPE | Within ±10% | Within ±20% | Fit seconds |",
+                "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
             ])
             for candidate in comparison:
                 comparison_lines.append(
                     f"| {candidate.get('model')} | {_fmt(candidate.get('mae'))} | "
                     f"{_fmt(candidate.get('rmse'))} | {_fmt(candidate.get('r2'), 4)} | "
                     f"{_fmt(candidate.get('median_absolute_error'))} | "
-                    f"{_fmt(candidate.get('wape'), 4)} | {_fmt(candidate.get('fit_seconds'), 4)} |"
+                    f"{_fmt(candidate.get('wape'), 4)} | "
+                    f"{_fmt(candidate.get('within_10pct_percent'))}% | "
+                    f"{_fmt(candidate.get('within_20pct_percent'))}% | "
+                    f"{_fmt(candidate.get('fit_seconds'), 4)} |"
                 )
             comparison_lines.append("")
 
@@ -394,7 +397,8 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
             "category", "rows", "price_model_status", "selected_model",
             "train_rows", "validation_rows", "test_rows", "test_outliers_evaluated", "mae", "rmse",
             "r2", "median_absolute_error", "wape", "wape_percent",
-            "baseline_median_mae",
+            "smape_percent", "within_10pct_percent", "within_20pct_percent",
+            "within_30pct_percent", "baseline_median_mae",
         ])
         writer.writeheader()
         for category in ("flights", "trains", "buses", "hotels", "food", "sightseeing"):
@@ -408,7 +412,8 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
                 **{key: metrics.get(key) for key in (
                     "train_rows", "validation_rows", "test_rows", "test_outliers_evaluated", "mae", "rmse",
                     "r2", "median_absolute_error", "wape", "wape_percent",
-                    "baseline_median_mae",
+                    "smape_percent", "within_10pct_percent", "within_20pct_percent",
+                    "within_30pct_percent", "baseline_median_mae",
                 )},
             })
     prediction_csv = output_dir / "actual_vs_predicted_sample.csv"
