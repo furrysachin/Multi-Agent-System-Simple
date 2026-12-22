@@ -74,3 +74,17 @@ def test_mcp_tool_error_is_not_reported_as_empty_inventory(monkeypatch):
     result = busplease.search_buses("Pune", "Mumbai", "2027-01-10")
     assert result["status"] == "provider_error"
     assert "rate limited" in result["reason"]
+
+
+
+def test_mismatched_provider_route_is_rejected(monkeypatch):
+    monkeypatch.setattr(busplease, "_call_search_buses", lambda args: {
+        "structuredContent": {
+            "from": "Pune",
+            "to": "Genoa",
+            "buses": [{"operator": "Wrong route"}],
+        }
+    })
+    result = busplease.search_buses("Pune", "Goa", "2027-01-05")
+    assert result["status"] == "destination_mismatch"
+    assert result["buses"] == []
