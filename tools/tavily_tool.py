@@ -16,7 +16,7 @@ def tavily_search(query: str, max_results: int = 5) -> str:
     results = response.get("results", [])
 
     if not results:
-        return "No hotel web search results were returned. Availability and prices are unverified."
+        return "No web research results were returned. Availability and prices are unverified."
 
     formatted = []
     for index, item in enumerate(results, 1):
@@ -25,7 +25,7 @@ def tavily_search(query: str, max_results: int = 5) -> str:
         snippet = (item.get("content") or "").strip()
         # Goa and Genoa are easily confused in search snippets; discard explicit
         # Genoa/Italy references before they enter the itinerary evidence.
-        if re.search(r"\\b(genoa|italy|liguria)\\b", f"{title} {url} {snippet}", re.I) and re.search(r"\\bgoa\\b", query, re.I):
+        if re.search(r"\b(genoa|italy|liguria)\b", f"{title} {url} {snippet}", re.I) and re.search(r"\bgoa\b", query, re.I):
             continue
         if len(snippet) > 400:
             snippet = snippet[:397].rsplit(" ", 1)[0] + "..."
