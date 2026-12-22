@@ -34,7 +34,7 @@ def build_evidence_text(*values: Any) -> str:
 
 _NON_QUOTE_CONTEXT = re.compile(
     r"\b(?:user[- ]stated budget|group budget|budget cap|proposed|spending cap|"
-    r"per[- ]person budget|remaining budget|excluded|assumption|budget target)\\b",
+    r"per[- ]person budget|remaining budget|excluded|assumption|budget target)\b",
     re.I,
 )
 
@@ -59,7 +59,7 @@ def missing_itinerary_days(answer: str, expected_days: int | None) -> list[int]:
         return []
     present = {
         int(match.group(1))
-        for match in re.finditer(r"(?im)^\s*#{2,4}\\s*Day\\s+(\\d{1,2})\\b", answer or "")
+        for match in re.finditer(r"(?im)^\s*#{2,4}\s*Day\s+(\d{1,2})\b", answer or "")
     }
     return [day for day in range(1, expected_days + 1) if day not in present]
 
