@@ -186,14 +186,24 @@ def search_buses(
                 "buses": [],
                 "reason": "Provider route does not match the requested origin and destination; results were discarded.",
             }
-        buses = data.get("buses") or []
+        raw_buses = data.get("buses") or []
+        buses = []
+        for bus in raw_buses:
+            if not isinstance(bus, dict):
+                continue
+            bus_origin = bus.get("from") or bus.get("origin") or actual_origin
+            bus_destination = bus.get("to") or bus.get("destination") or actual_destination
+            if route_identity_matches(origin, destination, bus_origin, bus_destination):
+                buses.append(bus)
+        rejected_buses = len(raw_buses) - len(buses)
         return {
-            "status": "bus_results" if buses else "no_buses_found",
+            "status": "bus_results" if buses else ("destination_mismatch" if rejected_buses else "no_buses_found"),
             "provider": "BusPlease",
             "origin": actual_origin,
             "destination": actual_destination,
             "journey_date": data.get("date") or journey_date,
-            "count": data.get("count", len(buses)),
+            "rejected_destination_records": rejected_buses,
+            "count": len(buses),
             "total_buses": data.get("total_buses"),
             "api_calls": 1,
             "buses": buses,
