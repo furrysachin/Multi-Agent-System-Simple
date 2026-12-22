@@ -101,6 +101,8 @@ def extract_provider_cost_lines(provider_context: dict[str, Any]) -> list[CostLi
         if payload.get("status") != "bus_results":
             continue
         for bus in payload.get("buses") or []:
+            if not isinstance(bus, dict):
+                continue
             _append_cost(
                 costs, bus, category=category,
                 description=f"Bus fare — {bus.get('operator') or 'BusPlease operator'}",
@@ -116,6 +118,8 @@ def extract_provider_cost_lines(provider_context: dict[str, Any]) -> list[CostLi
         if payload.get("status") != "schedule_results":
             continue
         for train in payload.get("trains") or []:
+            if not isinstance(train, dict):
+                continue
             _append_cost(
                 costs, train, category=category,
                 description=f"Train fare — {train.get('name') or train.get('train_name') or 'Indian Railways'}",
@@ -136,7 +140,14 @@ def extract_provider_cost_lines(provider_context: dict[str, Any]) -> list[CostLi
                 price_keys=("total_price", "total", "price", "lowest_price"),
                 scope="group",
             )
-    return costs
+    # Provider offers are alternatives, not additive expenses. Keep the
+    # cheapest numeric quote per category instead of summing every option.
+    best_by_category: dict[str, CostLine] = {}
+    for item in costs:
+        current = best_by_category.get(item.category)
+        if current is None or (item.amount is not None and item.amount < (current.amount or float("inf"))):
+            best_by_category[item.category] = item
+    return list(best_by_category.values())
 
 
 def summarize_budget(
