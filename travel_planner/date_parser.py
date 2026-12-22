@@ -42,16 +42,24 @@ def extract_trip_dates(query: str) -> list[str]:
     return unique
 
 
-_ROUTE_PATTERN = re.compile(
-    r"\b(?:from\s+)?([A-Za-z][A-Za-z .'-]*?)\s+to\s+"
-    r"([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:\d|on|for|with|return|round|budget|under|including|people|persons)\b|[,?.!]|$)",
-    re.IGNORECASE,
+_ROUTE_PATTERNS = (
+    re.compile(
+        r"\\bfrom\\s+([A-Za-z][A-Za-z .'-]*?)\\s+to\\s+"
+        r"([A-Za-z][A-Za-z .'-]*?)(?=\\s+(?:\\d|on|for|with|return|round|budget|under|including|people|persons)\\b|[,?.!]|$)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^\\s*(?:plan\\s+(?:a\\s+)?(?:trip|journey)\\s+)?"
+        r"([A-Za-z][A-Za-z .'-]*?)\\s+to\\s+"
+        r"([A-Za-z][A-Za-z .'-]*?)(?=\\s+(?:\\d|on|for|with|return|round|budget|under|including|people|persons)\\b|[,?.!]|$)",
+        re.IGNORECASE,
+    ),
 )
 
 
 def extract_city_route(query: str) -> tuple[str, str] | None:
     """Extract explicit 'CITY to CITY' or 'from CITY to CITY' names, including non-airport towns."""
-    match = _ROUTE_PATTERN.search(query or "")
+    match = next((pattern.search(query or "") for pattern in _ROUTE_PATTERNS if pattern.search(query or "")), None)
     if not match:
         return None
     origin, destination = (part.strip(" ,.") for part in match.groups())
