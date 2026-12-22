@@ -582,3 +582,55 @@ def test_recommend_rejects_unsupported_artifact_metadata_schema(tmp_path, monkey
     assert result["status"] == "artifact_incompatible"
     assert result["reason"] == "ValueError"
 
+def test_recommend_reports_missing_model_artifact_without_fabricating_results(tmp_path, monkeypatch):
+    processed = tmp_path / "processed"
+    models = tmp_path / "models"
+    processed.mkdir()
+    models.mkdir()
+    pd.DataFrame([
+        {"name": "Example Hotel", "city": "Pune", "search_text": "example hotel pune"}
+    ]).to_parquet(processed / "hotels.parquet", index=False)
+    monkeypatch.setattr(dataset_engine, "PROCESSED", processed)
+    monkeypatch.setattr(dataset_engine, "MODELS", models)
+
+    result = dataset_engine.recommend("hotels", "hotel", city="Pune")
+
+    assert result["status"] == "dataset_missing"
+    assert result["items"] == []
+
+
+def test_recommend_rejects_price_feature_schema_missing_from_dataset(tmp_path, monkeypatch):
+    import joblib
+
+    raw = tmp_path / "raw"
+    processed = tmp_path / "processed"
+    models = tmp_path / "models"
+    (raw / "hotels").mkdir(parents=True)
+    pd.DataFrame([
+        {
+            "hotel_name": f"Feature Hotel {index}",
+            "city": "Pune",
+            "address": f"Area {index}",
+            "property_type": "budget" if index % 2 else "premium",
+            "price": 1000 + index * 40,
+        }
+        for index in range(100)
+    ]).to_csv(raw / "hotels" / "sample.csv", index=False)
+    monkeypatch.setattr(dataset_engine, "RAW", raw)
+    monkeypatch.setattr(dataset_engine, "PROCESSED", processed)
+    monkeypatch.setattr(dataset_engine, "MODELS", models)
+
+    trained = dataset_engine.train_category("hotels")
+    assert trained["price_model_status"] == "TRAINED"
+    artifact = models / "hotels.joblib"
+    bundle = joblib.load(artifact)
+    bundle["price_model"]["feature_columns"] = ["missing_feature"]
+    bundle["metadata"]["feature_schema"] = ["missing_feature"]
+    joblib.dump(bundle, artifact)
+    dataset_engine._load_model.cache_clear()
+
+    result = dataset_engine.recommend("hotels", "hotel", city="Pune")
+
+    assert result["status"] == "artifact_incompatible"
+    assert result["reason"] == "price_feature_schema_mismatch"
+
