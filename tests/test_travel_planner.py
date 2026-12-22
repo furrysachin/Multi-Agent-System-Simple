@@ -73,3 +73,44 @@ def test_price_verifier_uses_normalized_dict_evidence():
 
     evidence = build_evidence_text({"hotel": {"displayed_price": "₹4,200"}})
     assert find_unsupported_prices("Hotel price ₹4,200", evidence) == []
+
+
+def test_budget_extracts_cheapest_numeric_provider_quotes_without_summing_options():
+    from travel_planner.budget import extract_provider_cost_lines
+
+    context = {
+        "busplease_buses": {
+            "status": "bus_results",
+            "buses": [
+                {"operator": "Bus A", "fare_inr": 650, "book_url": "https://example.com/a"},
+                {"operator": "Bus B", "fare_inr": 550, "book_url": "https://example.com/b"},
+            ],
+        },
+        "busplease_return_buses": {
+            "status": "bus_results",
+            "buses": [{"operator": "Bus C", "fare_inr": 700}],
+        },
+        "indian_trains": {
+            "status": "schedule_results",
+            "trains": [{"name": "Train A", "fare": "₹400"}],
+        },
+        "public_hotel_offers": {
+            "status": "public_hotel_results",
+            "hotels": [
+                {"name": "Hotel A", "price": {"amount": 8000, "currency": "INR"}},
+                {"name": "Hotel B", "price": {"amount": 7000, "currency": "INR"}},
+            ],
+        },
+        "restaurants": {
+            "status": "place_results",
+            "places": [{"name": "Cafe", "price_level": 2}],
+        },
+    }
+
+    lines = extract_provider_cost_lines(context)
+    by_category = {line.category: line for line in lines}
+    assert by_category["outbound_transport"].amount == 400
+    assert by_category["return_transport"].amount == 700
+    assert by_category["stay"].amount == 7000
+    assert by_category["stay"].scope == "group"
+    assert "food" not in by_category
