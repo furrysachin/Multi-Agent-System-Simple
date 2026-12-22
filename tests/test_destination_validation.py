@@ -55,3 +55,9 @@ def test_missing_destination_identity_fails_closed():
 def test_compact_inclusive_date_range_extracts_both_dates():
     assert extract_trip_dates("Pune to Goa, 5–10 January 2027") == ["2027-01-05", "2027-01-10"]
     assert extract_trip_dates("Goa trip Jan 5-10, 2027") == ["2027-01-05", "2027-01-10"]
+
+
+
+def test_reverse_route_and_destination_only_prompt_are_not_misparsed():
+    assert parse_route("Find flights to Tokyo from Pune") == ("PNQ", "NRT")
+    assert extract_city_route("Plan a trip to Goa") is None
