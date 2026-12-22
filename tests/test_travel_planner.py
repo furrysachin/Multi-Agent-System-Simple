@@ -43,3 +43,33 @@ def test_sources_deduplicate_and_require_http_url():
 
 def test_price_guard_detects_unbacked_price():
     assert find_unsupported_prices("Hotel costs ₹5,000", "Some hotel info") == ["₹5,000"]
+
+
+def test_evidence_normalization_accepts_mixed_provider_shapes():
+    from travel_planner.quality import build_evidence_text
+
+    evidence = build_evidence_text(
+        "flight source",
+        {"hotel": {"price": "INR 4200"}},
+        [{"train": "express"}],
+        None,
+    )
+    assert "flight source" in evidence
+    assert '"price": "INR 4200"' in evidence
+    assert '"train": "express"' in evidence
+
+
+def test_compact_evidence_bounds_prompt_size_and_marks_truncation():
+    from travel_planner.quality import compact_evidence
+
+    result = compact_evidence({"payload": "x" * 5000}, max_chars=100)
+    assert len(result) < 250
+    assert "truncated" in result
+    assert "full evidence retained for verification" in result
+
+
+def test_price_verifier_uses_normalized_dict_evidence():
+    from travel_planner.quality import build_evidence_text
+
+    evidence = build_evidence_text({"hotel": {"displayed_price": "₹4,200"}})
+    assert find_unsupported_prices("Hotel price ₹4,200", evidence) == []
