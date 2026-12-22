@@ -23,7 +23,7 @@ from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
 from travel_planner.budget import summarize_budget
 from travel_planner.schemas import CostLine
-from travel_planner.quality import validate_sources, find_unsupported_prices
+from travel_planner.quality import validate_sources, find_unsupported_prices, build_evidence_text, compact_evidence
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
 from travel_planner.date_parser import extract_trip_dates, extract_city_route
@@ -186,13 +186,13 @@ Build a complete, practical travel plan from the user's request and evidence.
 USER REQUEST: {state['user_query']}
 RECENT CONVERSATION: {recent_history}
 REQUEST ANALYSIS: {state.get('request_context', {})}
-FLIGHT STATUS DATA: {state.get('flight_results', '')}
-ACCOMMODATION RESEARCH: {state.get('accommodation_results', '')}
-TRANSPORT RESEARCH: {state.get('transport_results', '')}
-FOOD / CAFE RESEARCH: {state.get('food_results', '')}
-SIGHTSEEING RESEARCH: {state.get('sightseeing_results', '')}
+FLIGHT STATUS DATA: {compact_evidence(state.get('flight_results', ''), 2500)}
+ACCOMMODATION RESEARCH: {compact_evidence(state.get('accommodation_results', ''), 2500)}
+TRANSPORT RESEARCH: {compact_evidence(state.get('transport_results', ''), 2500)}
+FOOD / CAFE RESEARCH: {compact_evidence(state.get('food_results', ''), 2500)}
+SIGHTSEEING RESEARCH: {compact_evidence(state.get('sightseeing_results', ''), 2500)}
 BUDGET ENGINE: {state.get('budget_results', '')}
-FREE PROVIDER DATA (each field includes status and limitations): {state.get('live_provider_context', {})}
+FREE PROVIDER DATA (each field includes status and limitations): {compact_evidence(state.get('live_provider_context', {}), 6000)}
 
 Rules:
 - Use the user's actual origin, destination, dates, party size and budget. Ask one essential follow-up only if a route cannot be identified; otherwise state assumptions.
@@ -265,11 +265,14 @@ Rules:
     }
 
 def verification_agent(state: TravelState):
-    evidence = "\n".join([
-        state.get("flight_results", ""), state.get("accommodation_results", ""),
-        state.get("transport_results", ""), state.get("food_results", ""),
-        state.get("sightseeing_results", ""), str(state.get("live_provider_context", {})),
-    ])
+    evidence = build_evidence_text(
+        state.get("flight_results"),
+        state.get("accommodation_results"),
+        state.get("transport_results"),
+        state.get("food_results"),
+        state.get("sightseeing_results"),
+        state.get("live_provider_context"),
+    )
     warnings = find_unsupported_prices(state.get("final_answer", ""), evidence)
     final_answer = state.get("final_answer", "")
     if warnings:
