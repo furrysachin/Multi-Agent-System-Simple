@@ -140,8 +140,12 @@ def search_amadeus_test_fares(origin: str | None, destination: str | None, depar
                 "departureDate": departure_date, "adults": max(1, min(adults, 9)),
                 "currencyCode": "INR", "max": 5, **({"returnDate": return_date} if return_date else {})}, timeout=TIMEOUT)
     response.raise_for_status()
-    offers = response.json().get("data", [])
-    return {"status": "test_offers" if offers else "no_test_offers", "provider": "Amadeus TEST",
+    raw_offers = response.json().get("data", [])
+    offers = [offer for offer in raw_offers
+              if flight_record_matches_destination(offer, destination)]
+    status = "test_offers" if offers else ("destination_unverified" if raw_offers else "no_test_offers")
+    return {"status": status, "provider": "Amadeus TEST",
+            "rejected_destination_records": len(raw_offers) - len(offers),
             "offers": [{"price": o.get("price"), "itineraries": o.get("itineraries"),
                         "validating_airline_codes": o.get("validatingAirlineCodes")}
                        for o in offers],
