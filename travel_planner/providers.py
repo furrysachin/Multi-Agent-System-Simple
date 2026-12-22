@@ -214,7 +214,7 @@ def get_google_maps_route(origin: str | None, destination: str,
 def search_public_flight_fares(origin_iata: str | None, destination_iata: str | None,
                                departure_date: str | None, return_date: str | None,
                                adults: int = 1) -> dict[str, Any]:
-    """Public Skyscanner fare search through API.SH; INR/India market, read-only, not a booking."""
+    """Public Skyscanner fare search; Goa falls back from GOI to GOX when needed."""
     if not (origin_iata and destination_iata and departure_date):
         return {"status": "not_requested", "provider": "API.SH Skyscanner Flights",
                 "reason": "Origin, destination and departure date are required."}
@@ -230,18 +230,41 @@ def search_public_flight_fares(origin_iata: str | None, destination_iata: str | 
     raw_flights = data.get("itineraries") or []
     flights = [item for item in raw_flights
                if flight_record_matches_destination(item, destination_iata)]
+    searched_destination = destination_iata
+
+    # Goa has two commercial airports. Search Mopa (GOX) only when the primary
+    # Dabolim (GOI) query yields no destination-verified itineraries.
+    if destination_iata.upper() == "GOI" and not flights:
+        alternate_params = dict(params)
+        alternate_params["destination"] = "GOX"
+        alternate_data = _apish_get("/skyscanner/v1/flights", alternate_params)
+        alternate_raw = alternate_data.get("itineraries") or []
+        alternate_flights = [
+            item for item in alternate_raw
+            if flight_record_matches_destination(item, "GOI")
+        ]
+        if alternate_flights:
+            data = alternate_data
+            raw_flights = alternate_raw
+            flights = alternate_flights
+            searched_destination = "GOX"
+
     rejected = len(raw_flights) - len(flights)
-    status = "public_fare_results" if flights else ("destination_unverified" if rejected or raw_flights else "no_fares_found")
+    status = "public_fare_results" if flights else (
+        "destination_unverified" if rejected or raw_flights else "no_fares_found"
+    )
     return {"status": status,
             "provider": "API.SH Skyscanner Flights", "origin": origin_iata,
-            "destination": destination_iata, "rejected_destination_records": rejected,
+            "destination": destination_iata, "searched_destination": searched_destination,
+            "rejected_destination_records": rejected,
             "departure_date": departure_date,
             "return_date": return_date, "currency": data.get("currency", "INR"),
             "search_complete": data.get("complete"), "flights": flights[:12],
             "cached": data.get("cached"), "source_fetched_at": data.get("fetched_at"),
             "credits_used": data.get("credits_used"),
             "retrieved_at": datetime.now(timezone.utc).isoformat(),
-            "note": "Public Skyscanner search results in India market. Quote age is provided per booking-site offer; prices and seats can change. Not a ticket hold, guarantee or booking. Recheck with airline/seller before purchase."}
+            "note": "Public Skyscanner search results in India market. Goa searches use GOI first and GOX as a fallback; quote age is provided per booking-site offer. Prices and seats can change. Not a ticket hold, guarantee or booking. Recheck with airline/seller before purchase."}
+
 
 
 def search_public_hotel_offers(destination: str, check_in: str | None, check_out: str | None,
