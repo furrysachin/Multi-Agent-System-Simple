@@ -341,6 +341,17 @@ def parse_route(query: str):
     if any(keyword in q_lower for keyword in global_keywords):
         return None, None
 
+    # Reverse natural-language route, e.g. "flights to Tokyo from Pune".
+    # This must run before the broad matcher, otherwise "Find flights" can be
+    # misidentified as a city name.
+    reverse_match = re.search(
+        r"\bto\s+(.+?)\s+\bfrom\s+(.+?)(?:\s+(?:on|for|under|including|with|in|at)\b|[.!?]|$)",
+        q_lower,
+    )
+    if reverse_match:
+        dest_text, origin_text = (part.strip() for part in reverse_match.groups())
+        return resolve_location_to_iata(origin_text), resolve_location_to_iata(dest_text)
+
     # Prefer named natural-language routes. Captured city names are lowercase,
     # so "GOA" resolves through the Goa city alias to GOI.
     route_patterns = (
@@ -355,15 +366,6 @@ def parse_route(query: str):
             arr_iata = resolve_location_to_iata(dest_text)
             if dep_iata or arr_iata:
                 return dep_iata, arr_iata
-
-    # Reverse natural-language route, e.g. "flights to Tokyo from Pune".
-    match = re.search(
-        r"\bto\s+(.+?)\s+\bfrom\s+(.+?)(?:\s+(?:on|for|under|including|with|in|at)\b|[.!?]|$)",
-        q_lower,
-    )
-    if match:
-        dest_text, origin_text = match.groups()
-        return resolve_location_to_iata(origin_text), resolve_location_to_iata(dest_text)
 
     # Explicit IATA route, e.g. PNQ to GOI, after natural-language routes.
     codes = re.findall(r"\b[A-Z]{3}\b", q)
