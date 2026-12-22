@@ -21,7 +21,7 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from tools.tavily_tool import tavily_search
 from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
-from travel_planner.budget import summarize_budget
+from travel_planner.budget import summarize_budget, extract_provider_cost_lines
 from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices, build_evidence_text, compact_evidence
 from travel_planner.providers import collect_free_travel_context
@@ -66,6 +66,7 @@ class TravelState(TypedDict, total=False):
     food_results: str
     sightseeing_results: str
     budget_results: str
+    budget_summary: dict
     live_provider_context: dict
     final_answer: str
     verification_warnings: list[str]
@@ -103,7 +104,10 @@ def request_analyzer(state: TravelState):
         "return_date_basis": "user_provided" if return_date else ("derived_from_trip_days" if checkout_date else "not_available"),
         "travelers": int(travelers_match.group(1)) if travelers_match else 1,
         "budget_amount": float(budget_match.group(2).replace(",", "")) if budget_match else None,
-        "budget_currency": budget_match.group(1) if budget_match else None,
+        "budget_currency": (
+            {"₹": "INR", "$": "USD", "€": "EUR", "¥": "JPY"}.get(budget_match.group(1), budget_match.group(1).upper())
+            if budget_match else None
+        ),
         "days": trip_days,
         "dates": (f"{departure_date} to {return_date}" if return_date else departure_date) or "not supplied",
     }
@@ -194,17 +198,42 @@ def budget_agent(state: TravelState):
     context = state.get("request_context", {})
     currency = context.get("budget_currency") or "INR"
     budget = context.get("budget_amount")
+    provider_context = state.get("live_provider_context", {}) or {}
+    cost_lines = extract_provider_cost_lines(provider_context)
     summary = summarize_budget(
-        items=[],
+        items=cost_lines,
         travelers=context.get("travelers", 1),
         currency=currency,
         total_budget=budget,
     )
-    return {"budget_results": (
-        f"User-stated budget: {budget} {currency}." if budget is not None else "No total budget supplied."
-    ) + f" Travelers assumed: {context.get('travelers', 1)}. "
-      + "No provider-verified cost lines are available yet; do not calculate a remaining balance. "
-      + "Missing cost categories: " + ", ".join(summary.missing_categories) + "."}
+    quoted_lines = [
+        f"- {item.description}: {item.currency} {item.amount:,.2f} ({item.scope}; {item.category})"
+        for item in summary.items
+    ]
+    budget_text = (
+        f"User-stated group budget cap: {budget:,.2f} {currency}."
+        if budget is not None else "No total budget supplied."
+    )
+    budget_text += f" Travelers: {context.get('travelers', 1)}. "
+    if summary.group_total is not None:
+        budget_text += (
+            f"Known provider-quoted costs: {summary.group_total:,.2f} {currency} "
+            f"({summary.per_person:,.2f} per person). "
+        )
+    else:
+        budget_text += "No numeric provider quotes could be safely extracted. "
+    budget_text += (
+        "Remaining budget is not calculated because required cost categories are missing. "
+        if not summary.complete else
+        f"Calculated remaining group budget: {summary.remaining:,.2f} {currency}. "
+    )
+    budget_text += "Missing categories: " + (", ".join(summary.missing_categories) or "none") + "."
+    if quoted_lines:
+        budget_text += "\nProvider quote evidence:\n" + "\n".join(quoted_lines)
+    return {
+        "budget_results": budget_text,
+        "budget_summary": summary.model_dump(),
+    }
 
 def final_agent(state: TravelState):
     history = state.get("messages", [])
@@ -352,10 +381,12 @@ for specialist in [
     "food_agent", "sightseeing_agent", "budget_agent"
 ]:
     workflow.add_edge("request_analyzer", specialist)
-workflow.add_edge([
+research_fan_in = [
     "flight_agent", "free_provider_agent", "accommodation_agent", "transport_agent",
-    "food_agent", "sightseeing_agent", "budget_agent"
-], "final_agent")
+    "food_agent", "sightseeing_agent",
+]
+workflow.add_edge(research_fan_in, "budget_agent")
+workflow.add_edge("budget_agent", "final_agent")
 workflow.add_edge("final_agent", "verification_agent")
 workflow.add_edge("verification_agent", END)
 
@@ -378,6 +409,7 @@ def _initial_state(user_input: str):
         "food_results": "",
         "sightseeing_results": "",
         "budget_results": "",
+        "budget_summary": {},
         "live_provider_context": {},
         "final_answer": "",
         "verification_warnings": [],
@@ -542,6 +574,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     started_at = time.perf_counter()
     provider_context: dict = {}
     request_context: dict = {}
+    budget_summary: dict = {}
     llm_usage: dict = {}
     llm_calls = 0
     user_input = user_input.strip()
@@ -587,6 +620,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
             for node, node_update in chunk.items():
                 if node == "request_analyzer":
                     request_context = node_update.get("request_context", {})
+                if node == "budget_agent":
+                    budget_summary = node_update.get("budget_summary", {}) or {}
                 if node == "free_provider_agent":
                     provider_context = node_update.get("live_provider_context", {})
                 agent_statuses.update(node_update.get("agent_statuses") or {})
@@ -633,8 +668,17 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
             "total_budget": request_context.get("budget_amount"),
             "currency": request_context.get("budget_currency") or "INR",
             "travelers": request_context.get("travelers", 1),
-            "evidence_status": "budget_cap_only",
-            "note": "Provider-verified itemized costs are incomplete. No actual spend or remaining balance is claimed.",
+            "known_group_cost": budget_summary.get("group_total"),
+            "known_per_person_cost": budget_summary.get("per_person"),
+            "remaining": budget_summary.get("remaining"),
+            "complete": budget_summary.get("complete", False),
+            "missing_categories": budget_summary.get("missing_categories", []),
+            "evidence_status": "provider_quotes_partial" if budget_summary.get("items") else "budget_cap_only",
+            "note": (
+                "Only numeric provider quotes are counted. Remaining budget is shown only when all required cost categories have evidence."
+                if not budget_summary.get("complete") else
+                "All required cost categories have numeric provider evidence; prices can still change before booking."
+            ),
         } if request_context.get("budget_amount") is not None else None),
         "agent_statuses": agent_statuses,
         "metrics": {
