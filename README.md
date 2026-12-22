@@ -11,12 +11,19 @@ User request
    |
 Request analyzer (route, dates, travelers, budget hints)
    |
+   |
    +-- Flight status agent (AviationStack; status only)
-   +-- Accommodation research agent (Tavily web research)
-   +-- Transport research agent (Tavily; provider links, not live seats)
-   +-- Food & cafe research agent (Tavily)
-   +-- Sightseeing research agent (Tavily)
-   +-- Budget agent (deterministic Python; no LLM arithmetic)
+   +-- Flight fare API agent (API.SH Skyscanner; read-only offers)
+   +-- Hotel agent (Tavily research + API.SH date-priced listings)
+   +-- Train agent (API.SH Indian Railways; public schedules/indicative fares)
+   +-- Bus agent (BusPlease MCP; provider-listed buses/fares/seats)
+   +-- Food & cafe agents (Tavily + Google Maps places)
+   +-- Sightseeing agent (Tavily + Google Maps places / optional POIs)
+   +-- Weather and route APIs (Open-Meteo, Google Maps, OSRM)
+   |
+Research fan-in
+   |
+Budget agent (deterministic Python; only explicit numeric provider quotes)
    |
 Single FreeModel synthesis call
    |
@@ -34,7 +41,9 @@ The graph uses parallel research branches to reduce wall-clock time and one fina
 - Free provider enrichment: BusPlease public MCP bus search (live departures, fares and seats-left), Open-Meteo destination weather, OSRM city-centre driving estimate, optional OpenTripMap POI discovery, API.SH Skyscanner flight fares, Skyscanner date-specific hotel offers, Indian Railways schedules/indicative fares, and optional Amadeus TEST offers.
 - SSE status events followed by incremental final-answer tokens.
 - Trip/source/cost/budget Pydantic contracts.
-- Deterministic budget normalization for per-person vs group costs. Remaining budget is not shown when required categories are missing.
+- Deterministic budget normalization for per-person vs group costs. The budget agent runs after research fan-in, selects the cheapest numeric quote per category instead of adding alternative offers, and withholds remaining budget while required categories are missing.
+- Separate streamed status events for flight fares, hotels, trains, buses, food/places, sightseeing, weather and routing API lookups.
+- A budget overview card shows the user's stated cap and only provider-quoted totals; it does not invent a spend or remaining balance.
 - Source URL allow-listing/deduplication and unsupported-price warning utility.
 - Offline regression tests and a travel golden dataset.
 - Provider-neutral hotel booking contract that requires explicit confirmation, offer recheck, idempotency and read-after-write verification. It fails closed without an authorized supplier adapter.
