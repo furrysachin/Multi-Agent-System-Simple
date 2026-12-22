@@ -12,7 +12,9 @@ import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.neighbors import NearestNeighbors
 import hashlib
-from travel_planner.model_training import train_price_model, engineer_category_features
+from travel_planner.model_training import (
+    train_price_model, engineer_category_features, prepare_price_features,
+)
 from travel_planner.source_audit import audit_category_sources
 from travel_planner.date_utils import parse_travel_dates
 
@@ -997,10 +999,18 @@ def recommend(category, query, city=None, budget=None, limit=8, origin=None, des
             if (relative_error is not None and relative_error <= 0.35
                     and wape is not None and wape <= 0.35
                     and metrics.get("beats_median_baseline")):
-                features=pd.DataFrame([{
-                    column: row.get(column, "")
-                    for column in price_model["feature_columns"]
-                }]).fillna("").astype(str)
+                numeric_columns = price_model.get("numeric_feature_columns") or []
+                categorical_columns = price_model.get("categorical_feature_columns")
+                if categorical_columns is None:
+                    # Backward compatibility for Phase 1 artifacts.
+                    categorical_columns = price_model["feature_columns"]
+                raw_features = pd.DataFrame([{
+                    column: row.get(column, np.nan if column in numeric_columns else "")
+                    for column in [*numeric_columns, *categorical_columns]
+                }])
+                features = prepare_price_features(
+                    raw_features, numeric_columns, categorical_columns
+                )
                 estimate=float(price_model["model"].predict(
                     price_model["encoder"].transform(features)
                 )[0])
