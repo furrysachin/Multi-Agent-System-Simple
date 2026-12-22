@@ -540,3 +540,36 @@ def test_parquet_persistence_preserves_mixed_optional_discount_metadata(tmp_path
 
     assert loaded["discount"].tolist() == ["65", "65%", "Flat ₹500"]
     assert loaded["price"].tolist() == [1800, 2200, 2500]
+
+def test_recommend_rejects_unsupported_artifact_metadata_schema(tmp_path, monkeypatch):
+    import joblib
+
+    raw = tmp_path / "raw"
+    processed = tmp_path / "processed"
+    models = tmp_path / "models"
+    (raw / "hotels").mkdir(parents=True)
+    pd.DataFrame([
+        {
+            "hotel_name": f"Schema Hotel {index}",
+            "city": "Pune",
+            "address": f"Area {index}",
+            "price": 1200 + index * 25,
+        }
+        for index in range(15)
+    ]).to_csv(raw / "hotels" / "sample.csv", index=False)
+    monkeypatch.setattr(dataset_engine, "RAW", raw)
+    monkeypatch.setattr(dataset_engine, "PROCESSED", processed)
+    monkeypatch.setattr(dataset_engine, "MODELS", models)
+
+    dataset_engine.train_category("hotels")
+    artifact = models / "hotels.joblib"
+    bundle = joblib.load(artifact)
+    bundle["metadata"]["schema_version"] = 999
+    joblib.dump(bundle, artifact)
+    dataset_engine._load_model.cache_clear()
+
+    result = dataset_engine.recommend("hotels", "hotel", city="Pune")
+
+    assert result["status"] == "artifact_incompatible"
+    assert result["reason"] == "ValueError"
+
