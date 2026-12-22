@@ -23,10 +23,11 @@ from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
 from travel_planner.budget import summarize_budget, extract_provider_cost_lines
 from travel_planner.schemas import CostLine
-from travel_planner.quality import validate_sources, find_unsupported_prices, build_evidence_text, compact_evidence
+from travel_planner.quality import validate_sources, find_unsupported_prices, build_evidence_text, compact_evidence, missing_itinerary_days
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
 from travel_planner.date_parser import extract_trip_dates, extract_city_route
+from travel_planner.destinations import canonicalize_city
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
 from travel_planner.agent_runtime import run_agent_safely, safe_agent_node
 
@@ -91,13 +92,22 @@ def request_analyzer(state: TravelState):
             checkout_date = (date.fromisoformat(departure_date) + timedelta(days=max(1, trip_days))).isoformat()
         except ValueError:
             checkout_date = None
-    origin_city = _airport_city(origin_iata) or (city_route[0] if city_route else None)
-    destination_city = _airport_city(destination_iata) or (city_route[1] if city_route else None)
+    # Explicit city names are authoritative; an IATA-looking word such as GOA
+    # must not override the requested destination "Goa".
+    origin_city = canonicalize_city(city_route[0]) if city_route else canonicalize_city(_airport_city(origin_iata))
+    destination_city = canonicalize_city(city_route[1]) if city_route else canonicalize_city(_airport_city(destination_iata))
+    if city_route and destination_city and destination_city.casefold() == "goa, india":
+        destination_iata = "GOI"
+    expected_days = (
+        max(1, (date.fromisoformat(return_date) - date.fromisoformat(departure_date)).days + 1)
+        if departure_date and return_date else trip_days
+    )
     context = {
         "origin_iata": origin_iata,
         "destination_iata": destination_iata,
         "origin_city": origin_city,
         "destination_city": destination_city,
+        "expected_itinerary_days": expected_days,
         "departure_date": departure_date,
         "return_date": return_date,
         "checkout_date": checkout_date,
@@ -336,17 +346,33 @@ def verification_agent(state: TravelState):
         state.get("sightseeing_results"),
         state.get("live_provider_context"),
     )
-    warnings = find_unsupported_prices(state.get("final_answer", ""), evidence)
     final_answer = state.get("final_answer", "")
+    warnings = find_unsupported_prices(final_answer, evidence)
+    expected_days = (state.get("request_context") or {}).get("expected_itinerary_days")
+    missing_days = missing_itinerary_days(final_answer, expected_days)
     if warnings:
-        final_answer += "\n\n**Verification note:** The following displayed price(s) could not be matched to retrieved research and should be treated as unverified: " + ", ".join(warnings) + "."
+        final_answer += (
+            "\n\n**Price verification warning:** These displayed fare/rate claims were not "
+            "matched to retrieved provider evidence and must not be treated as verified: "
+            + ", ".join(warnings) + "."
+        )
+    if missing_days:
+        final_answer += (
+            "\n\n**Itinerary completeness: PARTIAL.** Missing day sections: "
+            + ", ".join(f"Day {day}" for day in missing_days)
+            + ". The requested itinerary is not complete; retry generation before relying on this plan."
+        )
+    complete = not missing_days
     return {
         "verification_warnings": warnings,
+        "itinerary_missing_days": missing_days,
+        "itinerary_complete": complete,
         "final_answer": final_answer,
         "agent_statuses": {
             "verification_agent": {
-                "status": "partial" if warnings else "success",
+                "status": "success" if complete and not warnings else "partial",
                 "warnings_count": len(warnings),
+                "missing_itinerary_days": missing_days,
             }
         },
     }
