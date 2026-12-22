@@ -180,7 +180,7 @@ def free_provider_agent(state: TravelState):
         if status in successful_statuses:
             return {"status": "success", "provider_status": status}
         if status in {"provider_error", "unavailable", "not_configured", "not_requested",
-                      "no_fares_found", "no_test_offers", "no_test_hotels", "no_trains_found",
+                      "no_fares_found", "no_hotels_found", "no_test_offers", "no_test_hotels", "no_trains_found", "no_station_match",
                       "no_buses_found", "no_places_found", "destination_mismatch", "destination_unverified"}:
             return {"status": "unavailable", "provider_status": status}
         return {"status": "partial", "provider_status": status or "unknown"}
