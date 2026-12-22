@@ -370,7 +370,9 @@ def clean_frame(frame,category):
             if "oyo_review_count_source" in out
             else pd.Series(np.nan, index=out.index)
         )
-        out["review_count"] = site_count.combine_first(oyo_count)
+        # Explicit where() avoids pandas' deprecated empty-Series concat path
+        # while preserving site counts as the preferred source.
+        out["review_count"] = site_count.where(site_count.notna(), oyo_count)
         out["hotel_review_count_source"] = np.select(
             [site_count.notna(), oyo_count.notna()],
             ["site_review_count", "oyo_review_count_source"],
