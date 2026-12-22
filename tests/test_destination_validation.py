@@ -41,6 +41,9 @@ def test_flight_arrival_must_match_goa_airport_candidates():
     assert flight_record_matches_destination(
         {"legs": [{"arrival": {"iata": "GOX"}}]}, "GOI"
     )
+    assert flight_record_matches_destination(
+        {"legs": [{"destination": {"name": "Goa", "country": "India"}}]}, "GOI"
+    )
     assert not flight_record_matches_destination(
         {"legs": [{"destination": {"iata": "GOA", "city": "Genoa"}}]}, "GOI"
     )
