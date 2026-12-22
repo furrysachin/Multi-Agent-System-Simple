@@ -143,3 +143,45 @@ def flight_record_matches_destination(record: Any, destination_iata: str | None)
 
     walk(record)
     return bool(found) and any(code in expected for code in found)
+
+
+
+def city_name_matches(expected: str | None, actual: str | None) -> bool:
+    """Compare provider-returned route cities with the requested city, including Goa aliases."""
+    if not expected or not actual:
+        return False
+    expected_city = _norm((canonicalize_city(expected) or expected).split(",")[0])
+    actual_city = _norm((canonicalize_city(actual) or actual).split(",")[0])
+    if expected_city == "goa":
+        return actual_city in {_norm(name) for name in _GOAN_CITIES}
+    return expected_city == actual_city
+
+
+def route_identity_matches(
+    expected_origin: str | None,
+    expected_destination: str | None,
+    actual_origin: str | None,
+    actual_destination: str | None,
+) -> bool:
+    return (
+        city_name_matches(expected_origin, actual_origin)
+        and city_name_matches(expected_destination, actual_destination)
+    )
+
+
+def station_identity_matches(record: Any, city: str | None) -> bool:
+    """Validate railway station records, including Goa's commonly used station names."""
+    if not city:
+        return False
+    values = _identity_values(record)
+    identity = _norm(" ".join(values))
+    if not identity or re.search(r"\b(genoa|italy|liguria)\b", identity):
+        return False
+    target = _norm((canonicalize_city(city) or city).split(",")[0])
+    if target == "goa":
+        station_names = {
+            "madgaon", "margao", "thivim", "karmali", "vasco da gama",
+            "canacona", "pernem", "sanvordem", "culem", "sankval",
+        }
+        return any(_norm(name) in identity for name in _GOAN_CITIES + tuple(station_names))
+    return target in identity
