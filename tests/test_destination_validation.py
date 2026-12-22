@@ -153,3 +153,29 @@ def test_google_places_adapter_discards_foreign_destination_records(monkeypatch)
     assert result["status"] == "place_results"
     assert [place["name"] for place in result["places"]] == ["Goa Restaurant"]
     assert result["rejected_destination_records"] == 1
+
+
+
+def test_goa_flight_search_falls_back_to_goa_mopa_airport(monkeypatch):
+    from travel_planner import providers
+
+    calls = []
+    monkeypatch.setenv("APISH_API_KEY", "test-key")
+
+    def fake_get(path, params):
+        calls.append(dict(params))
+        if params["destination"] == "GOI":
+            return {"itineraries": [], "credits_used": 1}
+        return {
+            "itineraries": [{"legs": [{"destination": {"iata": "GOX"}}]}],
+            "credits_used": 2,
+            "currency": "INR",
+        }
+
+    monkeypatch.setattr(providers, "_apish_get", fake_get)
+    result = providers.search_public_flight_fares("PNQ", "GOI", "2027-01-05", None, 2)
+    assert [call["destination"] for call in calls] == ["GOI", "GOX"]
+    assert result["status"] == "public_fare_results"
+    assert result["searched_destination"] == "GOX"
+    assert result["api_calls"] == 2
+    assert result["credits_used"] == 3
