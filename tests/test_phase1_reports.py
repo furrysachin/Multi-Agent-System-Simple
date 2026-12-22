@@ -63,6 +63,7 @@ def test_phase1_report_writer_creates_required_markdown_json_and_csv(tmp_path):
     paths = write_phase1_reports(results, tmp_path)
 
     expected = {
+        "baseline_report.md",
         "dataset_quality_report.md",
         "data_cleaning_report.md",
         "leakage_audit.md",
@@ -77,6 +78,9 @@ def test_phase1_report_writer_creates_required_markdown_json_and_csv(tmp_path):
     }
     assert expected.issubset(set(paths))
     assert all(Path(path).exists() for path in paths.values())
+    baseline = (tmp_path / "baseline_report.md").read_text(encoding="utf-8")
+    assert "Phase 1 baseline snapshot" in baseline
+    assert "not a historical pre-change benchmark" in baseline
     evaluation = (tmp_path / "evaluation_report.md").read_text(encoding="utf-8")
     assert "Residual and price-band analysis" in evaluation
     assert "Pune → Goa" in evaluation
