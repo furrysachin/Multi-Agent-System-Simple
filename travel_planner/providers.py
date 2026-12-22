@@ -18,7 +18,7 @@ from typing import Any
 
 import requests
 from dotenv import load_dotenv
-from travel_planner.destinations import canonicalize_city, filter_destination_records, flight_record_matches_destination
+from travel_planner.destinations import canonicalize_city, filter_destination_records, flight_record_matches_destination, station_identity_matches
 
 load_dotenv()
 TIMEOUT = (3.05, 12)
@@ -313,12 +313,17 @@ def search_indian_trains(origin_city: str | None, destination_city: str | None,
         record_call("stations:origin", origin_data)
         destination_data = _apish_get("/indian-rail/v1/stations", {"q": destination_city, "limit": 8, "raw": 0})
         record_call("stations:destination", destination_data)
-        origin_rows = origin_data.get("stations") or []
-        destination_rows = destination_data.get("stations") or []
+        raw_origin_rows = origin_data.get("stations") or []
+        raw_destination_rows = destination_data.get("stations") or []
+        origin_rows = [row for row in raw_origin_rows if station_identity_matches(row, origin_city)]
+        destination_rows = [row for row in raw_destination_rows if station_identity_matches(row, destination_city)]
+        rejected_station_records = (
+            len(raw_origin_rows) - len(origin_rows) + len(raw_destination_rows) - len(destination_rows)
+        )
         if not origin_rows or not destination_rows:
             return {"status": "no_station_match", "provider": "API.SH Indian Railways",
                     "origin_candidates": origin_rows[:5], "destination_candidates": destination_rows[:5],
-                    **usage_fields()}
+                    "rejected_destination_records": rejected_station_records, **usage_fields()}
 
         trains = []
         # A small cross-product handles common multi-terminal cities while bounding API credits.
@@ -339,7 +344,8 @@ def search_indian_trains(origin_city: str | None, destination_city: str | None,
         return {"status": "schedule_results" if trains else "no_trains_found",
                 "provider": "API.SH Indian Railways", "origin": origin_city,
                 "destination": destination_city, "date": departure_date,
-                "trains": trains[:15], "retrieved_at": datetime.now(timezone.utc).isoformat(),
+                "trains": trains[:15], "rejected_destination_records": rejected_station_records,
+                "retrieved_at": datetime.now(timezone.utc).isoformat(),
                 **usage_fields(), "provider_errors": provider_errors,
                 "note": "Public timetable and indicative fare data only. Not seat availability, confirmed fare, PNR or ticket booking. Verify on IRCTC/authorized seller before purchase."}
     except (requests.RequestException, ValueError, KeyError) as exc:
