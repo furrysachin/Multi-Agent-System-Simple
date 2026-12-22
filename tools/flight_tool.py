@@ -356,11 +356,7 @@ def parse_route(query: str):
             if dep_iata or arr_iata:
                 return dep_iata, arr_iata
 
-    # Explicit IATA route, e.g. PNQ to GOI, after city-name route parsing.
-    codes = re.findall(r"\b[A-Z]{3}\b", q)
-    if len(codes) >= 2 and codes[0] in AIRPORTS and codes[1] in AIRPORTS:
-        return codes[0], codes[1]
-
+    # Reverse natural-language route, e.g. "flights to Tokyo from Pune".
     match = re.search(
         r"\bto\s+(.+?)\s+\bfrom\s+(.+?)(?:\s+(?:on|for|under|including|with|in|at)\b|[.!?]|$)",
         q_lower,
@@ -368,6 +364,11 @@ def parse_route(query: str):
     if match:
         dest_text, origin_text = match.groups()
         return resolve_location_to_iata(origin_text), resolve_location_to_iata(dest_text)
+
+    # Explicit IATA route, e.g. PNQ to GOI, after natural-language routes.
+    codes = re.findall(r"\b[A-Z]{3}\b", q)
+    if len(codes) >= 2 and codes[0] in AIRPORTS and codes[1] in AIRPORTS:
+        return codes[0], codes[1]
 
     match = re.search(r"\bfrom\s+(.+?)(?:[.!?]|$)", q_lower)
     if match:
