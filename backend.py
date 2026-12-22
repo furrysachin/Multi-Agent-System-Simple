@@ -541,6 +541,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     """Yield stage updates, LLM token chunks and final usage metrics over SSE."""
     started_at = time.perf_counter()
     provider_context: dict = {}
+    request_context: dict = {}
     llm_usage: dict = {}
     llm_calls = 0
     user_input = user_input.strip()
@@ -584,6 +585,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         if mode == "updates" and isinstance(chunk, dict):
             completed.update(chunk.keys())
             for node, node_update in chunk.items():
+                if node == "request_analyzer":
+                    request_context = node_update.get("request_context", {})
                 if node == "free_provider_agent":
                     provider_context = node_update.get("live_provider_context", {})
                 agent_statuses.update(node_update.get("agent_statuses") or {})
@@ -626,6 +629,13 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "place_cards": _place_cards_from_provider_context(provider_context),
         "map_points": [{"name": p["name"], "latitude": p["latitude"], "longitude": p["longitude"], "category": p["category"], "directions_url": p["directions_url"]} for p in _place_cards_from_provider_context(provider_context) if p.get("latitude") is not None and p.get("longitude") is not None],
         "road_route": provider_context.get("road_route", {}),
+        "budget_snapshot": ({
+            "total_budget": request_context.get("budget_amount"),
+            "currency": request_context.get("budget_currency") or "INR",
+            "travelers": request_context.get("travelers", 1),
+            "evidence_status": "budget_cap_only",
+            "note": "Provider-verified itemized costs are incomplete. No actual spend or remaining balance is claimed.",
+        } if request_context.get("budget_amount") is not None else None),
         "agent_statuses": agent_statuses,
         "metrics": {
             **provider_usage,
