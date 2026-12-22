@@ -139,3 +139,33 @@ def test_budget_counts_one_way_flight_group_quote_but_not_unsplittable_round_tri
         }
     })
     assert round_trip == []
+
+
+def test_provider_failure_does_not_discard_other_provider_results(monkeypatch):
+    from travel_planner import providers
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("flight provider temporarily unavailable")
+
+    monkeypatch.setattr(providers, "search_public_flight_fares", fail)
+    monkeypatch.setattr(
+        providers, "search_public_hotel_offers",
+        lambda *args, **kwargs: {"status": "public_hotel_results", "hotels": [{"name": "Beach Hotel"}]},
+    )
+    monkeypatch.setattr(providers, "search_indian_trains", lambda *args, **kwargs: {"status": "no_trains_found"})
+    monkeypatch.setattr(providers, "get_weather", lambda *args, **kwargs: {"status": "unavailable"})
+    monkeypatch.setattr(providers, "get_road_route", lambda *args, **kwargs: {"status": "unavailable"})
+    monkeypatch.setattr(providers, "get_google_maps_route", lambda *args, **kwargs: {"status": "unavailable"})
+    monkeypatch.setattr(providers, "search_google_maps_places", lambda *args, **kwargs: {"status": "no_places_found"})
+    monkeypatch.setattr(providers, "get_places", lambda *args, **kwargs: {"status": "not_configured"})
+    monkeypatch.setattr(providers, "search_amadeus_test_fares", lambda *args, **kwargs: {"status": "not_configured"})
+    monkeypatch.setattr(providers, "search_amadeus_test_hotels", lambda *args, **kwargs: {"status": "not_configured"})
+
+    result = providers.collect_free_travel_context(
+        origin="Pune", destination="Goa, India", departure_date="2027-01-05",
+        travelers=2, origin_iata="PNQ", destination_iata="GOI",
+        return_date="2027-01-10",
+    )
+
+    assert result["public_flight_fares"]["status"] == "provider_error"
+    assert result["public_hotel_offers"]["status"] == "public_hotel_results"
