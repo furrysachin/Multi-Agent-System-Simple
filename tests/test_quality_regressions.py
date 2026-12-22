@@ -28,3 +28,9 @@ def test_incomplete_itinerary_reports_missing_days():
 def test_complete_six_day_itinerary_passes_completeness_check():
     answer = "\n".join(f"### Day {day} — date" for day in range(1, 7))
     assert missing_itinerary_days(answer, 6) == []
+
+
+
+def test_plain_budget_line_and_excluded_foreign_quote_are_not_price_warnings():
+    answer = "Budget: ₹25,000\nExcluded Genoa quote: ₹8,000\nHotel nightly price: ₹4,500"
+    assert find_unsupported_prices(answer, "No matching provider prices.") == ["₹4,500"]
