@@ -88,12 +88,11 @@ def test_model_selection_fits_encoder_without_test_only_categories():
     assert "price_band_metrics" in details
     assert "group_metrics" in details
     assert len(details["actual_vs_predicted_sample"]) <= 200
-    cuisine_categories = set(
-        result["price_model"]["encoder"].categories_[
-            result["price_model"]["feature_columns"].index("cuisines")
-        ]
-    )
-    assert "test-only-cuisine" not in cuisine_categories
+    encoded_names = result["price_model"]["encoder"].get_feature_names_out().tolist()
+    assert not any("test-only-cuisine" in name for name in encoded_names)
+    assert "rating" in result["price_model"]["numeric_feature_columns"]
+    assert "review_count" in result["price_model"]["numeric_feature_columns"]
+    assert "cuisines" in result["price_model"]["categorical_feature_columns"]
 
 
 def test_small_price_target_set_is_explicitly_not_trainable():
@@ -244,3 +243,35 @@ def test_flight_grouped_split_keeps_directional_routes_disjoint():
     assert train_routes.isdisjoint(test_routes)
     assert validation_routes.isdisjoint(test_routes)
 
+
+
+
+def test_numeric_features_remain_continuous_and_unknown_categories_are_safe():
+    from travel_planner.model_training import prepare_price_features, _build_preprocessor
+
+    train = pd.DataFrame({
+        "rating": [3.1, 3.5, 4.0, 4.5],
+        "review_count": [10, 50, 120, 300],
+        "city": ["Pune", "Pune", "Mumbai", "Mumbai"],
+    })
+    numeric = ["rating", "review_count"]
+    categorical = ["city"]
+    preprocessor = _build_preprocessor(numeric, categorical)
+    encoded = preprocessor.fit_transform(
+        prepare_price_features(train, numeric, categorical)
+    )
+
+    inference = pd.DataFrame({
+        "rating": ["4.25"],
+        "review_count": ["180"],
+        "city": ["Nashik"],
+    })
+    transformed = preprocessor.transform(
+        prepare_price_features(inference, numeric, categorical)
+    )
+
+    assert transformed.shape[1] == encoded.shape[1]
+    names = preprocessor.get_feature_names_out().tolist()
+    assert any(name.startswith("numeric__") for name in names)
+    assert not any("Nashik" in name for name in names)
+    assert np.isfinite(transformed.toarray() if hasattr(transformed, "toarray") else transformed).all()
