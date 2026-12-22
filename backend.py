@@ -71,6 +71,8 @@ class TravelState(TypedDict, total=False):
     live_provider_context: dict
     final_answer: str
     verification_warnings: list[str]
+    itinerary_missing_days: list[int]
+    itinerary_complete: bool
     llm_calls: int
     llm_usage: dict
     agent_statuses: Annotated[dict, operator.or_]
