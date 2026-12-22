@@ -4,7 +4,6 @@ Only explicit numeric provider prices are converted to cost lines. Price levels,
 search snippets and model-generated estimates are never treated as quotes.
 """
 from collections import defaultdict
-from datetime import date
 import re
 from typing import Any
 
@@ -93,6 +92,21 @@ def _append_cost(
 def extract_provider_cost_lines(provider_context: dict[str, Any]) -> list[CostLine]:
     """Extract only numeric BusPlease, Indian Rail and hotel provider prices."""
     costs: list[CostLine] = []
+    # A one-way flight offer can be counted as an outbound group quote because
+    # the provider request includes the requested adult count. Round-trip offers
+    # are intentionally excluded: their total cannot safely be split by leg.
+    flights = provider_context.get("public_flight_fares") or {}
+    if flights.get("status") == "public_fare_results" and not flights.get("return_date"):
+        for offer in flights.get("flights") or []:
+            if not isinstance(offer, dict):
+                continue
+            _append_cost(
+                costs, offer, category="outbound_transport",
+                description=f"One-way flight offer — {offer.get('airline') or offer.get('carrier') or 'Skyscanner'}",
+                price_keys=("total_price", "price", "amount"),
+                scope="group",
+            )
+
     for payload_key, category in (
         ("busplease_buses", "outbound_transport"),
         ("busplease_return_buses", "return_transport"),
