@@ -132,3 +132,20 @@ def test_goa_train_station_names_are_accepted_but_genoa_is_rejected():
 def test_bus_route_identity_rejects_genoa_as_goa():
     assert route_identity_matches("Pune", "Goa, India", "Pune", "Goa")
     assert not route_identity_matches("Pune", "Goa, India", "Pune", "Genoa, Italy")
+
+
+
+def test_google_places_adapter_discards_foreign_destination_records(monkeypatch):
+    from travel_planner import providers
+
+    monkeypatch.setenv("APISH_API_KEY", "test-key")
+    monkeypatch.setattr(providers, "_apish_get", lambda *args, **kwargs: {
+        "places": [
+            {"name": "Wrong Restaurant", "address": "Genoa, Italy"},
+            {"name": "Goa Restaurant", "address": "Panaji, Goa, India"},
+        ]
+    })
+    result = providers.search_google_maps_places("Goa", "restaurants")
+    assert result["status"] == "place_results"
+    assert [place["name"] for place in result["places"]] == ["Goa Restaurant"]
+    assert result["rejected_destination_records"] == 1
