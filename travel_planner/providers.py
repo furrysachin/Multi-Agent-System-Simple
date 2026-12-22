@@ -18,6 +18,7 @@ from typing import Any
 
 import requests
 from dotenv import load_dotenv
+from travel_planner.destinations import canonicalize_city, filter_destination_records, flight_record_matches_destination
 
 load_dotenv()
 TIMEOUT = (3.05, 12)
@@ -35,12 +36,19 @@ def _get(url: str, params: dict | None = None) -> dict:
 
 @lru_cache(maxsize=128)
 def geocode_city(city: str) -> tuple[float, float, str] | None:
-    """Open-Meteo geocoder; cache avoids repeat lookups."""
+    """Geocode a city with country constraints for ambiguous Indian destinations."""
     if not city or city.lower() in {"not supplied", "unknown"}:
         return None
-    data = _get("https://geocoding-api.open-meteo.com/v1/search",
-                {"name": city, "count": 1, "language": "en", "format": "json"})
+    canonical = canonicalize_city(city) or city
+    city_name, _, country_name = canonical.partition(",")
+    params = {"name": city_name.strip(), "count": 10 if country_name else 1,
+              "language": "en", "format": "json"}
+    if country_name.strip().casefold() == "india":
+        params["countryCode"] = "IN"
+    data = _get("https://geocoding-api.open-meteo.com/v1/search", params)
     rows = data.get("results") or []
+    if country_name.strip().casefold() == "india":
+        rows = [row for row in rows if str(row.get("country_code", "")).upper() == "IN"]
     if not rows:
         return None
     item = rows[0]
@@ -159,13 +167,16 @@ def search_google_maps_places(destination: str, category: str, limit: int = 8) -
     if not os.getenv("APISH_API_KEY"):
         return {"status": "not_configured", "provider": "API.SH Google Maps",
                 "reason": "Set APISH_API_KEY to enable local business search."}
+    destination = canonicalize_city(destination) or destination
     data = _apish_get("/google-maps/v1/search", {
         "q": f"{category} in {destination}", "limit": max(1, min(limit, 20)),
         "gl": "IN", "hl": "en", "raw": 0,
     })
-    places = data.get("places") or []
-    return {"status": "place_results" if places else "no_places_found",
-            "provider": "API.SH Google Maps", "destination": destination,
+    raw_places = data.get("places") or []
+    places, rejected = filter_destination_records(raw_places, destination)
+    status = "place_results" if places else ("destination_mismatch" if rejected else "no_places_found")
+    return {"status": status, "provider": "API.SH Google Maps", "destination": destination,
+            "rejected_destination_records": rejected,
             "category": category, "places": places[:limit],
             "cached": data.get("cached"), "source_fetched_at": data.get("fetched_at"),
             "credits_used": data.get("credits_used"),
@@ -212,10 +223,15 @@ def search_public_flight_fares(origin_iata: str | None, destination_iata: str | 
     if return_date:
         params["return_date"] = return_date
     data = _apish_get("/skyscanner/v1/flights", params)
-    flights = data.get("itineraries") or []
-    return {"status": "public_fare_results" if flights else "no_fares_found",
+    raw_flights = data.get("itineraries") or []
+    flights = [item for item in raw_flights
+               if flight_record_matches_destination(item, destination_iata)]
+    rejected = len(raw_flights) - len(flights)
+    status = "public_fare_results" if flights else ("destination_unverified" if rejected or raw_flights else "no_fares_found")
+    return {"status": status,
             "provider": "API.SH Skyscanner Flights", "origin": origin_iata,
-            "destination": destination_iata, "departure_date": departure_date,
+            "destination": destination_iata, "rejected_destination_records": rejected,
+            "departure_date": departure_date,
             "return_date": return_date, "currency": data.get("currency", "INR"),
             "search_complete": data.get("complete"), "flights": flights[:12],
             "cached": data.get("cached"), "source_fetched_at": data.get("fetched_at"),
@@ -233,6 +249,7 @@ def search_public_hotel_offers(destination: str, check_in: str | None, check_out
     if not os.getenv("APISH_API_KEY"):
         return {"status": "not_configured", "provider": "API.SH Skyscanner Hotels",
                 "reason": "Set APISH_API_KEY; free account includes 1,000 monthly credits."}
+    destination = canonicalize_city(destination) or destination
     room_count = max(1, min(8, rooms if rooms > 1 else (adults + 1) // 2))
     adults_per_room = max(1, min(14, (adults + room_count - 1) // room_count))
     data = _apish_get("/skyscanner/v1/hotels", {
@@ -241,9 +258,12 @@ def search_public_hotel_offers(destination: str, check_in: str | None, check_out
         "sort": "price", "price_type": "total", "market": "IN", "currency": "INR",
         "limit": 12, "raw": 0,
     })
-    hotels = data.get("hotels") or []
-    return {"status": "public_hotel_results" if hotels else "no_hotels_found",
+    raw_hotels = data.get("hotels") or []
+    hotels, rejected = filter_destination_records(raw_hotels, destination)
+    status = "public_hotel_results" if hotels else ("destination_mismatch" if rejected else "no_hotels_found")
+    return {"status": status,
             "provider": "API.SH Skyscanner Hotels", "destination": destination,
+            "rejected_destination_records": rejected,
             "check_in": check_in, "check_out": check_out,
             "rooms_requested": room_count, "adults_per_room": adults_per_room,
             "currency": data.get("currency", "INR"), "median_price": data.get("median_price"), "hotels": hotels[:12],
