@@ -763,18 +763,29 @@ def train_category(category):
     metadata = training.get("training_metadata") or {}
     bundle = {
         "category": category,
-        "schema_version": 1,
+        "schema_version": 2,
         "vectorizer": None,
         "ranker": None,
         "rows": len(frame),
         "price_model": price_model,
         "metadata": {
-            "schema_version": 1,
-            "model_version": "1.0.0",
+            "schema_version": 2,
+            "model_version": "1.1.0",
             "category": category,
             "dataset_fingerprint_sha256": dataset_fingerprint,
-            "training_timestamp_utc": metadata.get("training_timestamp_utc"),
+            "training_timestamp_utc": (
+                metadata.get("training_timestamp_utc")
+                or pd.Timestamp.now(tz="UTC").isoformat()
+            ),
+            "target_column": metadata.get("target_column"),
             "feature_schema": metadata.get("feature_columns", []),
+            "retrieval_schema": {
+                "schema_version": 1,
+                "text_column": "search_text",
+                "vectorizer": "TfidfVectorizer",
+                "ngram_range": [1, 2],
+                "max_features": 30000,
+            },
             "training_metadata": metadata,
         },
     }
@@ -842,8 +853,22 @@ def _load_model(category):
     if bundle.get("vectorizer") is None or bundle.get("ranker") is None:
         raise ValueError("Model artifact is missing its retrieval components.")
     metadata = bundle.get("metadata")
-    if not isinstance(metadata, dict) or metadata.get("schema_version") != 1:
+    if (
+        bundle.get("schema_version") != 2
+        or not isinstance(metadata, dict)
+        or metadata.get("schema_version") != 2
+    ):
         raise ValueError("Model artifact is missing a supported metadata schema.")
+    retrieval_schema = metadata.get("retrieval_schema")
+    if (
+        not isinstance(retrieval_schema, dict)
+        or retrieval_schema.get("schema_version") != 1
+        or retrieval_schema.get("text_column") != "search_text"
+        or retrieval_schema.get("vectorizer") != "TfidfVectorizer"
+    ):
+        raise ValueError("Model artifact retrieval feature schema is incompatible.")
+    if not metadata.get("training_timestamp_utc"):
+        raise ValueError("Model artifact training timestamp is missing.")
     if metadata.get("category") != category:
         raise ValueError("Model artifact metadata category is incompatible.")
     fingerprint = metadata.get("dataset_fingerprint_sha256")
