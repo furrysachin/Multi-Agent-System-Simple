@@ -183,7 +183,7 @@ def search_google_maps_places(destination: str, category: str, limit: int = 8) -
             "rejected_destination_records": rejected,
             "category": category, "places": places[:limit],
             "cached": data.get("cached"), "source_fetched_at": data.get("fetched_at"),
-            "api_calls": api_calls, "credits_used": credits_used,
+            "credits_used": data.get("credits_used"),
             "retrieved_at": datetime.now(timezone.utc).isoformat(),
             "note": "Public Google Maps listing data. Ratings/review counts are provider-reported; verify current hours, menu, prices and availability before visiting."}
 
@@ -269,7 +269,7 @@ def search_public_flight_fares(origin_iata: str | None, destination_iata: str | 
             "return_date": return_date, "currency": data.get("currency", "INR"),
             "search_complete": data.get("complete"), "flights": flights[:12],
             "cached": data.get("cached"), "source_fetched_at": data.get("fetched_at"),
-            "credits_used": data.get("credits_used"),
+            "api_calls": api_calls, "credits_used": credits_used,
             "retrieved_at": datetime.now(timezone.utc).isoformat(),
             "note": "Public Skyscanner search results in India market. Goa searches use GOI first and GOX as a fallback; quote age is provided per booking-site offer. Prices and seats can change. Not a ticket hold, guarantee or booking. Recheck with airline/seller before purchase."}
 
