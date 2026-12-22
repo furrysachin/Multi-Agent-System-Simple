@@ -791,6 +791,13 @@ def train_category(category):
     joblib.dump(bundle, MODELS / f"{category}.joblib", compress=3)
     _load_processed.cache_clear()
     _load_model.cache_clear()
+    # Validate the serialized artifact against the persisted dataset immediately.
+    # This catches schema/fingerprint incompatibilities during training, not later
+    # when a user request reaches the runtime recommendation path.
+    validated_bundle = _load_model(category)
+    validated_frame = _load_processed(category)
+    if int(validated_bundle.get("rows", -1)) != len(validated_frame):
+        raise ValueError(f"{category} artifact row count does not match its processed dataset.")
     return {
         "category": category,
         "status": "trained",
