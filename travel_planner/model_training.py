@@ -20,7 +20,7 @@ from sklearn.model_selection import GroupShuffleSplit
 from sklearn.compose import ColumnTransformer, TransformedTargetRegressor
 from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.preprocessing import OneHotEncoder, QuantileTransformer
 from travel_planner.date_utils import parse_travel_dates
 
 RANDOM_STATE = 42
@@ -65,7 +65,10 @@ def _build_preprocessor(
             "numeric",
             Pipeline([
                 ("imputer", SimpleImputer(strategy="median", keep_empty_features=True)),
-                ("scaler", StandardScaler(with_mean=False)),
+                ("scaler", QuantileTransformer(
+                    n_quantiles=100, output_distribution="normal",
+                    subsample=100_000, random_state=RANDOM_STATE,
+                )),
             ]),
             numeric_columns,
         ))
@@ -399,7 +402,6 @@ def train_price_model(
     numeric_columns = [
         column for column in feature_columns
         if column in NUMERIC_FEATURE_COLUMNS
-        or pd.api.types.is_numeric_dtype(eligible[column].dtype)
     ]
     categorical_columns = [
         column for column in feature_columns if column not in numeric_columns
