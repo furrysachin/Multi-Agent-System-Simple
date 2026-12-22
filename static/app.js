@@ -69,11 +69,37 @@ function renderBudgetCard(container, budget) {
   travelersValue.textContent = String(budget.travelers || 1);
   travelers.append(travelersLabel, travelersValue);
   grid.append(amount, travelers);
+
+  const money = (value) => new Intl.NumberFormat('en-IN', {
+    style: 'currency', currency: currencyCode, maximumFractionDigits: 0
+  }).format(Number(value));
+  if (budget.known_group_cost !== null && budget.known_group_cost !== undefined) {
+    const known = document.createElement('div');
+    known.className = 'budget-summary-item';
+    const knownLabel = document.createElement('span');
+    knownLabel.textContent = 'Known provider quotes · group';
+    const knownValue = document.createElement('strong');
+    knownValue.textContent = money(budget.known_group_cost);
+    known.append(knownLabel, knownValue);
+    grid.append(known);
+  }
+  if (budget.remaining !== null && budget.remaining !== undefined && budget.complete === true) {
+    const remaining = document.createElement('div');
+    remaining.className = 'budget-summary-item';
+    const remainingLabel = document.createElement('span');
+    remainingLabel.textContent = 'Remaining · verified categories';
+    const remainingValue = document.createElement('strong');
+    remainingValue.textContent = money(budget.remaining);
+    remaining.append(remainingLabel, remainingValue);
+    grid.append(remaining);
+  }
   section.append(grid);
 
   const note = document.createElement('p');
   note.className = 'budget-summary-note';
-  note.textContent = budget.note || 'This is your stated budget cap, not a confirmed trip quote.';
+  const missing = Array.isArray(budget.missing_categories) ? budget.missing_categories : [];
+  note.textContent = (budget.note || 'This is your stated budget cap, not a confirmed trip quote.') +
+    (missing.length ? ' Missing price categories: ' + missing.join(', ').replaceAll('_', ' ') + '.' : '');
   section.append(note);
   container.append(section);
 }
