@@ -41,6 +41,15 @@ def test_category_model_trains_and_returns_only_dataset_rows(tmp_path, monkeypat
     assert all(row["source"] == "local_dataset" for row in result["items"])
     assert all(row["price_type"] == "historical_dataset_value" for row in result["items"])
 
+    import joblib
+    bundle = joblib.load(models / "hotels.joblib")
+    assert bundle["schema_version"] == 2
+    assert bundle["metadata"]["schema_version"] == 2
+    assert bundle["metadata"]["model_version"] == "1.1.0"
+    assert bundle["metadata"]["training_timestamp_utc"]
+    assert bundle["metadata"]["dataset_fingerprint_sha256"]
+    assert bundle["metadata"]["retrieval_schema"]["text_column"] == "search_text"
+
 
 def test_food_dataset_keeps_india_only_and_drops_reviewer_personal_fields():
     source = pd.DataFrame([
