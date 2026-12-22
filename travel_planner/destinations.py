@@ -114,3 +114,28 @@ def filter_destination_records(records: list[Any], destination: str | None) -> t
         else:
             rejected += 1
     return accepted, rejected
+
+
+
+def flight_record_matches_destination(record: Any, destination_iata: str | None) -> bool:
+    """Require an explicit matching arrival/destination airport code in a flight offer."""
+    if not destination_iata:
+        return False
+    expected = set(preferred_airport_codes("Goa") if destination_iata.upper() == "GOI" else (destination_iata.upper(),))
+    found: list[str] = []
+
+    def walk(value: Any, key_context: str = "") -> None:
+        if isinstance(value, dict):
+            for key, child in value.items():
+                key_text = str(key).casefold()
+                if isinstance(child, str) and any(token in key_text for token in ("destination", "arrival", "to")):
+                    if re.fullmatch(r"[A-Za-z]{3}", child.strip()):
+                        found.append(child.strip().upper())
+                else:
+                    walk(child, key_text)
+        elif isinstance(value, list):
+            for child in value:
+                walk(child, key_context)
+
+    walk(record)
+    return bool(found) and any(code in expected for code in found)
