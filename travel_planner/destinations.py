@@ -174,6 +174,8 @@ def station_identity_matches(record: Any, city: str | None) -> bool:
     if not city:
         return False
     values = _identity_values(record)
+    if isinstance(record, dict):
+        values.extend(str(record[key]) for key in ("name", "station", "station_name", "stationName") if record.get(key))
     identity = _norm(" ".join(values))
     if not identity or re.search(r"\b(genoa|italy|liguria)\b", identity):
         return False
