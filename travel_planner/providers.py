@@ -377,9 +377,13 @@ def search_amadeus_test_hotels(city_code: str | None, check_in: str | None,
                                   "checkInDate": check_in, "checkOutDate": check_out,
                                   "roomQuantity": 1}, timeout=TIMEOUT)
     offers_response.raise_for_status()
-    offers = offers_response.json().get("data", [])
-    return {"status": "test_offers" if offers else "no_test_offers",
+    raw_offers = offers_response.json().get("data", [])
+    destination_name = "Goa, India" if city_code.upper() in {"GOI", "GOX"} else city_code
+    offers, rejected = filter_destination_records(raw_offers, destination_name)
+    status = "test_offers" if offers else ("destination_mismatch" if rejected else "no_test_offers")
+    return {"status": status,
             "provider": "Amadeus Hotel TEST", "city_code": city_code,
+            "rejected_destination_records": rejected,
             "hotels": offers, "retrieved_at": datetime.now(timezone.utc).isoformat(),
             "note": "TEST environment only; limited/cached test inventory, not a live production quote or confirmed room. Verify before relying on any price."}
 
