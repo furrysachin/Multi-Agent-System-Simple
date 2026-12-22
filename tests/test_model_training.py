@@ -257,7 +257,7 @@ def test_numeric_features_remain_continuous_and_unknown_categories_are_safe():
     })
     numeric = ["rating", "review_count"]
     categorical = ["city"]
-    preprocessor = _build_preprocessor(numeric, categorical)
+    preprocessor = _build_preprocessor(numeric, categorical, n_samples=len(train))
     encoded = preprocessor.fit_transform(
         prepare_price_features(train, numeric, categorical)
     )
