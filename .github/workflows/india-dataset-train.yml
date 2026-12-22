@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - feat/india-only-travel-ai-v2
+      - phase2/price-model-quality
 
 permissions:
   contents: read
