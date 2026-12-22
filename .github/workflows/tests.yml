@@ -26,5 +26,22 @@ jobs:
           node-version: "20"
       - name: Check frontend JavaScript syntax
         run: node --check static/app.js
+      - name: Build Docker image
+        run: docker build --pull --tag travel-assistant:ci .
+      - name: Run Docker health smoke test
+        shell: bash
+        run: |
+          docker run --detach --name travel-assistant-ci --publish 8000:8000 travel-assistant:ci
+          for attempt in {1..20}; do
+            if curl --fail --silent http://127.0.0.1:8000/health; then
+              echo "Docker container health check passed."
+              docker rm --force travel-assistant-ci
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs travel-assistant-ci
+          docker rm --force travel-assistant-ci
+          exit 1
       - name: Run regression tests
         run: pytest -q
