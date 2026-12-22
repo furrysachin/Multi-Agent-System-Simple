@@ -454,6 +454,8 @@ def _initial_state(user_input: str):
         "live_provider_context": {},
         "final_answer": "",
         "verification_warnings": [],
+        "itinerary_missing_days": [],
+        "itinerary_complete": False,
         "llm_calls": 0,
         "agent_statuses": {},
     }
@@ -487,6 +489,8 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
         "budget_results": result.get("budget_results", ""),
         "live_provider_context": result.get("live_provider_context", {}),
         "verification_warnings": result.get("verification_warnings", []),
+        "itinerary_missing_days": result.get("itinerary_missing_days", []),
+        "itinerary_complete": result.get("itinerary_complete", False),
         "llm_calls": result.get("llm_calls", 0),
         "agent_statuses": result.get("agent_statuses", {}),
     }
