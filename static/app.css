@@ -169,6 +169,17 @@ textarea::placeholder { color: #a1a7a1; }
   animation: pulse 1s ease-in-out infinite;
 }
 
+.agent-status-results { margin-top: 18px; padding: 12px 14px; border: 1px solid #e3e9e3; border-radius: 12px; background: #fff; }
+.agent-status-results > h3 { margin: 0 0 9px; color: #26352b; font: 700 14px 'Manrope', sans-serif; }
+.agent-status-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 14px; margin: 0; padding: 0; list-style: none; }
+.agent-status-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; color: #68736a; font-size: 10px; }
+.agent-status-list li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-status-value { flex: 0 0 auto; padding: 3px 7px; border-radius: 20px; color: #59645b; background: #f0f2ef; font-size: 9px; font-weight: 700; text-transform: uppercase; }
+.agent-status-value.status-success { color: #286344; background: #eaf4ed; }
+.agent-status-value.status-partial, .agent-status-value.status-timeout { color: #8a6428; background: #fbf2df; }
+.agent-status-value.status-error, .agent-status-value.status-unavailable { color: #865b58; background: #f6eceb; }
+@media (max-width: 560px) { .agent-status-list { grid-template-columns: 1fr; } }
+
 .budget-summary { margin-top: 20px; padding: 14px; border: 1px solid #e3e9e3; border-radius: 12px; background: #f8faf7; }
 .budget-summary > h3 { margin: 0 0 10px; color: #26352b; font: 700 16px 'Manrope', sans-serif; }
 .budget-summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
