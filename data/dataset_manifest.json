@@ -1,11 +1,12 @@
 {
   "hotels": {
     "kaggle": "PromptCloudHQ/hotels-on-goibibo",
-    "description": "Goibibo 4,000 Indian hotel listings with location, coordinates, facilities and ratings, plus OYO hotel price/rating sample and Google Indian Hotel Data 2023 (1,101 hotels across 51 cities with prices, ratings, locations and amenities).",
-    "price": "Historical scraped/snapshot prices from OYO and Google Indian Hotel Data 2023; no exact-date room availability.",
+    "description": "Goibibo 4,000 Indian hotel listings with location, coordinates, facilities and ratings, plus OYO hotel price/rating sample, Google Indian Hotel Data 2023 and MakeMyTrip city-wise hotel listings with historical nightly prices, star category and ratings.",
+    "price": "Historical scraped/snapshot prices from OYO, Google Indian Hotel Data 2023 and MakeMyTrip; no exact-date room availability.",
     "additional_kaggle": [
       "jiscecseaiml/oyo-hotel-dataset",
-      "alvinmanojalex/google-indian-hotel-data"
+      "alvinmanojalex/google-indian-hotel-data",
+      "andrewgeorgeissac/hotel-price-data-of-cities-in-india-makemytrip"
     ],
     "image_semantics": "These sources do not guarantee direct image URLs; render photos only if a downloaded source field contains a valid image URL."
   },
