@@ -61,3 +61,60 @@ def test_compact_inclusive_date_range_extracts_both_dates():
 def test_reverse_route_and_destination_only_prompt_are_not_misparsed():
     assert parse_route("Find flights to Tokyo from Pune") == ("PNQ", "NRT")
     assert extract_city_route("Plan a trip to Goa") is None
+
+
+
+def test_skyscanner_flight_adapter_rejects_wrong_arrival_airport(monkeypatch):
+    from travel_planner import providers
+
+    monkeypatch.setenv("APISH_API_KEY", "test-key")
+    monkeypatch.setattr(providers, "_apish_get", lambda *args, **kwargs: {
+        "itineraries": [
+            {"legs": [{"destination": {"iata": "GOA", "city": "Genoa"}}]},
+            {"legs": [{"destination": {"iata": "GOI", "city": "Goa"}}]},
+        ],
+        "currency": "INR",
+    })
+    result = providers.search_public_flight_fares("PNQ", "GOI", "2027-01-05", None, 2)
+    assert result["status"] == "public_fare_results"
+    assert len(result["flights"]) == 1
+    assert result["flights"][0]["legs"][0]["destination"]["iata"] == "GOI"
+    assert result["rejected_destination_records"] == 1
+
+
+def test_hotel_adapter_rejects_genoa_address(monkeypatch):
+    from travel_planner import providers
+
+    monkeypatch.setenv("APISH_API_KEY", "test-key")
+    monkeypatch.setattr(providers, "_apish_get", lambda *args, **kwargs: {
+        "hotels": [
+            {"name": "Wrong Hotel", "address": "Genoa, Liguria, Italy"},
+            {"name": "Goa Hotel", "address": "Calangute, Goa, India"},
+        ],
+        "currency": "INR",
+    })
+    result = providers.search_public_hotel_offers("Goa", "2027-01-05", "2027-01-10", 2)
+    assert result["status"] == "public_hotel_results"
+    assert [hotel["name"] for hotel in result["hotels"]] == ["Goa Hotel"]
+    assert result["rejected_destination_records"] == 1
+
+
+def test_goa_geocoding_is_constrained_to_india(monkeypatch):
+    from travel_planner import providers
+
+    captured = {}
+
+    def fake_get(url, params):
+        captured.update(params)
+        return {"results": [
+            {"name": "Genoa", "country": "Italy", "country_code": "IT", "latitude": 44.4, "longitude": 8.9},
+            {"name": "Goa", "country": "India", "country_code": "IN", "latitude": 15.5, "longitude": 73.8},
+        ]}
+
+    monkeypatch.setattr(providers, "_get", fake_get)
+    providers.geocode_city.cache_clear()
+    location = providers.geocode_city("Goa")
+    providers.geocode_city.cache_clear()
+    assert captured["countryCode"] == "IN"
+    assert location is not None
+    assert "Goa" in location[2]
