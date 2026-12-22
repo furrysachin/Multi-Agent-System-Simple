@@ -88,3 +88,21 @@ def test_mismatched_provider_route_is_rejected(monkeypatch):
     result = busplease.search_buses("Pune", "Goa", "2027-01-05")
     assert result["status"] == "destination_mismatch"
     assert result["buses"] == []
+
+
+
+def test_individual_bus_with_wrong_destination_is_discarded(monkeypatch):
+    monkeypatch.setattr(busplease, "_call_search_buses", lambda args: {
+        "structuredContent": {
+            "from": "Pune",
+            "to": "Goa",
+            "buses": [
+                {"operator": "Correct route"},
+                {"operator": "Wrong route", "from": "Pune", "to": "Genoa, Italy"},
+            ],
+        }
+    })
+    result = busplease.search_buses("Pune", "Goa", "2027-01-05")
+    assert result["status"] == "bus_results"
+    assert [bus["operator"] for bus in result["buses"]] == ["Correct route"]
+    assert result["rejected_destination_records"] == 1
