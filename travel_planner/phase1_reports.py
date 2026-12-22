@@ -31,6 +31,14 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
         "| Category | Input rows | Output rows | Missing names removed | Country-filtered rows | Duplicate rows removed | Price outliers flagged | Price model status |",
         "|---|---:|---:|---:|---:|---:|---:|---|",
     ]
+    baseline_lines = [
+        "# Phase 1 baseline snapshot",
+        "",
+        "This is the reproducible baseline snapshot for the current downloaded India-only source datasets and current pipeline revision. It is not a historical pre-change benchmark: the older pipeline did not use the same cleaner and split definitions, so cross-version metric deltas are not directly comparable.",
+        "",
+        "| Category | Loader rows | Cleaned rows | Valid positive price targets | Selected model | Test MAE | Test RMSE | Test R² | Test WAPE % | Status |",
+        "|---|---:|---:|---:|---|---:|---:|---:|---:|---|",
+    ]
     comparison_lines = ["# Model comparison", ""]
     evaluation_lines = [
         "# Untouched test evaluation", "",
@@ -62,6 +70,17 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
             f"| {category} | {clean.get('input_rows', '—')} | {n} | "
             f"{clean.get('missing_names_removed', 0)} | {clean.get('country_filter_removed', 0)} | "
             f"{clean.get('duplicates_removed', 0)} | {clean.get('price_outliers_flagged', 0)} | "
+            f"{row.get('price_model_status', 'NOT_REPORTED')} |"
+        )
+
+        metrics = row.get("price_model_evaluation") or {}
+        distribution = clean.get("price_distribution") or {}
+        baseline_lines.append(
+            f"| {category} | {clean.get('input_rows', '—')} | {n} | "
+            f"{distribution.get('positive_count', '—')} | "
+            f"{row.get('selected_model') or '—'} | "
+            f"{_fmt(metrics.get('mae'))} | {_fmt(metrics.get('rmse'))} | "
+            f"{_fmt(metrics.get('r2'), 4)} | {_fmt(metrics.get('wape_percent'))} | "
             f"{row.get('price_model_status', 'NOT_REPORTED')} |"
         )
 
@@ -331,7 +350,19 @@ def write_phase1_reports(results: list[dict], output_dir: Path) -> dict[str, str
         "Review model_comparison.md for validation-only candidate selection and evaluation_report.md for untouched test metrics. Historical dataset prices are not live quotes. A lower WAPE versus the historical baseline is not claimed unless both are evaluated on identical frozen partitions.",
     ])
 
+    baseline_lines.extend([
+        "",
+        "## Interpretation",
+        "",
+        "- Candidate selection is performed on validation data only; final metrics are calculated on the untouched test partition.",
+        "- WAPE is reported as a percentage in this Markdown report.",
+        "- NOT TRAINABLE means the target is missing, sparse, or not a suitable regression target. No synthetic target values are created.",
+        "- The baseline median MAE in evaluation_report.md is the in-split naive comparator.",
+        "- All source prices are historical dataset observations, not live quotes or current availability.",
+    ])
+
     documents = {
+        "baseline_report.md": "\\n".join(baseline_lines) + "\\n",
         "dataset_quality_report.md": "\n".join(quality_lines) + "\n",
         "data_cleaning_report.md": "\n".join(cleaning_lines) + "\n",
         "leakage_audit.md": "\n".join(leakage_lines) + "\n",
