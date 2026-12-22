@@ -149,13 +149,25 @@ def free_provider_agent(state: TravelState):
         trip_days=context.get("days"),
     )
     if origin_city and destination_city and departure_date:
-        result["busplease_buses"] = search_buses(
-            origin_city, destination_city, departure_date
-        )
-        if checkout_date:
-            result["busplease_return_buses"] = search_buses(
-                destination_city, origin_city, checkout_date
+        try:
+            result["busplease_buses"] = search_buses(
+                origin_city, destination_city, departure_date
             )
+        except Exception as exc:
+            result["busplease_buses"] = {
+                "status": "provider_error", "provider": "BusPlease",
+                "reason": f"Outbound bus lookup failed: {type(exc).__name__}",
+            }
+        if checkout_date:
+            try:
+                result["busplease_return_buses"] = search_buses(
+                    destination_city, origin_city, checkout_date
+                )
+            except Exception as exc:
+                result["busplease_return_buses"] = {
+                    "status": "provider_error", "provider": "BusPlease",
+                    "reason": f"Return bus lookup failed: {type(exc).__name__}",
+                }
     else:
         result["busplease_buses"] = {
             "status": "not_requested",
