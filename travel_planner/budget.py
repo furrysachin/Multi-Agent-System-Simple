@@ -1,10 +1,150 @@
-"""Deterministic budget arithmetic. Never ask an LLM to do money calculations."""
+"""Deterministic budget arithmetic and provider-quote extraction.
+
+Only explicit numeric provider prices are converted to cost lines. Price levels,
+search snippets and model-generated estimates are never treated as quotes.
+"""
 from collections import defaultdict
+from datetime import date
+import re
+from typing import Any
+
 from travel_planner.schemas import BudgetSummary, CostLine
 
-REQUIRED_CATEGORIES = ("outbound_transport", "return_transport", "stay", "food", "local_transport", "activities")
+REQUIRED_CATEGORIES = (
+    "outbound_transport", "return_transport", "stay",
+    "food", "local_transport", "activities",
+)
+_AMOUNT_RE = re.compile(r"(?<!\d)(\d[\d,]*(?:\.\d{1,2})?)")
 
-def summarize_budget(items: list[CostLine], travelers: int, currency: str, total_budget: float | None = None) -> BudgetSummary:
+
+def _amount_and_currency(value: Any, default_currency: str = "INR") -> tuple[float, str] | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    currency = default_currency.upper()
+    if isinstance(value, dict):
+        currency = str(value.get("currency") or currency).upper()
+        for key in ("amount", "value", "raw", "total", "fare", "price"):
+            if key in value:
+                parsed = _amount_and_currency(value[key], currency)
+                if parsed:
+                    return parsed
+        return None
+    if isinstance(value, (int, float)):
+        return (float(value), currency) if value >= 0 else None
+    if isinstance(value, str):
+        raw = value.strip()
+        if "₹" in raw:
+            currency = "INR"
+        elif "$" in raw:
+            currency = "USD"
+        elif "€" in raw:
+            currency = "EUR"
+        else:
+            code = re.search(r"\b(INR|USD|EUR|GBP|JPY)\b", raw, re.I)
+            if code:
+                currency = code.group(1).upper()
+        match = _AMOUNT_RE.search(raw)
+        if match:
+            try:
+                return float(match.group(1).replace(",", "")), currency
+            except ValueError:
+                return None
+    return None
+
+
+def _source_url(record: dict) -> str | None:
+    for key in ("book_url", "booking_url", "deep_link", "url", "link", "website"):
+        value = record.get(key)
+        if isinstance(value, str) and value.startswith(("https://", "http://")):
+            return value
+    return None
+
+
+def _append_cost(
+    output: list[CostLine],
+    record: Any,
+    *,
+    category: str,
+    description: str,
+    price_keys: tuple[str, ...],
+    scope: str,
+) -> None:
+    if not isinstance(record, dict):
+        return
+    for key in price_keys:
+        if key not in record:
+            continue
+        parsed = _amount_and_currency(record[key])
+        if not parsed:
+            continue
+        amount, currency = parsed
+        output.append(CostLine(
+            category=category,
+            description=description,
+            amount=amount,
+            currency=currency,
+            scope=scope,
+            evidence="provider_quote",
+            source_url=_source_url(record),
+        ))
+        return
+
+
+def extract_provider_cost_lines(provider_context: dict[str, Any]) -> list[CostLine]:
+    """Extract only numeric BusPlease, Indian Rail and hotel provider prices."""
+    costs: list[CostLine] = []
+    for payload_key, category in (
+        ("busplease_buses", "outbound_transport"),
+        ("busplease_return_buses", "return_transport"),
+    ):
+        payload = provider_context.get(payload_key) or {}
+        if payload.get("status") != "bus_results":
+            continue
+        for bus in payload.get("buses") or []:
+            _append_cost(
+                costs, bus, category=category,
+                description=f"Bus fare — {bus.get('operator') or 'BusPlease operator'}",
+                price_keys=("fare_inr", "fare", "price"),
+                scope="per_person",
+            )
+
+    for payload_key, category in (
+        ("indian_trains", "outbound_transport"),
+        ("indian_return_trains", "return_transport"),
+    ):
+        payload = provider_context.get(payload_key) or {}
+        if payload.get("status") != "schedule_results":
+            continue
+        for train in payload.get("trains") or []:
+            _append_cost(
+                costs, train, category=category,
+                description=f"Train fare — {train.get('name') or train.get('train_name') or 'Indian Railways'}",
+                price_keys=("fare_inr", "fare", "ticket_fare", "price"),
+                scope="per_person",
+            )
+
+    hotels = provider_context.get("public_hotel_offers") or {}
+    if hotels.get("status") == "public_hotel_results":
+        for hotel in hotels.get("hotels") or []:
+            if not isinstance(hotel, dict):
+                continue
+            # The API request explicitly asks for total-stay pricing. Never
+            # multiply nightly prices or infer missing occupancy.
+            _append_cost(
+                costs, hotel, category="stay",
+                description=f"Hotel total — {hotel.get('name') or hotel.get('title') or 'Provider listing'}",
+                price_keys=("total_price", "total", "price", "lowest_price"),
+                scope="group",
+            )
+    return costs
+
+
+def summarize_budget(
+    items: list[CostLine],
+    travelers: int,
+    currency: str,
+    total_budget: float | None = None,
+) -> BudgetSummary:
     if travelers < 1:
         raise ValueError("travelers must be at least one")
     totals: dict[str, float] = defaultdict(float)
