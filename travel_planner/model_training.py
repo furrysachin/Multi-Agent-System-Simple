@@ -58,6 +58,7 @@ def prepare_price_features(
 def _build_preprocessor(
     numeric_columns: list[str],
     categorical_columns: list[str],
+    n_samples: int = 100,
 ) -> ColumnTransformer:
     transformers = []
     if numeric_columns:
@@ -66,7 +67,8 @@ def _build_preprocessor(
             Pipeline([
                 ("imputer", SimpleImputer(strategy="median", keep_empty_features=True)),
                 ("scaler", QuantileTransformer(
-                    n_quantiles=100, output_distribution="normal",
+                    n_quantiles=max(1, min(100, int(n_samples))),
+                    output_distribution="normal",
                     subsample=100_000, random_state=RANDOM_STATE,
                 )),
             ]),
@@ -411,7 +413,9 @@ def train_price_model(
         return prepare_price_features(part, numeric_columns, categorical_columns)
 
     # Imputation, scaling and category vocabulary are learned from training only.
-    validation_encoder = _build_preprocessor(numeric_columns, categorical_columns)
+    validation_encoder = _build_preprocessor(
+        numeric_columns, categorical_columns, n_samples=len(train_fit)
+    )
     x_train = validation_encoder.fit_transform(as_features(train_fit))
     x_validation = validation_encoder.transform(as_features(validation_frame))
     y_train = train_fit["price"].astype(float)
@@ -452,7 +456,9 @@ def train_price_model(
         final_fit = final_fit.loc[~final_fit["price_outlier_flag"].astype(bool)]
     if len(final_fit) > MAX_TRAIN_ROWS:
         final_fit = final_fit.sample(n=MAX_TRAIN_ROWS, random_state=RANDOM_STATE)
-    final_encoder = _build_preprocessor(numeric_columns, categorical_columns)
+    final_encoder = _build_preprocessor(
+        numeric_columns, categorical_columns, n_samples=len(final_fit)
+    )
     x_final = final_encoder.fit_transform(as_features(final_fit))
     x_test = final_encoder.transform(as_features(test_frame))
     final_model = _candidate_models()[selected_name]
