@@ -144,7 +144,38 @@ def free_provider_agent(state: TravelState):
             "provider": "BusPlease",
             "reason": "Recognized origin city, destination city and departure date are required.",
         }
-    return {"live_provider_context": result}
+
+    def provider_status(payload, successful_statuses):
+        status = payload.get("status") if isinstance(payload, dict) else None
+        if status in successful_statuses:
+            return {"status": "success", "provider_status": status}
+        if status in {"provider_error", "unavailable", "not_configured", "not_requested",
+                      "no_fares_found", "no_test_offers", "no_test_hotels", "no_trains_found",
+                      "no_buses_found", "no_places_found"}:
+            return {"status": "unavailable", "provider_status": status}
+        return {"status": "partial", "provider_status": status or "unknown"}
+
+    bus_payloads = [result.get("busplease_buses"), result.get("busplease_return_buses")]
+    bus_statuses = [provider_status(item, {"bus_results"}) for item in bus_payloads if item]
+    bus_status = ("success" if any(x["status"] == "success" for x in bus_statuses)
+                  else "unavailable" if bus_statuses and all(x["status"] == "unavailable" for x in bus_statuses)
+                  else "partial")
+    food_payloads = [result.get("cafes"), result.get("restaurants")]
+    food_statuses = [provider_status(item, {"place_results"}) for item in food_payloads if item]
+    food_status = ("success" if any(x["status"] == "success" for x in food_statuses)
+                   else "unavailable" if food_statuses and all(x["status"] == "unavailable" for x in food_statuses)
+                   else "partial")
+    provider_statuses = {
+        "flight_fares_agent": provider_status(result.get("public_flight_fares"), {"public_fare_results"}),
+        "hotel_api_agent": provider_status(result.get("public_hotel_offers"), {"public_hotel_results"}),
+        "train_api_agent": provider_status(result.get("indian_trains"), {"train_results"}),
+        "bus_api_agent": {"status": bus_status, "provider_status": [x["provider_status"] for x in bus_statuses]},
+        "food_places_agent": {"status": food_status, "provider_status": [x["provider_status"] for x in food_statuses]},
+        "sightseeing_places_agent": provider_status(result.get("attractions"), {"place_results"}),
+        "weather_agent": provider_status(result.get("weather"), {"forecast"}),
+        "route_api_agent": provider_status(result.get("google_maps_route"), {"route_estimate"}),
+    }
+    return {"live_provider_context": result, "agent_statuses": provider_statuses}
 
 def _research_agent(name: str):
     def run(state: TravelState):
@@ -522,17 +553,32 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     agent_statuses: dict = {}
     stage_names = {
         "flight_agent": "Flight status research",
-        "free_provider_agent": "Flight/hotel fares, trains, buses, weather, places and route APIs",
+        "free_provider_agent": "API provider coordinator",
         "accommodation_agent": "Accommodation research",
         "transport_agent": "Outbound and return transport research",
         "food_agent": "Food and cafe research",
         "sightseeing_agent": "Sightseeing research",
         "budget_agent": "Budget validation",
     }
+    provider_stage_names = {
+        "flight_fares_agent": "Flight fare API",
+        "hotel_api_agent": "Hotel API",
+        "train_api_agent": "Indian train API",
+        "bus_api_agent": "BusPlease API",
+        "food_places_agent": "Restaurant and cafe places API",
+        "sightseeing_places_agent": "Sightseeing places API",
+        "weather_agent": "Weather API",
+        "route_api_agent": "Maps and route API",
+    }
     for agent, label in stage_names.items():
         yield {
             "type": "status", "stage": "research", "agent": agent,
             "status": "running", "content": label + " started in parallel.",
+        }
+    for agent, label in provider_stage_names.items():
+        yield {
+            "type": "status", "stage": "research", "agent": agent,
+            "status": "running", "content": label + " lookup started.",
         }
     for mode, chunk in travel_graph.stream(_initial_state(user_input), config=config, stream_mode=["messages", "updates"]):
         if mode == "updates" and isinstance(chunk, dict):
@@ -541,6 +587,15 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                 if node == "free_provider_agent":
                     provider_context = node_update.get("live_provider_context", {})
                 agent_statuses.update(node_update.get("agent_statuses") or {})
+                if node == "free_provider_agent":
+                    for provider_agent, label in provider_stage_names.items():
+                        outcome = agent_statuses.get(provider_agent, {}).get("status", "unavailable")
+                        yield {
+                            "type": "status", "stage": "research", "agent": provider_agent,
+                            "status": outcome,
+                            "content": label + (" completed." if outcome == "success" else
+                                                f" ended with {outcome}; continuing with other sources."),
+                        }
                 if node == "final_agent":
                     llm_usage = node_update.get("llm_usage", {})
                     llm_calls = node_update.get("llm_calls", 0)
