@@ -118,23 +118,31 @@ def filter_destination_records(records: list[Any], destination: str | None) -> t
 
 
 def flight_record_matches_destination(record: Any, destination_iata: str | None) -> bool:
-    """Require an explicit matching arrival/destination airport code in a flight offer."""
+    """Require a matching arrival airport code or explicit destination city in a flight offer."""
     if not destination_iata:
         return False
     expected = set(preferred_airport_codes("Goa") if destination_iata.upper() == "GOI" else (destination_iata.upper(),))
-    found: list[str] = []
+    found_codes: list[str] = []
+    destination_labels: list[str] = []
 
     def walk(value: Any, key_context: str = "") -> None:
         if isinstance(value, dict):
             for key, child in value.items():
                 key_text = str(key).casefold()
                 is_destination_field = any(token in key_text for token in ("destination", "arrival", "to"))
-                is_nested_iata = bool(key_context) and any(
+                is_destination_context = any(
                     token in key_context for token in ("destination", "arrival", "to")
-                ) and key_text in {"iata", "code"}
-                if isinstance(child, str) and (is_destination_field or is_nested_iata):
+                )
+                if isinstance(child, str) and is_destination_field:
                     if re.fullmatch(r"[A-Za-z]{3}", child.strip()):
-                        found.append(child.strip().upper())
+                        found_codes.append(child.strip().upper())
+                    else:
+                        destination_labels.append(child)
+                elif isinstance(child, str) and is_destination_context and key_text in {"iata", "code"}:
+                    if re.fullmatch(r"[A-Za-z]{3}", child.strip()):
+                        found_codes.append(child.strip().upper())
+                elif isinstance(child, str) and is_destination_context and key_text in {"name", "city", "country"}:
+                    destination_labels.append(child)
                 else:
                     walk(child, key_text)
         elif isinstance(value, list):
@@ -142,7 +150,12 @@ def flight_record_matches_destination(record: Any, destination_iata: str | None)
                 walk(child, key_context)
 
     walk(record)
-    return bool(found) and any(code in expected for code in found)
+    if found_codes:
+        return any(code in expected for code in found_codes)
+    if destination_iata.upper() == "GOI":
+        identity = _norm(" ".join(destination_labels))
+        return bool(identity) and "goa" in identity and not re.search(r"\b(genoa|italy|liguria)\b", identity)
+    return bool(destination_labels) and _norm(destination_iata) in _norm(" ".join(destination_labels))
 
 
 
