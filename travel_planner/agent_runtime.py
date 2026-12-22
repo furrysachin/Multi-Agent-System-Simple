@@ -77,8 +77,18 @@ def safe_agent_node(
             timeout_seconds=timeout_seconds,
             max_attempts=max_attempts,
         )
+        if result is None:
+            updates = {result_key: fallback}
+        elif isinstance(result, dict) and result_key in result:
+            # Workers already return LangGraph state updates. Merge them instead
+            # of nesting the complete update under result_key.
+            updates = dict(result)
+        else:
+            updates = {result_key: result}
+
+        nested_statuses = updates.pop("agent_statuses", {}) or {}
         return {
-            result_key: result if result is not None else fallback,
-            "agent_statuses": {agent_name: status},
+            **updates,
+            "agent_statuses": {**nested_statuses, agent_name: status},
         }
     return node
