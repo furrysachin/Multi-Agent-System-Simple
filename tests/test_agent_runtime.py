@@ -54,3 +54,30 @@ def test_safe_node_returns_fallback_and_status():
     result = node({})
     assert result["places_results"] == {"status": "unavailable"}
     assert result["agent_statuses"]["places"]["status"] == "error"
+
+
+def test_safe_node_merges_worker_state_update_without_nesting():
+    node = safe_agent_node(
+        "hotel_agent",
+        lambda _state: {
+            "hotel_results": {"status": "public_hotel_results", "hotels": [{"name": "Example"}]},
+            "agent_statuses": {"hotel_api_agent": {"status": "success"}},
+        },
+        "hotel_results",
+        timeout_seconds=1,
+        max_attempts=1,
+    )
+    result = node({})
+    assert result["hotel_results"]["status"] == "public_hotel_results"
+    assert result["hotel_results"]["hotels"][0]["name"] == "Example"
+    assert result["agent_statuses"]["hotel_api_agent"]["status"] == "success"
+    assert result["agent_statuses"]["hotel_agent"]["status"] == "success"
+
+
+def test_safe_node_wraps_plain_worker_result_once():
+    node = safe_agent_node(
+        "places_agent", lambda _state: {"status": "place_results"},
+        "places_results", timeout_seconds=1, max_attempts=1,
+    )
+    result = node({})
+    assert result["places_results"] == {"status": "place_results"}
