@@ -33,8 +33,11 @@ MIN_GROUPS = 10
 # or room area) and creates unnecessarily wide sparse matrices.
 NUMERIC_FEATURE_COLUMNS = frozenset({
     "hotel_star_rating", "rating", "review_count", "room_area",
-    "guest_capacity", "max_guests", "stops", "days_left", "distance",
-    "is_ac", "is_sleeper", "travel_month", "travel_day_of_week",
+    "guest_capacity", "max_guests", "room_count", "image_count",
+    "guest_recommendation", "latitude", "longitude", "stops",
+    "days_left", "distance", "is_ac", "is_sleeper", "is_govt",
+    "days_to_departure", "day_of_week", "is_weekend_dep", "is_festival",
+    "duration_hrs", "num_reviews", "travel_month", "travel_day_of_week",
     "travel_day_of_year", "travel_is_weekend", "price_range", "votes",
 })
 
@@ -347,10 +350,27 @@ def train_price_model(
 
     eligible = engineer_category_features(eligible, category)
     feature_map = {
-        "hotels": ["city", "location", "property_type", "room_type", "hotel_star_rating", "rating", "review_count", "room_area", "guest_capacity", "max_guests", "amenities", "hotel_facilities", "travel_month", "travel_day_of_week", "travel_is_weekend", "travel_season"],
+        "hotels": [
+            "city", "state", "location", "latitude", "longitude",
+            "hotel_brand", "hotel_category", "property_type", "room_type",
+            "hotel_star_rating", "rating", "review_count", "room_area",
+            "room_count", "image_count", "guest_recommendation",
+            "guest_capacity", "max_guests", "amenities", "hotel_facilities",
+            "room_facilities", "additional_info", "point_of_interest",
+            "travel_month", "travel_day_of_week", "travel_is_weekend",
+            "travel_season",
+        ],
         "flights": ["origin", "destination", "operator", "flight_number", "class", "category_detail", "stops", "departure_time", "arrival_time", "duration", "days_left", "travel_month", "travel_day_of_week", "travel_is_weekend", "travel_season"],
         "trains": ["origin", "destination", "train_number", "category_detail", "distance", "train_type", "travel_month", "travel_day_of_week", "travel_is_weekend", "travel_season"],
-        "buses": ["origin", "destination", "operator", "category_detail", "departure_time", "arrival_time", "duration", "is_ac", "is_sleeper", "travel_month", "travel_day_of_week", "travel_is_weekend", "travel_season"],
+        "buses": [
+            "origin", "destination", "operator", "operator_grp", "service_key",
+            "category_detail", "bus_class", "dep_slot", "departure_time",
+            "arrival_time", "duration", "duration_hrs", "days_to_departure",
+            "day_of_week", "is_weekend_dep", "is_festival", "is_govt",
+            "is_ac", "is_sleeper", "rating", "num_reviews",
+            "travel_month", "travel_day_of_week", "travel_is_weekend",
+            "travel_season",
+        ],
         "food": ["city", "location", "category_detail", "cuisines", "cuisine", "restaurant_type", "meal_type", "price_range", "rating", "review_count", "votes"],
     }
     feature_columns = [column for column in feature_map.get(category, []) if column in eligible.columns]
