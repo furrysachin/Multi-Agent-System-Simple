@@ -238,20 +238,21 @@ def resolve_location_to_iata(location: str):
 
     raw_location = location.strip()
 
-    # Direct IATA code
-    if re.fullmatch(r"[A-Za-z]{3}", raw_location):
-        code = raw_location.upper()
-        if code in AIRPORTS:
-            return code
-
     location_clean = clean_text(raw_location)
 
     if not location_clean:
         return None
 
-    # City preferred airport
+    # Named city aliases take precedence over ambiguous three-letter IATA-like text.
+    # "GOA" in a natural-language request may mean Goa, India; IATA GOA is Genoa.
     if location_clean in CITY_MAIN_AIRPORT:
         return CITY_MAIN_AIRPORT[location_clean]
+
+    # Direct IATA code is accepted only after known city names are resolved.
+    if re.fullmatch(r"[A-Za-z]{3}", raw_location):
+        code = raw_location.upper()
+        if code in AIRPORTS:
+            return code
 
     # Country preferred airport
     country_code = country_name_to_code(location_clean)
@@ -327,112 +328,60 @@ def find_location_mentions(query: str):
 
 def parse_route(query: str):
     """
-    Returns:
-    dep_iata, arr_iata
-
-    Can return:
-    None, None  -> global live flights
-    DAC, NRT    -> filtered route
-    DAC, None   -> all flights from DAC
-    None, NRT   -> all flights to NRT
+    Resolve explicit city names before scanning for three-letter airport codes.
+    This prevents Goa from being interpreted as IATA GOA (Genoa).
     """
-
-    q = query.strip()
+    q = (query or "").strip()
     q_lower = q.lower()
 
-    # Global / all-country query
-    global_keywords = [
-        "all country",
-        "all countries",
-        "global flight",
-        "global flights",
-        "all flight",
-        "all flights",
-        "worldwide flight",
-        "worldwide flights",
-    ]
-
+    global_keywords = (
+        "all country", "all countries", "global flight", "global flights",
+        "all flight", "all flights", "worldwide flight", "worldwide flights",
+    )
     if any(keyword in q_lower for keyword in global_keywords):
         return None, None
 
-    # Direct IATA code route: DAC to NRT
+    # Prefer named natural-language routes. Captured city names are lowercase,
+    # so "GOA" resolves through the Goa city alias to GOI.
+    route_patterns = (
+        r"\bfrom\s+([A-Za-z][A-Za-z .'-]*?)\s+to\s+([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:\d|on\b|for\b|with\b|return\b|round\b|budget\b|under\b|including\b|people\b|persons\b)|[,?.!]|$)",
+        r"\b([A-Za-z][A-Za-z .'-]*?)\s+to\s+([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:\d|on\b|for\b|with\b|return\b|round\b|budget\b|under\b|including\b|people\b|persons\b)|[,?.!]|$)",
+    )
+    for pattern in route_patterns:
+        match = re.search(pattern, q_lower)
+        if match:
+            origin_text, dest_text = (part.strip() for part in match.groups())
+            dep_iata = resolve_location_to_iata(origin_text)
+            arr_iata = resolve_location_to_iata(dest_text)
+            if dep_iata or arr_iata:
+                return dep_iata, arr_iata
+
+    # Explicit IATA route, e.g. PNQ to GOI, after city-name route parsing.
     codes = re.findall(r"\b[A-Z]{3}\b", q)
+    if len(codes) >= 2 and codes[0] in AIRPORTS and codes[1] in AIRPORTS:
+        return codes[0], codes[1]
 
-    if len(codes) >= 2:
-        dep = codes[0].upper()
-        arr = codes[1].upper()
-        return dep, arr
-
-    # Pattern: X to Y (common natural-language trip request, e.g. "Mumbai to Delhi 7 din")
-    match = re.search(
-        r"\b([A-Za-z][A-Za-z .'-]*?)\s+\bto\s+([A-Za-z][A-Za-z .'-]*?)(?=\s+(?:\d|on\b|for\b|with\b|return\b|round\b|budget\b|under\b|including\b)|[,?.!]|$)",
-        q_lower,
-    )
-    if match and not re.search(r"\bfrom\b", q_lower):
-        origin_text, dest_text = match.groups()
-        dep_iata = resolve_location_to_iata(origin_text)
-        arr_iata = resolve_location_to_iata(dest_text)
-        if dep_iata or arr_iata:
-            return dep_iata, arr_iata
-
-    # Pattern: from X to Y
-    match = re.search(
-        r"\bfrom\s+(.+?)\s+\bto\s+(.+?)(?:\s+(?:on|for|under|including|with|in|at)\b|[.!?]|$)",
-        q_lower,
-    )
-
-    if match:
-        origin_text = match.group(1)
-        dest_text = match.group(2)
-
-        dep_iata = resolve_location_to_iata(origin_text)
-        arr_iata = resolve_location_to_iata(dest_text)
-
-        return dep_iata, arr_iata
-
-    # Pattern: to Y from X
     match = re.search(
         r"\bto\s+(.+?)\s+\bfrom\s+(.+?)(?:\s+(?:on|for|under|including|with|in|at)\b|[.!?]|$)",
         q_lower,
     )
-
     if match:
-        dest_text = match.group(1)
-        origin_text = match.group(2)
+        dest_text, origin_text = match.groups()
+        return resolve_location_to_iata(origin_text), resolve_location_to_iata(dest_text)
 
-        dep_iata = resolve_location_to_iata(origin_text)
-        arr_iata = resolve_location_to_iata(dest_text)
-
-        return dep_iata, arr_iata
-
-    # Pattern: flights from X
     match = re.search(r"\bfrom\s+(.+?)(?:[.!?]|$)", q_lower)
-
     if match:
-        origin_text = match.group(1)
-        dep_iata = resolve_location_to_iata(origin_text)
-        return dep_iata, None
+        return resolve_location_to_iata(match.group(1)), None
 
-    # Pattern: flights to X
     match = re.search(r"\bto\s+(.+?)(?:[.!?]|$)", q_lower)
-
     if match:
-        dest_text = match.group(1)
-        arr_iata = resolve_location_to_iata(dest_text)
-        return None, arr_iata
+        return None, resolve_location_to_iata(match.group(1))
 
-    # Fallback: find country/city mentions
     mentions = find_location_mentions(q)
-
     if len(mentions) >= 2:
-        dep_iata = resolve_location_to_iata(mentions[0])
-        arr_iata = resolve_location_to_iata(mentions[1])
-        return dep_iata, arr_iata
-
+        return resolve_location_to_iata(mentions[0]), resolve_location_to_iata(mentions[1])
     if len(mentions) == 1:
-        arr_iata = resolve_location_to_iata(mentions[0])
-        return DEFAULT_ORIGIN_IATA, arr_iata
-
+        return DEFAULT_ORIGIN_IATA, resolve_location_to_iata(mentions[0])
     return None, None
 
 
