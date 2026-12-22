@@ -47,7 +47,9 @@ def prepare_price_features(
     """Build inference features with the same numeric/categorical dtypes as training."""
     result = pd.DataFrame(index=frame.index)
     for column in numeric_columns:
-        result[column] = pd.to_numeric(frame[column], errors="coerce")
+        result[column] = pd.to_numeric(frame[column], errors="coerce").replace(
+            [np.inf, -np.inf], np.nan
+        )
     for column in categorical_columns:
         result[column] = frame[column].fillna("").astype(str)
     return result
