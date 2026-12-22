@@ -114,3 +114,28 @@ def test_budget_extracts_cheapest_numeric_provider_quotes_without_summing_option
     assert by_category["stay"].amount == 7000
     assert by_category["stay"].scope == "group"
     assert "food" not in by_category
+
+
+def test_budget_counts_one_way_flight_group_quote_but_not_unsplittable_round_trip():
+    from travel_planner.budget import extract_provider_cost_lines
+
+    one_way = extract_provider_cost_lines({
+        "public_flight_fares": {
+            "status": "public_fare_results",
+            "return_date": None,
+            "flights": [{"airline": "Example Air", "price": {"raw": 5200, "currency": "INR"}}],
+        }
+    })
+    assert len(one_way) == 1
+    assert one_way[0].category == "outbound_transport"
+    assert one_way[0].scope == "group"
+    assert one_way[0].amount == 5200
+
+    round_trip = extract_provider_cost_lines({
+        "public_flight_fares": {
+            "status": "public_fare_results",
+            "return_date": "2027-01-10",
+            "flights": [{"airline": "Example Air", "price": {"raw": 8200, "currency": "INR"}}],
+        }
+    })
+    assert round_trip == []
