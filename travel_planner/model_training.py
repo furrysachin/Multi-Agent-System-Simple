@@ -85,7 +85,7 @@ def _build_preprocessor(
 
 
 def regression_metrics(actual: Any, predicted: Any) -> dict[str, float | None]:
-    """Return consistent regression metrics; WAPE is a fraction, not a percent."""
+    """Return scale-aware regression metrics and tolerance-based accuracy rates."""
     y_true = np.asarray(actual, dtype=float)
     y_pred = np.asarray(predicted, dtype=float)
     if y_true.ndim != 1 or y_pred.ndim != 1 or len(y_true) != len(y_pred):
@@ -95,14 +95,26 @@ def regression_metrics(actual: Any, predicted: Any) -> dict[str, float | None]:
     if not np.isfinite(y_true).all() or not np.isfinite(y_pred).all():
         raise ValueError("Evaluation values must be finite.")
 
+    absolute_error = np.abs(y_true - y_pred)
     denominator = float(np.abs(y_true).sum())
+    percentage_denominator = np.maximum(np.abs(y_true), 1e-9)
+    relative_error = absolute_error / percentage_denominator
+    smape_denominator = np.abs(y_true) + np.abs(y_pred)
+    smape = np.divide(
+        2.0 * absolute_error, smape_denominator,
+        out=np.zeros_like(absolute_error), where=smape_denominator > 0,
+    )
     return {
         "mae": float(mean_absolute_error(y_true, y_pred)),
         "rmse": float(mean_squared_error(y_true, y_pred) ** 0.5),
         "r2": float(r2_score(y_true, y_pred)) if len(y_true) >= 2 else None,
         "median_absolute_error": float(median_absolute_error(y_true, y_pred)),
-        "wape": float(np.abs(y_true - y_pred).sum() / denominator) if denominator else None,
-        "wape_percent": float(np.abs(y_true - y_pred).sum() / denominator * 100) if denominator else None,
+        "wape": float(absolute_error.sum() / denominator) if denominator else None,
+        "wape_percent": float(absolute_error.sum() / denominator * 100) if denominator else None,
+        "smape_percent": float(np.mean(smape) * 100),
+        "within_10pct_percent": float(np.mean(relative_error <= 0.10) * 100),
+        "within_20pct_percent": float(np.mean(relative_error <= 0.20) * 100),
+        "within_30pct_percent": float(np.mean(relative_error <= 0.30) * 100),
     }
 
 
