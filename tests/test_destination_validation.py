@@ -3,6 +3,8 @@ from travel_planner.destinations import (
     destination_identity_matches,
     filter_destination_records,
     flight_record_matches_destination,
+    route_identity_matches,
+    station_identity_matches,
 )
 from tools.flight_tool import parse_route, resolve_location_to_iata
 
@@ -118,3 +120,15 @@ def test_goa_geocoding_is_constrained_to_india(monkeypatch):
     assert captured["countryCode"] == "IN"
     assert location is not None
     assert "Goa" in location[2]
+
+
+
+def test_goa_train_station_names_are_accepted_but_genoa_is_rejected():
+    assert station_identity_matches({"name": "Madgaon Junction", "state": "Goa"}, "Goa, India")
+    assert station_identity_matches({"name": "Vasco Da Gama", "country": "India"}, "Goa, India")
+    assert not station_identity_matches({"name": "Genoa Piazza Principe", "country": "Italy"}, "Goa, India")
+
+
+def test_bus_route_identity_rejects_genoa_as_goa():
+    assert route_identity_matches("Pune", "Goa, India", "Pune", "Goa")
+    assert not route_identity_matches("Pune", "Goa, India", "Pune", "Genoa, Italy")
