@@ -167,7 +167,7 @@ def city_name_matches(expected: str | None, actual: str | None) -> bool:
     actual_text = _norm(actual)
     actual_city = _norm((canonicalize_city(actual) or actual).split(",")[0])
     if expected_city == "goa":
-        if re.search(r"\\b(genoa|italy|liguria)\\b", actual_text):
+        if re.search(r"\b(genoa|italy|liguria)\b", actual_text):
             return False
         return actual_city in {_norm(name) for name in _GOAN_CITIES}
     return expected_city == actual_city
