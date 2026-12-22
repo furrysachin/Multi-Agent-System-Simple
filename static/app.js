@@ -42,6 +42,44 @@ function renderAssistantMarkdown(element, markdown) {
 }
 
 
+function renderBudgetCard(container, budget) {
+  if (!budget || !Number.isFinite(Number(budget.total_budget))) return;
+  const section = document.createElement('section');
+  section.className = 'budget-summary';
+  const heading = document.createElement('h3');
+  heading.textContent = 'Budget overview';
+  section.append(heading);
+
+  const grid = document.createElement('div');
+  grid.className = 'budget-summary-grid';
+  const amount = document.createElement('div');
+  amount.className = 'budget-summary-item';
+  const amountLabel = document.createElement('span');
+  amountLabel.textContent = 'Your total budget';
+  const amountValue = document.createElement('strong');
+  amountValue.textContent = new Intl.NumberFormat('en-IN', {
+    style: 'currency', currency: budget.currency || 'INR', maximumFractionDigits: 0
+  }).format(Number(budget.total_budget));
+  amount.append(amountLabel, amountValue);
+
+  const travelers = document.createElement('div');
+  travelers.className = 'budget-summary-item';
+  const travelersLabel = document.createElement('span');
+  travelersLabel.textContent = 'Travelers';
+  const travelersValue = document.createElement('strong');
+  travelersValue.textContent = String(budget.travelers || 1);
+  travelers.append(travelersLabel, travelersValue);
+  grid.append(amount, travelers);
+  section.append(grid);
+
+  const note = document.createElement('p');
+  note.className = 'budget-summary-note';
+  note.textContent = budget.note || 'This is your stated budget cap, not a confirmed trip quote.';
+  section.append(note);
+  container.append(section);
+}
+
+
 function renderHotelCards(container, hotels) {
   const section = document.createElement('section');
   section.className = 'hotel-results';
@@ -228,7 +266,7 @@ function renderPlaceCards(container, places, route = null) {
 }
 
 
-function addMessage(role, text, loading = false, hotels = [], places = [], route = null) {
+function addMessage(role, text, loading = false, hotels = [], places = [], route = null, budget = null) {
   const row = document.createElement('div');
   row.className = `message ${role}${loading ? ' loading' : ''}`;
   if (role === 'assistant') row.innerHTML = iconMarkup();
@@ -243,6 +281,7 @@ function addMessage(role, text, loading = false, hotels = [], places = [], route
     content.textContent = text;
   }
   row.append(content);
+  if (role === 'assistant' && budget) renderBudgetCard(content, budget);
   if (role === 'assistant' && hotels.length) renderHotelCards(content, hotels);
   if (role === 'assistant' && (places.length || (route && route.geometry))) renderPlaceCards(content, places, route);
   messageList.append(row);
@@ -253,7 +292,7 @@ function addMessage(role, text, loading = false, hotels = [], places = [], route
 function renderMessages() {
   messageList.replaceChildren();
   welcome.hidden = activeChat.messages.length > 0;
-  activeChat.messages.forEach(({ role, text, hotels = [], places = [], route = null }) => addMessage(role, text, false, hotels, places, route));
+  activeChat.messages.forEach(({ role, text, hotels = [], places = [], route = null, budget = null }) => addMessage(role, text, false, hotels, places, route, budget));
   renderChatList();
 }
 
@@ -297,6 +336,7 @@ async function sendMessage(message) {
   let hotelCards = [];
   let placeCards = [];
   let roadRoute = null;
+  let budgetSnapshot = null;
 
   try {
     const response = await fetch('/chat/stream', {
@@ -339,6 +379,8 @@ async function sendMessage(message) {
         hotelCards = Array.isArray(event.hotel_cards) ? event.hotel_cards : [];
         placeCards = Array.isArray(event.place_cards) ? event.place_cards : [];
         roadRoute = event.road_route || null;
+        budgetSnapshot = event.budget_snapshot || null;
+        if (budgetSnapshot) renderBudgetCard(assistant.content, budgetSnapshot);
         if (hotelCards.length) renderHotelCards(assistant.content, hotelCards);
         if (placeCards.length || (roadRoute && roadRoute.geometry)) renderPlaceCards(assistant.content, placeCards, roadRoute);
         completed = true;
@@ -357,13 +399,13 @@ async function sendMessage(message) {
     if (buffer.trim()) handleEvent(buffer);
 
     if (!answer) throw new Error('The assistant returned an empty response. Check server logs.');
-    chat.messages.push({ role: 'assistant', text: answer, hotels: hotelCards, places: placeCards, route: roadRoute });
+    chat.messages.push({ role: 'assistant', text: answer, hotels: hotelCards, places: placeCards, route: roadRoute, budget: budgetSnapshot });
   } catch (error) {
     const errorText = error.message || 'Could not reach the assistant. Please try again.';
     const finalText = answer ? answer + '\n\n' + errorText : errorText;
     assistant.content.classList.remove('stream-status');
     renderAssistantMarkdown(assistant.content, finalText);
-    chat.messages.push({ role: 'assistant', text: finalText, hotels: hotelCards, places: placeCards, route: roadRoute });
+    chat.messages.push({ role: 'assistant', text: finalText, hotels: hotelCards, places: placeCards, route: roadRoute, budget: budgetSnapshot });
   } finally {
     assistant.row.classList.remove('streaming');
     sendButton.disabled = false;
