@@ -392,9 +392,12 @@ def _extract_structured_entities(agent_name: str, source_items: list[dict]) -> d
         scope = entity.get("scope", "unknown")
         if agent_name == "transport":
             direction = entity.get("direction")
-            category = "outbound_transport" if direction == "outbound" else (
-                "return_transport" if direction == "return" else None
-            )
+            if entity.get("mode") == "taxi":
+                category = "local_transport"
+            else:
+                category = "outbound_transport" if direction == "outbound" else (
+                    "return_transport" if direction == "return" else None
+                )
             amount = entity.get("price_amount")
         elif agent_name == "accommodation":
             category = "stay"
@@ -405,13 +408,14 @@ def _extract_structured_entities(agent_name: str, source_items: list[dict]) -> d
             else:
                 amount = entity.get("price_amount")
         elif agent_name == "food":
-            category = "food"
-            amount = entity.get("price_per_person") or entity.get("price_amount")
-            if entity.get("price_per_person") is not None:
-                scope = "per_person"
+            # A restaurant's per-meal price is not a full-trip food budget.
+            if scope in {"group", "total"}:
+                category, amount = "food", entity.get("price_amount")
         elif agent_name in {"sightseeing", "itinerary"}:
-            category = "sightseeing"
-            amount = entity.get("entry_price") or entity.get("estimated_spend") or entity.get("price_amount")
+            # A single ticket price is not a trip-wide sightseeing total.
+            if scope in {"group", "total"}:
+                category = "sightseeing"
+                amount = entity.get("estimated_spend") or entity.get("price_amount")
         if category and amount is not None and scope in {"per_person", "group", "per_night", "total"}:
             item.update({
                 "category": category, "amount": amount, "scope": scope,
@@ -441,7 +445,7 @@ def _research_agent(name: str):
     variants = {
         "itinerary": ["day-wise attractions grouped by nearby areas", "official attraction opening hours and travel distances"],
         "photos": ["Wikimedia Commons photographs of named attractions", "destination photo galleries from source pages"],
-        "transport": ["overnight bus operators and fares", "train names numbers sleeper fare and timetable"],
+        "transport": ["overnight bus operators and fares", "train names numbers sleeper fare and timetable", "local taxi fares and public transport prices in destination"],
         "accommodation": ["budget hotels guesthouses nightly rates cancellation rating", "hotel prices for exact guests and full stay"],
         "food": ["named restaurants cuisine menu prices vegetarian options", "restaurant names area ratings menu price"],
         "sightseeing": ["attractions opening details entry fees official pages", "top sights locality official tourism information"],
