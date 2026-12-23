@@ -950,27 +950,27 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     provider_context = node_update.get("live_provider_context", {})
                 if node == "budget_agent":
                     budget_summary = node_update.get("budget_summary", {})
+                    yield {"type": "section", "section": "budget", "items": [], "sources": [],
+                           "budget_summary": budget_summary}
                 research_keys = {
-                    "transport_agent": "transport_results",
-                    "stay_agent": "accommodation_results",
-                    "food_agent": "food_results",
-                    "itinerary_agent": "sightseeing_results",
-                    "photo_agent": "photo_results",
+                    "transport_agent": ("transport_results", "transport"),
+                    "stay_agent": ("accommodation_results", "stay"),
+                    "food_agent": ("food_results", "restaurants"),
+                    "itinerary_agent": ("sightseeing_results", "itinerary"),
+                    "photo_agent": ("photo_results", "photos"),
                 }
                 if node in research_keys:
                     import json as _json
+                    result_key, section_name = research_keys[node]
                     try:
-                        payload = _json.loads(node_update.get(research_keys[node], "{}"))
+                        payload = _json.loads(node_update.get(result_key, "{}"))
                     except (TypeError, ValueError):
                         payload = {}
                     items = payload.get("items", []) if isinstance(payload, dict) else []
                     web_sources.extend(item.get("source_url") for item in items if item.get("source_url"))
                     searches_used = max(searches_used, int(payload.get("searches_used", 0) or 0))
                     diagnostics = payload.get("search_diagnostics", [])
-                    yield {"type": "section", "section": research_keys[node],
-                           "items": items,
-                           "sources": [item.get("source_url") for item in items if item.get("source_url")],
-                           "search_diagnostics": diagnostics}
+                    research_payloads[node] = {"items": items, "diagnostics": diagnostics}
                     if not items:
                         attempted = sorted({provider for diagnostic in diagnostics
                                              for provider in diagnostic.get("providers_attempted", [])})
@@ -981,8 +981,25 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                         detail = (f" Providers tried: {', '.join(attempted) or 'none'}. "
                                   f"Search statuses: {', '.join(statuses) or 'not reported'}. "
                                   f"Provider errors: {', '.join(errors) or 'none reported'}.")
-                        yield {"type": "warning", "section": research_keys[node],
-                               "content": research_keys[node].replace("_results", "").replace("_", " ") + ": not found in returned web sources." + detail}
+                        yield {"type": "warning", "section": section_name,
+                               "content": section_name + ": not found in returned web sources." + detail}
+                if node == "grounding_validator":
+                    for agent, section_name in (
+                        ("transport_agent", "transport"),
+                        ("stay_agent", "stay"),
+                        ("itinerary_agent", "itinerary"),
+                        ("food_agent", "restaurants"),
+                    ):
+                        payload = research_payloads.get(agent, {})
+                        items = payload.get("items", [])
+                        diagnostics = payload.get("diagnostics", [])
+                        yield {"type": "section", "section": section_name, "items": items,
+                               "sources": [item.get("source_url") for item in items if item.get("source_url")],
+                               "search_diagnostics": diagnostics}
+                    photo_payload = research_payloads.get("photo_agent", {})
+                    if photo_payload.get("items"):
+                        yield {"type": "photos", "items": photo_payload["items"],
+                               "sources": [item.get("source_url") for item in photo_payload["items"] if item.get("source_url")]}
                 agent_statuses.update(node_update.get("agent_statuses") or {})
                 if node == "final_agent":
                     llm_usage = node_update.get("llm_usage", {})
