@@ -352,14 +352,14 @@ def _extract_structured_entities(agent_name: str, source_items: list[dict]) -> d
         if entity.get("price_text") and entity["price_text"] not in price_evidence:
             price_evidence = [*price_evidence, entity["price_text"]]
         price_amounts = []
-        for quote in price_evidence:
-            if not isinstance(quote, str):
+        for price_quote in price_evidence:
+            if not isinstance(price_quote, str):
                 continue
             price_amounts.extend(
                 match.group(1).replace(",", "")
                 for match in re.finditer(
                     r"(?:₹|INR\s?|Rs\.?\s?)([\d,]+(?:\.\d{1,2})?)",
-                    quote, re.I,
+                    price_quote, re.I,
                 )
             )
         numeric_fields = (
@@ -1230,7 +1230,6 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
             for node, node_update in chunk.items():
                 # LangGraph may emit a node key with None when that node returns
                 # no state update. Treat it as an empty update, never as a mapping.
-                has_node_update = isinstance(node_update, dict)
                 node_update = normalize_graph_node_update(node_update)
                 if node == "free_provider_agent":
                     provider_context = node_update.get("live_provider_context", {})
