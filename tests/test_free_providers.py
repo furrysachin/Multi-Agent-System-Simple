@@ -73,6 +73,7 @@ def test_google_maps_route_is_optional_without_key(monkeypatch):
 def test_provider_aggregator_collects_independent_travel_categories(monkeypatch):
     monkeypatch.setattr(providers, "search_public_flight_fares", lambda *a: {"status": "public_fare_results"})
     monkeypatch.setattr(providers, "search_public_hotel_offers", lambda *a: {"status": "public_hotel_results"})
+    monkeypatch.setattr(providers, "search_booking_rapidapi_hotels", lambda *a: {"status": "booking_hotel_results"})
     monkeypatch.setattr(providers, "search_indian_trains", lambda *a: {"status": "train_results"})
     monkeypatch.setattr(providers, "get_weather", lambda *a: {"status": "forecast"})
     monkeypatch.setattr(providers, "get_road_route", lambda *a: {"status": "estimate"})
@@ -93,7 +94,7 @@ def test_provider_aggregator_collects_independent_travel_categories(monkeypatch)
     )
 
     for key in (
-        "public_flight_fares", "public_hotel_offers", "indian_trains",
+        "public_flight_fares", "public_hotel_offers", "booking_rapidapi_hotels", "indian_trains",
         "indian_return_trains", "weather", "road_route", "google_maps_route",
         "cafes", "restaurants", "attractions", "places",
         "flight_test_offers", "hotel_test_offers",
