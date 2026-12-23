@@ -63,3 +63,23 @@ def test_image_extraction_requires_validated_image_and_credits_page(monkeypatch)
         html='<meta property="og:image" content="https://cdn.example.test/photo.jpg">')
     assert images[0]["image_url"] == "https://cdn.example.test/photo.jpg"
     assert images[0]["source_url"] == "https://example.test/place"
+
+
+def test_search_falls_back_when_tavily_returns_empty_results(monkeypatch):
+    from tools import web_research
+    calls = []
+    def tavily(query, limit, domains):
+        calls.append(("tavily", domains))
+        return []
+    def ddg(query, limit):
+        calls.append(("ddg", None))
+        return [{"title": "Goa travel", "url": "https://example.test/goa",
+                 "content": "Goa travel information", "provider": "DuckDuckGo"}]
+    monkeypatch.setattr(web_research, "_tavily_search", tavily)
+    monkeypatch.setattr(web_research, "_ddg_search", ddg)
+    monkeypatch.setattr(web_research, "_mcp_search", lambda *args: [])
+    result = web_research.search("goa test", include_domains=["example.test"])
+    assert result["status"] == "ok"
+    assert result["provider_used"] == "DuckDuckGo"
+    assert result["providers_attempted"] == ["Tavily", "Tavily (unrestricted)", "DuckDuckGo"]
+    assert calls == [("tavily", ["example.test"]), ("tavily", None), ("ddg", None)]

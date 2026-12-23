@@ -238,9 +238,15 @@ def _research_agent(name: str):
         )
         base = queries.get(name) or f"Find {name} research for destination {context.get('destination_city') or state.get('user_query')} and origin {context.get('origin_city') or 'not supplied'}."
         query_list = [base, base + " " + variants[name][0], base + " " + variants[name][1]]
-        sources, seen = [], set()
+        sources, seen, search_diagnostics = [], set(), []
         for query in query_list:
             result = web_search(query, max_results=4, include_domains=domain_hints.get(name), trip_id=context.get("research_id"))
+            search_diagnostics.append({
+                "query": query, "status": result.get("status"),
+                "provider_used": result.get("provider_used"),
+                "providers_attempted": result.get("providers_attempted", []),
+                "results_count": len(result.get("results", [])),
+            })
             for hit in result.get("results", []):
                 url = hit.get("url")
                 if not url or url in seen or hit.get("image_url"):
@@ -264,7 +270,8 @@ def _research_agent(name: str):
                     break
             if len(sources) >= 8:
                 break
-        validated = validate_research_payload({"items": sources, "agent": name})
+        validated = validate_research_payload({"items": sources, "agent": name,
+                                               "search_diagnostics": search_diagnostics})
         return {f"{name}_results": json.dumps(validated, ensure_ascii=False)}
     return run
 

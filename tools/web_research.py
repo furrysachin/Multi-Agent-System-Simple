@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import contextvars
 import hashlib
+import logging
 import os
 import re
 import time
@@ -88,7 +89,8 @@ def _tavily_search(query: str, max_results: int, include_domains: list[str] | No
                         "source_domain": urlparse(item["url"]).netloc, "provider": "Tavily image",
                         "fetched_at": _now()})
             return rows
-        except (httpx.HTTPError, ValueError, KeyError):
+        except (httpx.HTTPError, ValueError, KeyError) as exc:
+            logging.warning("Tavily search failed (%s)", type(exc).__name__)
             if attempt == 2:
                 return None
             time.sleep(0.4 * (2 ** attempt))
@@ -101,11 +103,13 @@ def _ddg_search(query: str, max_results: int):
         try:
             from duckduckgo_search import DDGS
         except ImportError:
+            logging.warning("DuckDuckGo search unavailable: install the ddgs package")
             return []
     try:
         with DDGS() as ddgs:
             results = list(ddgs.text(query, max_results=max_results))
-    except Exception:
+    except Exception as exc:
+        logging.warning("DuckDuckGo search failed (%s)", type(exc).__name__)
         return []
     return [{"title": row.get("title") or row.get("href"), "url": row.get("href"),
              "content": row.get("body") or "", "raw_content": "",
@@ -193,12 +197,24 @@ def search(query: str, max_results: int = 5, include_domains: list[str] | None =
                 for stale in list(_TRIP_COUNTS)[:100]: _TRIP_COUNTS.pop(stale, None)
         else:
             _TRIP_SEARCHES.set(count)
-    rows = _tavily_search(query, max(1, min(int(max_results), 8)), include_domains)
-    if rows is None:
-        rows = _ddg_search(query, max(1, min(int(max_results), 8)))
-        if not rows:
-            rows = _mcp_search(query, max(1, min(int(max_results), 8)))
+    limit = max(1, min(int(max_results), 8))
+    providers_attempted = []
+    rows = _tavily_search(query, limit, include_domains)
+    providers_attempted.append("Tavily")
+    # A valid Tavily response can still contain zero matches, especially with
+    # restrictive preferred-domain filters. Retry broad Tavily before keyless providers.
+    if not rows and include_domains:
+        rows = _tavily_search(query, limit, None)
+        providers_attempted.append("Tavily (unrestricted)")
+    if not rows:
+        rows = _ddg_search(query, limit)
+        providers_attempted.append("DuckDuckGo")
+    if not rows:
+        rows = _mcp_search(query, limit)
+        providers_attempted.append("DuckDuckGo MCP")
     result = {"query": query, "results": rows, "status": "ok" if rows else "unavailable",
+              "provider_used": rows[0].get("provider") if rows else None,
+              "providers_attempted": providers_attempted,
               "searches_used": count, "fetched_at": _now(), "cached": False}
     return _store(cache_key, result)
 
@@ -256,7 +272,8 @@ def fetch(url: str) -> dict:
                             text = soup.get_text(" ", strip=True)
                         except ImportError:
                             text = re.sub(r"<[^>]+>", " ", html)
-        except (httpx.HTTPError, ValueError):
+        except (httpx.HTTPError, ValueError) as exc:
+            logging.warning("Page fetch failed for %s (%s)", urlparse(url).netloc, type(exc).__name__)
             text = ""
     if html is None:
         try:
