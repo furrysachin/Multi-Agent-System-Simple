@@ -462,8 +462,8 @@ for specialist in [
 ]:
     workflow.add_edge("request_analyzer", specialist)
 workflow.add_edge([
-    "flight_agent", "free_provider_agent", "accommodation_agent", "transport_agent",
-    "food_agent", "sightseeing_agent"
+    "flight_agent", "free_provider_agent", "stay_agent", "transport_agent",
+    "food_agent", "itinerary_agent", "photo_agent"
 ], "grounding_validator")
 workflow.add_edge("grounding_validator", "budget_agent")
 workflow.add_edge("budget_agent", "final_agent")
@@ -803,10 +803,11 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     stage_names = {
         "flight_agent": "Flight status research",
         "free_provider_agent": "Flight/hotel fares, trains, buses, weather, places and route APIs",
-        "accommodation_agent": "Accommodation research",
+        "stay_agent": "Accommodation research",
         "transport_agent": "Outbound and return transport research",
         "food_agent": "Food and cafe research",
-        "sightseeing_agent": "Sightseeing research",
+        "itinerary_agent": "Day-wise itinerary research",
+        "photo_agent": "Photo and image-source research",
         "grounding_validator": "Evidence and grounding validation",
         "budget_agent": "Budget validation",
     }
@@ -828,9 +829,10 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     budget_summary = node_update.get("budget_summary", {})
                 research_keys = {
                     "transport_agent": "transport_results",
-                    "accommodation_agent": "accommodation_results",
+                    "stay_agent": "accommodation_results",
                     "food_agent": "food_results",
-                    "sightseeing_agent": "sightseeing_results",
+                    "itinerary_agent": "sightseeing_results",
+                    "photo_agent": "photo_results",
                 }
                 if node in research_keys:
                     import json as _json
