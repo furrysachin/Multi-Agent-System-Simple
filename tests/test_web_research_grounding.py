@@ -39,7 +39,7 @@ def test_search_falls_back_to_keyless_provider(monkeypatch):
     from tools import web_research
     monkeypatch.setattr(web_research, "_tavily_search", lambda *args, **kwargs: None)
     monkeypatch.setattr(web_research, "_ddg_search", lambda query, limit: [
-        {"title":"Fallback page", "url":"https://fallback.test/page", "content":"fallback"}
+        {"title":"Fallback page", "url":"https://fallback.test/page", "content":"fallback", "provider":"DuckDuckGo"}
     ])
     result = web_research.search("unique fallback chain test 20261224", trip_id="fallback-test")
     assert result["status"] == "ok"
