@@ -647,12 +647,6 @@ def budget_agent(state: TravelState):
     }
 
 def final_agent(state: TravelState):
-    history = state.get("messages", [])
-    recent_history = "\n".join(
-        f"{'User' if isinstance(m, HumanMessage) else 'Assistant'}: "
-        f"{compact_writer_input(m.content, 350)}"
-        for m in history[-3:]
-    )
     prompt = f"""
 Build a complete, practical travel plan from the user's request and evidence.
 USER REQUEST: {compact_writer_input(state['user_query'], 1000)}
