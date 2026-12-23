@@ -19,6 +19,7 @@ __pycache__/
 htmlcov/
 
 # Local runtime artifacts
+*.before-*
 *.sqlite
 *.sqlite3
 *.db
