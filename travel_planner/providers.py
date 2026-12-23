@@ -19,6 +19,7 @@ from typing import Any
 import requests
 from dotenv import load_dotenv
 from travel_planner.destinations import canonicalize_city, filter_destination_records, flight_record_matches_destination, station_identity_matches
+from travel_planner.date_parser import derive_checkout_date
 from travel_planner.booking_rapidapi import search_booking_rapidapi_hotels
 from travel_planner.tripadvisor_rapidapi import search_tripadvisor_hotels
 
@@ -430,12 +431,7 @@ def collect_free_travel_context(origin: str | None, destination: str,
                                 return_date: str | None = None,
                                 trip_days: int | None = None) -> dict[str, Any]:
     """Best-effort provider aggregation. Individual failures do not fail the trip plan."""
-    effective_return_date = return_date
-    if not effective_return_date and departure_date and trip_days:
-        try:
-            effective_return_date = (date.fromisoformat(departure_date) + timedelta(days=max(0, trip_days - 1))).isoformat()
-        except ValueError:
-            effective_return_date = None
+    effective_return_date = return_date or derive_checkout_date(departure_date, trip_days)
     result: dict[str, Any] = {
         "retrieved_at": datetime.now(timezone.utc).isoformat(),
         "effective_return_date": effective_return_date,
