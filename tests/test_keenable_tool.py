@@ -1,0 +1,57 @@
+import sys
+import types
+
+from tools.keenable_tool import keenable_search_fetch
+
+
+def test_keenable_search_fetch_normalizes_search_and_fetch(monkeypatch):
+    class FakeSearch:
+        def invoke(self, payload):
+            assert "India" in payload["query"]
+            return [
+                {"title": "Official hotel", "url": "https://example.in/hotel", "content": "Property details"},
+                {"title": "Unsafe URL", "url": "javascript:alert(1)", "content": "ignore"},
+            ]
+
+    class FakeFetch:
+        def invoke(self, payload):
+            assert payload["url"] == "https://example.in/hotel"
+            return {"content": "Fetched official property page"}
+
+    monkeypatch.setitem(sys.modules, "langchain_keenable", types.SimpleNamespace(
+        KeenableSearch=FakeSearch, KeenableFetch=FakeFetch
+    ))
+    result = keenable_search_fetch("Hotels in Goa, India", max_results=3, fetch_limit=2)
+
+    assert result["status"] == "web_results"
+    assert len(result["results"]) == 1
+    assert result["results"][0]["page_content"] == "Fetched official property page"
+    assert result["results"][0]["evidence_type"] == "web_research"
+    assert "not live inventory" in result["note"].lower()
+
+
+def test_keenable_search_fetch_handles_missing_package(monkeypatch):
+    monkeypatch.setitem(sys.modules, "langchain_keenable", None)
+    result = keenable_search_fetch("Hotels in Pune, India")
+
+    assert result["status"] == "not_installed"
+    assert result["results"] == []
+
+
+def test_keenable_search_fetch_handles_provider_failure(monkeypatch):
+    class BrokenSearch:
+        def invoke(self, payload):
+            raise TimeoutError("provider timeout")
+
+    class UnusedFetch:
+        def invoke(self, payload):
+            raise AssertionError("fetch should not be called")
+
+    monkeypatch.setitem(sys.modules, "langchain_keenable", types.SimpleNamespace(
+        KeenableSearch=BrokenSearch, KeenableFetch=UnusedFetch
+    ))
+    result = keenable_search_fetch("Trains Delhi to Pune India")
+
+    assert result["status"] == "provider_error"
+    assert "TimeoutError" in result["reason"]
+    assert result["results"] == []
