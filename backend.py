@@ -1,6 +1,7 @@
 """LangGraph travel workflow with parallel specialist research and one LLM synthesis call."""
 import os
 import re
+import json
 import logging
 import uuid
 import time
@@ -101,11 +102,11 @@ class TravelState(TypedDict, total=False):
     user_query: str
     request_context: dict
     flight_results: str
-    accommodation_results: str
-    transport_results: str
-    food_results: str
-    sightseeing_results: str
-    photo_results: str
+    accommodation_results: dict
+    transport_results: dict
+    food_results: dict
+    sightseeing_results: dict
+    photo_results: dict
     budget_results: str
     budget_summary: dict
     live_provider_context: dict
@@ -287,16 +288,17 @@ def _research_agent(name: str):
                     "results_count": 1 if page.get("text") else 0,
                     "latency_ms": round((time.perf_counter() - fetch_started) * 1000, 1),
                 })
-                text = page.get("text") or hit.get("content") or ""
+                text = page.get("text") or hit.get("raw_content") or ""
+                snippet = hit.get("content") or ""
                 title = hit.get("title") or url
-                evidence = (title + " " + (hit.get("content") or "") + " " + text[:1000]).strip()
+                evidence = text or snippet
                 images = extract_images(url, html=page.get("html"), search_images=result.get("results", []))
                 source_item = ResearchEvidenceItem(
                     name=title, source_url=url,
                     source_domain=page.get("source_domain") or hit.get("source_domain") or "",
                     fetched_at=page.get("fetched_at") or hit.get("fetched_at") or datetime.now().astimezone().isoformat(),
-                    evidence_snippet=evidence[:1800], page_text=text[:3500],
-                    price_amounts=re.findall(r"(?:₹|INR\s?|Rs\.?\s?)([\d,]+(?:\.\d{1,2})?)", evidence, re.I),
+                    evidence_snippet=re.sub(r"\s+", " ", evidence)[:1800], page_text=text[:3500],
+                    price_amounts=re.findall(r"(?:₹|INR\s?|Rs\.?\s?)([\d,]+(?:\.\d{1,2})?)", text, re.I),
                     images=images[:3], provider=hit.get("provider"),
                 )
                 sources.append(source_item.model_dump(mode="json"))
@@ -307,7 +309,7 @@ def _research_agent(name: str):
         validated = validate_research_payload({"items": sources, "agent": name,
                                                "search_diagnostics": search_diagnostics,
                                                "searches_used": max((d["searches_used"] for d in search_diagnostics), default=0)})
-        return {f"{name}_results": json.dumps(validated, ensure_ascii=False)}
+        return validated
     return run
 
 def grounding_validator(state: TravelState):
@@ -480,23 +482,23 @@ workflow.add_node("free_provider_agent", safe_agent_node(
 ))
 workflow.add_node("stay_agent", safe_agent_node(
     "stay_agent", _research_agent("accommodation"), "accommodation_results", timeout_seconds=30, max_attempts=2,
-    fallback="[Accommodation research unavailable; live rooms and prices are not verified.]",
+    fallback={"items": [], "rejected_items": [], "grounding_validated": True},
 ))
 workflow.add_node("transport_agent", safe_agent_node(
     "transport_agent", _research_agent("transport"), "transport_results", timeout_seconds=30, max_attempts=2,
-    fallback="[Transport research unavailable; schedules and fares are not verified.]",
+    fallback={"items": [], "rejected_items": [], "grounding_validated": True},
 ))
 workflow.add_node("food_agent", safe_agent_node(
     "food_agent", _research_agent("food"), "food_results", timeout_seconds=30, max_attempts=2,
-    fallback="[Food research unavailable; venue details are not verified.]",
+    fallback={"items": [], "rejected_items": [], "grounding_validated": True},
 ))
 workflow.add_node("itinerary_agent", safe_agent_node(
     "itinerary_agent", _research_agent("itinerary"), "sightseeing_results", timeout_seconds=30, max_attempts=2,
-    fallback="[Sightseeing research unavailable; hours and ticket prices are not verified.]",
+    fallback={"items": [], "rejected_items": [], "grounding_validated": True},
 ))
 workflow.add_node("photo_agent", safe_agent_node(
     "photo_agent", _research_agent("photos"), "photo_results", timeout_seconds=30, max_attempts=1,
-    fallback='{"items":[],"rejected_items":[],"grounding_validated":true}',
+    fallback={"items": [], "rejected_items": [], "grounding_validated": True},
 ))
 workflow.add_node("grounding_validator", safe_mapping_agent_node(
     "grounding_validator", grounding_validator, fallback={"validated_research": {}},
@@ -611,11 +613,11 @@ def _initial_state(user_input: str):
         "user_query": user_input,
         "request_context": {},
         "flight_results": "",
-        "accommodation_results": "",
-        "transport_results": "",
-        "food_results": "",
-        "sightseeing_results": "",
-        "photo_results": "",
+        "accommodation_results": {"items": [], "rejected_items": [], "grounding_validated": True},
+        "transport_results": {"items": [], "rejected_items": [], "grounding_validated": True},
+        "food_results": {"items": [], "rejected_items": [], "grounding_validated": True},
+        "sightseeing_results": {"items": [], "rejected_items": [], "grounding_validated": True},
+        "photo_results": {"items": [], "rejected_items": [], "grounding_validated": True},
         "budget_results": "",
         "live_provider_context": {},
         "final_answer": "",
@@ -975,8 +977,9 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                 if node in research_keys:
                     import json as _json
                     result_key, section_name = research_keys[node]
+                    raw_payload = node_update.get(result_key, {})
                     try:
-                        payload = _json.loads(node_update.get(result_key, "{}"))
+                        payload = _json.loads(raw_payload) if isinstance(raw_payload, str) else raw_payload
                     except (TypeError, ValueError):
                         payload = {}
                     items = payload.get("items", []) if isinstance(payload, dict) else []

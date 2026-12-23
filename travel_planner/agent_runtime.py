@@ -6,24 +6,9 @@ within its deadline so unrelated agents and final synthesis can continue.
 from __future__ import annotations
 
 import time
-import logging
-import re
-import traceback
-import uuid
 from langgraph.config import get_stream_writer
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from typing import Any, Callable
-
-def _redact_diagnostic(value: str, limit: int = 1200) -> str:
-    value = re.sub(r"[\r\n\t]+", " ", value).strip()
-    value = re.sub(
-        r"(?i)(api[_ -]?key|authorization|access[_ -]?token|password)(\s*[:=]\s*)[^\s,;]+",
-        r"\1\2[REDACTED]", value,
-    )
-    value = re.sub(r"(?i)\bBearer\s+[^\s,;]+", "Bearer [REDACTED]", value)
-    value = re.sub(r"(?i)\b(sk-[A-Za-z0-9_-]{8,})\b", "[REDACTED_TOKEN]", value)
-    return value[:limit]
-
 
 # A bounded pool prevents repeated timeouts from creating unlimited threads.
 _AGENT_POOL = ThreadPoolExecutor(max_workers=12, thread_name_prefix="travel-agent")
@@ -52,31 +37,22 @@ def run_agent_safely(
             }
         except FutureTimeout:
             future.cancel()
-            traceback_id = uuid.uuid4().hex[:12]
-            message = f"{agent_name} exceeded its {timeout_seconds}s deadline"
             return None, {
-                "status": "timeout", "attempts": attempt,
+                "status": "timeout",
+                "attempts": attempt,
                 "duration_ms": round((time.perf_counter() - started) * 1000, 1),
-                "timeout_seconds": timeout_seconds, "error": "TimeoutError",
-                "error_type": "TimeoutError", "message": message,
-                "traceback_id": traceback_id,
+                "timeout_seconds": timeout_seconds,
+                "error": f"{agent_name} exceeded its {timeout_seconds}s deadline",
             }
         except Exception as exc:  # provider failures must not cancel sibling agents
             last_error = type(exc).__name__
-            traceback_id = uuid.uuid4().hex[:12]
-            safe_message = _redact_diagnostic(str(exc), 300) or last_error
-            safe_traceback = _redact_diagnostic(traceback.format_exc(), 5000)
-            logging.error(
-                "Research agent %s failed (attempt %s, traceback_id=%s): %s",
-                agent_name, attempt, traceback_id, safe_traceback,
-            )
             if attempt < attempts:
                 continue
             return None, {
-                "status": "error", "attempts": attempt,
+                "status": "error",
+                "attempts": attempt,
                 "duration_ms": round((time.perf_counter() - started) * 1000, 1),
-                "error": last_error, "error_type": last_error,
-                "message": safe_message, "traceback_id": traceback_id,
+                "error": last_error,
             }
     return None, {
         "status": "error",
@@ -106,24 +82,15 @@ def safe_agent_node(
             timeout_seconds=timeout_seconds,
             max_attempts=max_attempts,
         )
-        if result is None:
-            update = {result_key: fallback}
-        elif isinstance(result, dict) and result_key in result:
-            update = dict(result)
-        else:
-            update = {result_key: result}
-        payload = update.get(result_key)
-        if isinstance(payload, dict) and isinstance(payload.get("items"), list) and not payload["items"]:
-            status = {**status, "status": "degraded/no_evidence",
-                      "message": "Worker executed but returned no grounded research items."}
         try:
-            get_stream_writer()({"type": "agent_status", "agent": agent_name,
-                                 "status": status.get("status", "error"),
+            get_stream_writer()({"type": "agent_status", "agent": agent_name, "status": status.get("status", "error"),
                                  "duration_ms": status.get("duration_ms")})
         except RuntimeError:
             pass
-        update["agent_statuses"] = {agent_name: status}
-        return update
+        return {
+            result_key: result if result is not None else fallback,
+            "agent_statuses": {agent_name: status},
+        }
     return node
 
 
