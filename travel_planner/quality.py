@@ -347,18 +347,6 @@ def build_research_fallback(state: dict) -> str:
     if context.get("duration_warning"):
         lines.extend(["", "**Date/duration validation:** " + str(context["duration_warning"])])
 
-    attractions = records("attraction_results")
-    if attractions:
-        lines.append("")
-        lines.append("Source-backed attractions (not assigned to a day unless a DayPlan source says so):")
-        for item in attractions:
-            lines.append(
-                f"- **{item.get('name', 'Attraction')}** · Area: {item.get('area') or 'not found - check ' + link(item)}"
-                f" · Hours: {item.get('opening_hours') or 'not found - check ' + link(item)}"
-                f" · Entry: {price(item, 'entry_price')} · {link(item)} · {source_note(item)}"
-            )
-            lines.append(photo(item))
-
     lines.extend(["", "## 4. Restaurant recommendations"])
     lines.extend(source_line(item) for item in food[:8])
     raw_food = state.get("food_results")
@@ -510,6 +498,18 @@ def build_validated_report_fallback(state: dict) -> str:
             if values:
                 lines.append(f"  - {period.title()}: " + "; ".join(values))
         lines.append(photo(item))
+
+    attractions = records("attraction_results")
+    if attractions:
+        lines.append("")
+        lines.append("Source-backed attractions (not assigned to a day unless a DayPlan source says so):")
+        for item in attractions:
+            lines.append(
+                f"- **{item.get('name', 'Attraction')}** · Area: {item.get('area') or 'not found - check ' + link(item)}"
+                f" · Hours: {item.get('opening_hours') or 'not found - check ' + link(item)}"
+                f" · Entry: {price(item, 'entry_price')} · {link(item)} · {source_note(item)}"
+            )
+            lines.append(photo(item))
 
     lines.extend(["", "## 4. Restaurant recommendations"])
     restaurants = records("food_results")
