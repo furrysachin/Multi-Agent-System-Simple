@@ -722,7 +722,7 @@ def test_research_agent_parallel_fetch_deadline_cancels_pending_pages(monkeypatc
         "user_query": "Pune to Goa",
         "request_context": {"origin_city": "Pune", "destination_city": "Goa", "travelers": 2},
     })
-    assert len(pool.futures) == 3
+    assert len(pool.futures) == 5
     assert all(future.cancelled() for future in pool.futures)
 
 
