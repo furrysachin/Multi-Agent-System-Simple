@@ -184,6 +184,21 @@ function renderHotelCards(container, hotels) {
       placeholder.textContent = 'Photo not provided by source';
       card.append(placeholder);
     }
+    const gallery = Array.isArray(hotel.photo_gallery) ? hotel.photo_gallery.filter((url) => typeof url === 'string' && /^https?:\\/\\//i.test(url)).slice(0, 5) : [];
+    if (gallery.length > 1) {
+      const galleryWrap = document.createElement('div');
+      galleryWrap.className = 'hotel-photo-gallery';
+      gallery.slice(1).forEach((url, index) => {
+        const thumb = document.createElement('img');
+        thumb.src = url;
+        thumb.alt = (hotel.name || 'Hotel') + ' photo ' + (index + 2);
+        thumb.loading = 'lazy';
+        thumb.referrerPolicy = 'no-referrer';
+        thumb.onerror = () => thumb.remove();
+        galleryWrap.append(thumb);
+      });
+      card.append(galleryWrap);
+    }
     const body = document.createElement('div');
     body.className = 'hotel-card-body';
     const name = document.createElement('h4');
@@ -209,6 +224,12 @@ function renderHotelCards(container, hotels) {
       meta.className = 'hotel-card-meta';
       meta.textContent = details.join(' · ');
       body.append(meta);
+    }
+    if (Array.isArray(hotel.amenities) && hotel.amenities.length) {
+      const amenities = document.createElement('p');
+      amenities.className = 'hotel-card-amenities';
+      amenities.textContent = 'Amenities: ' + hotel.amenities.slice(0, 8).map((item) => typeof item === 'string' ? item : (item.name || item.title || '')).filter(Boolean).join(', ');
+      body.append(amenities);
     }
     card.append(body);
     grid.append(card);
