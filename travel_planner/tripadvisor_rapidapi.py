@@ -12,6 +12,8 @@ from urllib.parse import urlparse
 
 import requests
 
+from travel_planner.destinations import filter_destination_records
+
 DEFAULT_HOST = "tripadvisor-scraper.p.rapidapi.com"
 TIMEOUT = (4, 20)
 
@@ -194,7 +196,8 @@ def search_tripadvisor_hotels(
     try:
         listing_payload = _request("/hotels/list", params)
         raw_rows = _rows(listing_payload)
-        hotels = [_normalize_hotel(row) for row in raw_rows[:limit]]
+        matching_rows, rejected_destination_records = filter_destination_records(raw_rows, destination)
+        hotels = [_normalize_hotel(row) for row in matching_rows[:limit]]
         detail_errors = 0
         for hotel in hotels[:details_limit]:
             hotel_id = hotel.get("hotel_id")
@@ -222,6 +225,7 @@ def search_tripadvisor_hotels(
             "current_page": listing_payload.get("current_page", 1),
             "total_pages": listing_payload.get("total_pages"),
             "hotels": hotels,
+            "rejected_destination_records": rejected_destination_records,
             "details_requested": min(len(hotels), details_limit),
             "details_errors": detail_errors,
             "retrieved_at": datetime.now(timezone.utc).isoformat(),
