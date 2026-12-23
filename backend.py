@@ -183,7 +183,7 @@ def free_provider_agent(state: TravelState):
             return {"status": "success", "provider_status": status}
         if status in {"provider_error", "unavailable", "not_configured", "not_requested",
                       "no_fares_found", "no_hotels_found", "no_destination_match", "invalid_dates", "no_test_offers", "no_test_hotels", "no_trains_found", "no_station_match",
-                      "no_buses_found", "no_places_found", "destination_mismatch", "destination_unverified"}:
+                      "no_buses_found", "no_places_found", "no_web_results", "destination_mismatch", "destination_unverified"}:
             return {"status": "unavailable", "provider_status": status}
         return {"status": "partial", "provider_status": status or "unknown"}
 
@@ -201,6 +201,7 @@ def free_provider_agent(state: TravelState):
         "flight_fares_agent": provider_status(result.get("public_flight_fares"), {"public_fare_results"}),
         "hotel_api_agent": provider_status(result.get("public_hotel_offers"), {"public_hotel_results"}),
         "booking_rapidapi_hotel_agent": provider_status(result.get("booking_rapidapi_hotels"), {"booking_hotel_results"}),
+        "tripadvisor_rapidapi_hotel_agent": provider_status(result.get("tripadvisor_rapidapi_hotels"), {"hotel_results", "tripadvisor_hotel_results"}),
         "hotel_web_search_agent": provider_status(result.get("hotel_web_search"), {"web_results"}),
         "train_api_agent": provider_status(result.get("indian_trains"), {"schedule_results"}),
         "bus_api_agent": {"status": bus_status, "provider_status": [x["provider_status"] for x in bus_statuses]},
