@@ -49,3 +49,54 @@ def build_research_queries(origin: str, destination: str, dates: str, travelers:
         task.agent: task.query_template.format(**values)
         for task in RESEARCH_TASKS
     }
+
+
+
+def specialist_missing_categories(
+    agent: str,
+    provider_context: dict,
+    checkout_date: str | None = None,
+) -> list[str]:
+    """Return only the research categories lacking usable structured API evidence."""
+    provider_context = provider_context if isinstance(provider_context, dict) else {}
+
+    def usable(key: str, statuses: set[str]) -> bool:
+        payload = provider_context.get(key)
+        return isinstance(payload, dict) and payload.get("status") in statuses
+
+    if agent == "accommodation":
+        hotel_api_ok = any((
+            usable("public_hotel_offers", {"public_hotel_results"}),
+            usable("booking_rapidapi_hotels", {"booking_hotel_results"}),
+            usable("tripadvisor_rapidapi_hotels", {"tripadvisor_hotel_results"}),
+        ))
+        return [] if hotel_api_ok else ["date-specific hotel properties, INR totals, room/guest basis and official property links"]
+
+    if agent == "transport":
+        missing = []
+        if not usable("public_flight_fares", {"public_fare_results"}):
+            missing.append("India-market outbound/return flight fares")
+        if not usable("indian_trains", {"schedule_results"}):
+            missing.append("outbound Indian Railways schedules and indicative fares")
+        if checkout_date and not usable("indian_return_trains", {"schedule_results"}):
+            missing.append("return Indian Railways schedules and indicative fares")
+        if not usable("busplease_buses", {"bus_results"}):
+            missing.append("outbound intercity bus schedules and provider-listed fares")
+        if checkout_date and not usable("busplease_return_buses", {"bus_results"}):
+            missing.append("return intercity bus schedules and provider-listed fares")
+        return missing
+
+    if agent == "food":
+        missing = []
+        if not usable("restaurants", {"place_results"}):
+            missing.append("restaurants")
+        if not usable("cafes", {"place_results"}):
+            missing.append("cafes")
+        return missing
+
+    if agent == "sightseeing":
+        return [] if usable("attractions", {"place_results"}) else [
+            "tourist attractions, official opening days, entry fees and booking links"
+        ]
+
+    raise ValueError(f"Unknown travel research specialist: {agent}")
