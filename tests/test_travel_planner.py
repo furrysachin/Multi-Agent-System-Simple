@@ -399,3 +399,59 @@ def test_budget_engine_pune_goa_25000_for_two_travellers():
     assert result["estimated_total"] == 22000
     assert result["remaining_buffer"] == 3000
     assert result["complete"] is True
+
+
+def test_offline_stream_emits_five_report_sections_in_contract_order(monkeypatch):
+    import json
+    from pathlib import Path
+    from types import SimpleNamespace
+    import backend
+
+    cassette = json.loads((Path(__file__).parents[1] / "evals" / "fixtures" / "web_cassette.json").read_text(encoding="utf-8"))
+    fixture_item = {
+        "name": cassette["search"]["results"][0]["title"],
+        "source_url": cassette["search"]["results"][0]["url"],
+        "evidence_snippet": cassette["fetch"]["text"],
+        "images": [],
+    }
+
+    class FakeGraph:
+        def stream(self, state, config, stream_mode):
+            yield ("updates", {"request_analyzer": {"request_context": {"travelers": 2},
+                                                     "agent_statuses": {"request_analyzer": {"status": "success"}}}})
+            yield ("updates", {"flight_agent": {"flight_results": "fixture flight status",
+                                                 "agent_statuses": {"flight_agent": {"status": "success"}}}})
+            yield ("updates", {"free_provider_agent": {"live_provider_context": {},
+                                                        "agent_statuses": {"free_provider_agent": {"status": "success"}}}})
+            for node, key in (
+                ("transport_agent", "transport_results"),
+                ("stay_agent", "accommodation_results"),
+                ("itinerary_agent", "sightseeing_results"),
+                ("food_agent", "food_results"),
+                ("photo_agent", "photo_results"),
+            ):
+                payload = {"items": [fixture_item], "search_diagnostics": [], "searches_used": 1}
+                yield ("updates", {node: {key: json.dumps(payload),
+                                          "agent_statuses": {node: {"status": "success"}}}})
+            yield ("updates", {"grounding_validator": {"validated_research": {},
+                                                        "agent_statuses": {"grounding_validator": {"status": "success"}}}})
+            budget = {"total_budget": 25000, "currency": "INR", "travelers": 2,
+                      "envelopes": {}, "complete": False, "remaining": None}
+            yield ("updates", {"budget_agent": {"budget_summary": budget,
+                                                  "agent_statuses": {"budget_agent": {"status": "success"}}}})
+            yield ("messages", (SimpleNamespace(content="## 1. Transport\\nFixture report"), {"langgraph_node": "final_agent"}))
+            yield ("updates", {"final_agent": {"final_answer": "## 1. Transport\\nFixture report",
+                                                "llm_calls": 1, "llm_usage": {},
+                                                "agent_statuses": {"final_agent": {"status": "success"}}}})
+            yield ("updates", {"verification_agent": {"verification_warnings": []}})
+
+    monkeypatch.setattr(backend, "get_travel_graph", lambda: FakeGraph())
+    events = list(backend.stream_travel_agent(
+        "Plan a 5-day trip from Pune to Goa for 2 people with a budget of ₹25,000",
+        thread_id="offline-fixture",
+    ))
+    sections = [event["section"] for event in events if event.get("type") == "section"]
+    assert sections == ["transport", "stay", "itinerary", "restaurants", "budget"]
+    assert any(event.get("type") == "photos" for event in events)
+    assert any(event.get("type") == "token" and "Fixture report" in event.get("content", "") for event in events)
+    assert events[-1]["type"] == "done"

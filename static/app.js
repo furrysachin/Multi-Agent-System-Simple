@@ -705,7 +705,6 @@ async function sendMessage(message) {
         warning.textContent = event.content || 'Some research details were not found.';
         progressPanel.append(warning);
       } else if (event.type === 'section' && event.section === 'budget') {
-        if (event.budget_summary) renderBudgetCard(assistant.content, event.budget_summary);
         const card = document.createElement('section');
         card.className = 'live-source-section';
         const heading = document.createElement('strong');
