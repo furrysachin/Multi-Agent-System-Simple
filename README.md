@@ -17,15 +17,21 @@ Request analyzer (route, dates, travelers, budget hints)
    +-- Hotel agent (Tavily research + API.SH date-priced listings)
    +-- Train agent (API.SH Indian Railways; public schedules/indicative fares)
    +-- Bus agent (BusPlease MCP; provider-listed buses/fares/seats)
-   +-- Food & cafe agents (Tavily + Google Maps places)
-   +-- Sightseeing agent (Tavily + Google Maps places / optional POIs)
-   +-- Weather and route APIs (Open-Meteo, Google Maps, OSRM)
+   +-- Structured API collection (Skyscanner, Booking RapidAPI, Tripadvisor RapidAPI, Indian Rail, BusPlease, Maps, Open-Meteo, OSRM)
    |
-Research fan-in
+API fan-in
    |
-Budget agent (deterministic Python; only explicit numeric provider quotes)
+   +-- Accommodation specialist (API first; Tavily, then Keenable fallback)
+   +-- Transport specialist (flight/train/bus API first; Tavily, then Keenable fallback)
+   +-- Food specialist (Maps API first; Tavily, then Keenable fallback)
+   +-- Sightseeing specialist (Places API first; Tavily, then Keenable fallback)
+   +-- Weather / route web fallback only when structured APIs are unavailable
    |
-Single FreeModel synthesis call
+Evidence Analyzer (reconcile sources, reject mismatches, preserve provenance)
+   |
+Budget Validator (deterministic Python; provider quotes only)
+   |
+Itinerary Planner (single FreeModel synthesis call)
    |
 Deterministic verification checks
    |
@@ -37,7 +43,7 @@ The graph uses parallel research branches to reduce wall-clock time and one fina
 ## Implemented capabilities
 
 - FreeModel OpenAI-compatible chat endpoint; model configurable by environment.
-- Parallel flight-status and web research for accommodation, transport, food and sightseeing.
+- API-first specialist agents with Tavily web research and Keenable Search + Fetch as a fallback when Tavily is unavailable or returns no usable sources.
 - Free provider enrichment: BusPlease public MCP bus search (live departures, fares and seats-left), Open-Meteo destination weather, OSRM city-centre driving estimate, optional OpenTripMap POI discovery, API.SH Skyscanner flight fares, Skyscanner date-specific hotel offers, Indian Railways schedules/indicative fares, and optional Amadeus TEST offers.
 - SSE status events followed by incremental final-answer tokens.
 - Trip/source/cost/budget Pydantic contracts.
@@ -45,7 +51,8 @@ The graph uses parallel research branches to reduce wall-clock time and one fina
 - Separate streamed status events for flight fares, hotels, trains, buses, food/places, sightseeing, weather and routing API lookups.
 - A budget overview card shows the user's stated cap and only provider-quoted totals; it does not invent a spend or remaining balance.
 - Source URL allow-listing/deduplication and unsupported-price warning utility.
-- Offline regression tests and a travel golden dataset.
+- Offline regression tests and a 40-case India-focused golden dataset covering route/date parsing, provider failures, fallback behavior, price hallucination, prompt injection, out-of-scope requests and secret leakage.
+- Deterministic retrieval precision/recall, expected-fact recall and credential-leakage smoke checks. These are offline guardrails, not a claim of measured live LLM answer quality.
 - Provider-neutral hotel booking contract that requires explicit confirmation, offer recheck, idempotency and read-after-write verification. It fails closed without an authorized supplier adapter.
 
 ## Important provider distinctions
@@ -74,7 +81,8 @@ Do not use AviationStack as an airfare provider. Do not claim a hotel room, seat
 - FastAPI + Uvicorn
 - LangGraph + LangChain
 - FreeModel through `ChatOpenAI`
-- Tavily Search
+- Tavily Search (primary web research)
+- Keenable Search + Fetch (keyless secondary web fallback; optional `KEENABLE_API_KEY` for higher limits)
 - AviationStack flight status
 - PostgreSQL + LangGraph Postgres checkpointer
 - Pydantic, pytest, Docker
@@ -101,8 +109,12 @@ Edit `.env` and provide your own keys. Never commit this file or paste credentia
 
 Required for the current application:
 - `FREEMODEL_API_KEY`
-- `TAVILY_API_KEY`
 - `DATABASE_URL` pointing to a running PostgreSQL database
+
+Optional web search configuration:
+- `TAVILY_API_KEY` (primary web search; existing integration retained)
+- `KEENABLE_API_KEY` (optional; Keenable works keyless on a shared, rate-limited public tier)
+- `KEENABLE_API_URL` (defaults to `https://api.keenable.ai`)
 
 Optional:
 - `AVIATIONSTACK_API_KEY` (flight status only)
