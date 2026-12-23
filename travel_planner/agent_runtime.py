@@ -147,14 +147,18 @@ def safe_agent_node(
                 status = {**status, "research_status": "success"}
         elif status.get("status") == "success" and agent_name == "free_provider_agent":
             context = update.get(result_key) or {}
-            useful_statuses = {
+            useful_keys = {
                 "public_fare_results", "public_hotel_results", "schedule_results",
-                "bus_results", "place_results", "forecast", "estimate", "route_estimate",
+                "bus_results", "place_results", "weather", "route_estimate",
             }
             has_results = isinstance(context, dict) and any(
-                isinstance(value, dict) and value.get("status") in useful_statuses
-                and any(value.get(key) for key in ("flights", "hotels", "trains", "buses", "places", "daily", "geometry", "route"))
-                for value in context.values()
+                key in useful_keys and isinstance(value, dict)
+                and str(value.get("status", "ok")).casefold() not in {"error", "unavailable", "disabled", "skipped"}
+                and any(value.get(field) for field in (
+                    "flights", "fares", "offers", "hotels", "trains", "schedules",
+                    "buses", "places", "daily", "geometry", "route", "results",
+                ))
+                for key, value in context.items()
             )
             if not has_results:
                 status = {**status, "status": "degraded/no_evidence",
