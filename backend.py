@@ -657,7 +657,6 @@ def final_agent(state: TravelState):
 Build a complete, practical travel plan from the user's request and evidence.
 USER REQUEST: {compact_writer_input(state['user_query'], 1000)}
 FETCHED_AT: {datetime.now().astimezone().isoformat()}
-RECENT CONVERSATION: {recent_history}
 REQUEST ANALYSIS: {compact_writer_input(state.get('request_context', {}), 600)}
 FLIGHT STATUS DATA: {compact_writer_input(state.get('flight_results', ''), 1000)}
 VALIDATED STRUCTURED RESEARCH ONLY: {compact_writer_input(state.get('validated_research', {}), 9000)}
