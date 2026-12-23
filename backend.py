@@ -93,7 +93,7 @@ def request_analyzer(state: TravelState):
     checkout_date = return_date
     if not checkout_date and departure_date and trip_days:
         try:
-            checkout_date = (date.fromisoformat(departure_date) + timedelta(days=max(1, trip_days))).isoformat()
+            checkout_date = (date.fromisoformat(departure_date) + timedelta(days=max(0, trip_days - 1))).isoformat()
         except ValueError:
             checkout_date = None
     # Explicit city names are authoritative; an IATA-looking word such as GOA
@@ -308,11 +308,11 @@ def _research_agent(name: str):
                 missing.append("India-market flight fares")
             if not usable("indian_trains", {"schedule_results"}):
                 missing.append("outbound Indian Railways schedules and indicative fares")
-            if context.get("return_date") and not usable("indian_return_trains", {"schedule_results"}):
+            if context.get("checkout_date") and not usable("indian_return_trains", {"schedule_results"}):
                 missing.append("return Indian Railways schedules and indicative fares")
             if not usable("busplease_buses", {"bus_results"}):
                 missing.append("outbound intercity bus schedules and provider-listed fares")
-            if context.get("return_date") and not usable("busplease_return_buses", {"bus_results"}):
+            if context.get("checkout_date") and not usable("busplease_return_buses", {"bus_results"}):
                 missing.append("return intercity bus schedules and provider-listed fares")
             if not missing:
                 result = "Flight, train and bus APIs returned usable results; web fallback skipped to avoid duplicate searches."
