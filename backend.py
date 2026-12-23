@@ -1195,6 +1195,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     started_at = time.perf_counter()
     provider_context: dict = {}
     budget_summary: dict = {}
+    validated_research: dict = {}
     web_sources: list[str] = []
     searches_used = 0
     llm_usage: dict = {}
@@ -1285,7 +1286,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                         yield {"type": "warning", "section": section_name,
                                "content": section_name + ": not found in returned web sources." + detail}
                 if node == "grounding_validator":
-                    validated = node_update.get("validated_research") or {}
+                    validated_research = node_update.get("validated_research") or {}
+                    validated = validated_research
                     for agent, state_key, section_name in (
                         ("transport_agent", "transport_results", "transport"),
                         ("stay_agent", "accommodation_results", "stay"),
@@ -1354,11 +1356,11 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                 for item in payload.get("items", []) if item.get("images")
             ),
         },
-        "hotel_cards": (state.get("validated_research", {}).get("accommodation_results", {}) or {}).get("items", []),
-        "transport_cards": (state.get("validated_research", {}).get("transport_results", {}) or {}).get("items", []),
+        "hotel_cards": (validated_research.get("accommodation_results", {}) or {}).get("items", []),
+        "transport_cards": (validated_research.get("transport_results", {}) or {}).get("items", []),
         "place_cards": (
-            (state.get("validated_research", {}).get("food_results", {}) or {}).get("items", [])
-            + (state.get("validated_research", {}).get("attraction_results", {}) or {}).get("items", [])
+            (validated_research.get("food_results", {}) or {}).get("items", [])
+            + (validated_research.get("attraction_results", {}) or {}).get("items", [])
         ),
         "map_points": [],
         "road_route": {},
