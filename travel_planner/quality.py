@@ -584,7 +584,10 @@ def build_validated_report_fallback(state: dict) -> str:
         lines.extend(["| Category | Verified group cost |", "|---|---:|"])
         lines.extend([f"| {key.replace('_', ' ').title()} | {currency} {amount:,.0f} |" for key, amount in categories.items()])
         lines.append(f"| **Total** | **{currency} {engine.get('estimated_total', 0):,.0f}** |")
-        lines.append(f"| **Remaining buffer** | **{currency} {engine.get('remaining_buffer', 0):,.0f}** |")
+        if engine.get("remaining_buffer") is not None:
+            lines.append(f"| **Remaining buffer** | **{currency} {engine['remaining_buffer']:,.0f}** |")
+        else:
+            lines.append("| **Remaining buffer** | Not calculated - no budget supplied |")
         if engine.get("over_budget"):
             lines.append("**Warning: verified sourced costs exceed the stated budget.**")
     else:
