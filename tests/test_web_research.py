@@ -4,7 +4,7 @@ from tools import web_research
 def test_tavily_is_preferred_and_keenable_is_not_called(monkeypatch):
     monkeypatch.setattr(
         "tools.tavily_tool.tavily_search",
-        lambda query, max_results=5: "WEB SEARCH RESULTS\n\n1. Goa hotel\nSource: https://example.in/hotel\nSummary: Goa, India",
+        lambda query, max_results=5, destination=None: "WEB SEARCH RESULTS\n\n1. Goa hotel\nSource: https://example.in/hotel\nSummary: Goa, India",
     )
     monkeypatch.setattr(
         web_research,
@@ -12,7 +12,7 @@ def test_tavily_is_preferred_and_keenable_is_not_called(monkeypatch):
         lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("Keenable should not run")),
     )
 
-    result = web_research.search_web_research("Hotels in Goa, India")
+    result = web_research.search_web_research("Hotels in Goa, India", destination="Goa, India")
 
     assert result["status"] == "web_results"
     assert result["provider"] == "Tavily"
@@ -35,7 +35,7 @@ def test_keenable_is_used_when_tavily_is_unavailable(monkeypatch):
         }],
     })
 
-    result = web_research.search_web_research("Goa India tourism")
+    result = web_research.search_web_research("Goa India tourism", destination="Goa, India")
 
     assert result["status"] == "web_results"
     assert result["provider"] == "Keenable Search + Fetch"
@@ -54,7 +54,7 @@ def test_empty_tavily_results_trigger_keenable(monkeypatch):
         "results": [{"title": "Goa", "url": "https://example.in", "snippet": "Goa India"}],
     })
 
-    result = web_research.search_web_research("Goa India")
+    result = web_research.search_web_research("Goa India", destination="Goa, India")
 
     assert result["provider"] == "Keenable Search + Fetch"
 
