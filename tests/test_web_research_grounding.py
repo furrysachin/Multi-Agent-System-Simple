@@ -128,3 +128,24 @@ def test_search_negative_cache_expires_quickly(monkeypatch):
     assert first["status"] == "unavailable"
     assert second["cached"] is True
     assert calls["count"] == 3
+
+
+def test_fetch_failure_uses_short_negative_cache(monkeypatch):
+    from tools import web_research
+    calls = {"http": 0}
+    monkeypatch.setattr(web_research, "_tavily_extract", lambda url: None)
+    monkeypatch.setattr(web_research, "_mcp_call", lambda *args, **kwargs: None)
+    class BrokenClient:
+        def __init__(self, *args, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def get(self, url):
+            calls["http"] += 1
+            raise web_research.httpx.ConnectError("offline")
+    monkeypatch.setattr(web_research.httpx, "Client", BrokenClient)
+    url = "https://negative-fetch.example/page"
+    first = web_research.fetch(url)
+    second = web_research.fetch(url)
+    assert first["status"] == "unavailable"
+    assert second["cached"] is True
+    assert calls["http"] == 1
