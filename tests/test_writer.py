@@ -239,3 +239,15 @@ def test_validated_fallback_has_five_sections_and_ignores_unvalidated_provider_d
     assert "Fake Resort" not in report
     assert "not found - check" in report
     assert "What dates are you planning to travel?" in report
+
+
+def test_price_verifier_normalizes_currency_symbols_and_thousands_separators():
+    from travel_planner.quality import find_unsupported_prices
+    assert find_unsupported_prices(
+        "Budget ₹25,000; bus fare ₹899.",
+        "User budget INR 25000; fetched page fare INR 899.",
+    ) == []
+    assert find_unsupported_prices(
+        "Bus fare ₹1,299.",
+        "Fetched page fare INR 899.",
+    ) == ["₹1,299"]
