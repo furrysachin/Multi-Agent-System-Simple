@@ -79,13 +79,13 @@ def log_provider_configuration():
     return providers
 
 
-def _invoke_writer(messages, on_token=None, response_format=None):
+def _invoke_writer(messages, on_token=None, response_format=None, timeout_override=None):
     """Use the documented FreeModel chat endpoint with bounded model failover."""
     primary_model = os.getenv("FREEMODEL_MODEL", "deepseek-v4.1-flash-1017").strip()
     fallback_setting = os.getenv("FREEMODEL_FALLBACK_MODELS")
     models = [primary_model] + writer_model_candidates(primary_model, fallback_setting)
     try:
-        timeout = int(os.getenv("FREEMODEL_WRITER_TIMEOUT", "60"))
+        timeout = int(timeout_override or os.getenv("FREEMODEL_WRITER_TIMEOUT", "60"))
     except (TypeError, ValueError):
         timeout = 60
     timeout = max(10, min(timeout, 180))
@@ -305,7 +305,7 @@ def _extract_structured_entities(agent_name: str, source_items: list[dict]) -> d
         try:
             if attempt == 0:
                 response, _, _ = _invoke_writer(
-                    messages, response_format={"type": "json_object"},
+                    messages, response_format={"type": "json_object"}, timeout_override=15,
                 )
             else:
                 repair_messages = messages + [
@@ -313,7 +313,7 @@ def _extract_structured_entities(agent_name: str, source_items: list[dict]) -> d
                     HumanMessage(content="Repair the previous output into valid JSON matching the requested object. Do not add facts."),
                 ]
                 response, _, _ = _invoke_writer(
-                    repair_messages, response_format={"type": "json_object"},
+                    repair_messages, response_format={"type": "json_object"}, timeout_override=15,
                 )
             raw_text = extract_writer_text(response.content)
             parsed = json.loads(raw_text)
