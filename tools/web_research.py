@@ -228,10 +228,12 @@ def fetch(url: str) -> dict:
     if cached is not None:
         return {**cached, "cached": True}
     text = _tavily_extract(url)
+    provider = "Tavily Extract" if text else "httpx"
     if not text:
         text = _mcp_call("fetch_content", {"url": url})
+        if text:
+            provider = "DuckDuckGo MCP"
     html = None
-    provider = "Tavily Extract" if text else "httpx"
     if not text:
         try:
             with httpx.Client(timeout=TIMEOUT, follow_redirects=True,
