@@ -578,6 +578,8 @@ def build_validated_report_fallback(state: dict) -> str:
     summary = state.get("budget_summary") or {}
     engine = summary.get("budget_engine") or {}
     categories = engine.get("categories") or {}
+    if context.get("budget_amount") is not None:
+        lines.append(f"Stated budget: {currency} {float(context['budget_amount']):,.0f}")
     if summary.get("complete") and engine.get("complete"):
         lines.extend(["| Category | Verified group cost |", "|---|---:|"])
         lines.extend([f"| {key.replace('_', ' ').title()} | {currency} {amount:,.0f} |" for key, amount in categories.items()])
