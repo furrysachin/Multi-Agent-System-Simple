@@ -467,3 +467,42 @@ def test_request_analyzer_extracts_currencyless_indian_budget():
     assert context["travelers"] == 2
     assert context["budget_amount"] == 25000
     assert context["budget_currency"] == "INR"
+
+
+@pytest.mark.parametrize("agent_name", ["accommodation", "transport", "food", "itinerary", "photos"])
+def test_research_agent_success_path_returns_payload_without_state_key_wrapper(monkeypatch, agent_name):
+    import backend
+
+    monkeypatch.setattr(backend, "web_search", lambda *args, **kwargs: {
+        "status": "ok",
+        "results": [{
+            "title": "Goa Research Guide",
+            "url": "https://source.example/goa",
+            "content": "Search snippet only",
+            "raw_content": "Goa Research Guide contains fetched destination information.",
+            "provider": "Tavily",
+            "source_domain": "source.example",
+            "fetched_at": "2026-12-24T00:00:00Z",
+        }],
+        "providers_attempted": ["Tavily"],
+        "diagnostics": [],
+        "searches_used": 1,
+    })
+    monkeypatch.setattr(backend, "extract_images", lambda *args, **kwargs: [])
+    payload = backend._research_agent(agent_name)({
+        "user_query": "Plan a trip from Pune to Goa",
+        "request_context": {
+            "origin_city": "Pune",
+            "destination_city": "Goa",
+            "travelers": 2,
+            "dates": "not supplied",
+            "research_id": "research-success-" + agent_name,
+        },
+    })
+    assert isinstance(payload, dict)
+    assert payload["agent"] == agent_name
+    assert len(payload["items"]) == 1
+    assert payload["items"][0]["name"] == "Goa Research Guide"
+    assert "accommodation_results" not in payload
+    assert "itinerary_results" not in payload
+    assert "photos_results" not in payload
