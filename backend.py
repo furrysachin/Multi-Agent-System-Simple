@@ -297,6 +297,7 @@ def _extract_structured_entities(agent_name: str, source_items: list[dict]) -> d
     messages = [
         SystemMessage(content="You are a strict source-grounded travel data extractor. Output JSON only."),
         HumanMessage(content=instructions + "\nAgent category: " + agent_name
+                     + "\nRequired Pydantic JSON schema:\n" + json.dumps(model.model_json_schema(), ensure_ascii=False)
                      + "\nSource pages:\n" + json.dumps(source_context, ensure_ascii=False)),
     ]
     extraction_errors = []
