@@ -26,7 +26,7 @@ from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices, build_evidence_text, compact_evidence, missing_itinerary_days
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
-from travel_planner.date_parser import extract_trip_dates, extract_city_route
+from travel_planner.date_parser import extract_trip_dates, extract_city_route, derive_checkout_date
 from travel_planner.destinations import canonicalize_city
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
 from travel_planner.agent_runtime import run_agent_safely, safe_agent_node
@@ -90,12 +90,7 @@ def request_analyzer(state: TravelState):
     departure_date = trip_dates[0] if trip_dates else None
     return_date = trip_dates[1] if len(trip_dates) > 1 else None
     trip_days = int(days_match.group(1)) if days_match else None
-    checkout_date = return_date
-    if not checkout_date and departure_date and trip_days:
-        try:
-            checkout_date = (date.fromisoformat(departure_date) + timedelta(days=max(0, trip_days - 1))).isoformat()
-        except ValueError:
-            checkout_date = None
+    checkout_date = return_date or derive_checkout_date(departure_date, trip_days)
     # Explicit city names are authoritative; an IATA-looking word such as GOA
     # must not override the requested destination "Goa".
     origin_city = canonicalize_city(city_route[0]) if city_route else canonicalize_city(_airport_city(origin_iata))
