@@ -76,3 +76,22 @@ def test_keenable_search_fetch_surfaces_tool_error_string(monkeypatch):
     assert "rate limit" in result["reason"].lower()
     assert "topsecret" not in result["reason"]
     assert result["results"] == []
+
+
+def test_keenable_fetch_error_string_is_not_added_as_page_content(monkeypatch):
+    class FakeSearch:
+        def invoke(self, payload):
+            return [{"title": "Goa tourism", "url": "https://example.in/goa", "snippet": "Goa India"}]
+
+    class ErrorFetch:
+        def invoke(self, payload):
+            return "Error: HTTP 429 rate limit exceeded TAVILY_API_KEY=secret"
+
+    monkeypatch.setitem(sys.modules, "langchain_keenable", types.SimpleNamespace(
+        KeenableSearch=FakeSearch, KeenableFetch=ErrorFetch
+    ))
+    result = keenable_search_fetch("Goa India tourism", max_results=1, fetch_limit=1)
+
+    assert result["status"] == "web_results"
+    assert result["results"][0]["snippet"] == "Goa India"
+    assert result["results"][0]["page_content"] == ""
