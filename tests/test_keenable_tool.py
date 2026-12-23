@@ -56,3 +56,22 @@ def test_keenable_search_fetch_handles_provider_failure(monkeypatch):
     assert result["status"] == "provider_error"
     assert "TimeoutError" in result["reason"]
     assert result["results"] == []
+
+
+def test_keenable_search_fetch_surfaces_tool_error_string(monkeypatch):
+    class ErrorSearch:
+        def invoke(self, payload):
+            return "Error: rate limit exceeded"
+
+    class UnusedFetch:
+        def invoke(self, payload):
+            raise AssertionError("fetch should not be called")
+
+    monkeypatch.setitem(sys.modules, "langchain_keenable", types.SimpleNamespace(
+        KeenableSearch=ErrorSearch, KeenableFetch=UnusedFetch
+    ))
+    result = keenable_search_fetch("Hotels in Goa, India")
+
+    assert result["status"] == "provider_error"
+    assert "rate limit" in result["reason"].lower()
+    assert result["results"] == []
