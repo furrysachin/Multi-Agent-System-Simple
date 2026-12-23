@@ -132,3 +132,27 @@ def test_incomplete_budget_is_execution_success_but_research_degraded():
     status = result["agent_statuses"]["budget_agent"]
     assert status["execution_status"] == "success"
     assert status["research_status"] == "degraded/no_evidence"
+
+
+def test_free_provider_success_requires_actual_result_rows():
+    node = safe_agent_node(
+        "free_provider_agent",
+        lambda _state: {"live_provider_context": {
+            "bus_results": {"status": "ok", "buses": [{"operator": "Listed Bus"}]},
+        }},
+        "live_provider_context", timeout_seconds=1,
+    )
+    result = node({})
+    assert result["agent_statuses"]["free_provider_agent"]["research_status"] == "success"
+
+
+def test_free_provider_empty_payload_is_degraded():
+    node = safe_agent_node(
+        "free_provider_agent",
+        lambda _state: {"live_provider_context": {
+            "bus_results": {"status": "unavailable", "buses": []},
+        }},
+        "live_provider_context", timeout_seconds=1,
+    )
+    result = node({})
+    assert result["agent_statuses"]["free_provider_agent"]["status"] == "degraded/no_evidence"
