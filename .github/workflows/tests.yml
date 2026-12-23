@@ -30,3 +30,5 @@ jobs:
         run: docker build --tag travel-assistant:ci .
       - name: Run regression tests
         run: pytest -q
+      - name: Run deterministic golden evaluation
+        run: python -m evals.run_evaluation

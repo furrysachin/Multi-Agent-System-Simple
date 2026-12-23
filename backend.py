@@ -24,6 +24,7 @@ from travel_planner.grounding import validate_research_payload
 from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
 from travel_planner.budget import summarize_budget, planning_envelopes
+from travel_planner.budget_engine import calculate_budget
 from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices, evidence_to_text, compact_writer_input, describe_writer_error, extract_writer_text, writer_model_candidates, build_research_fallback
 from travel_planner.providers import collect_free_travel_context
@@ -285,11 +286,11 @@ def budget_agent(state: TravelState):
     context = state.get("request_context", {})
     currency = context.get("budget_currency") or "INR"
     budget = context.get("budget_amount")
+    engine = calculate_budget(
+        items=[], travelers=context.get("travelers", 1), budget=budget, currency=currency
+    )
     summary = summarize_budget(
-        items=[],
-        travelers=context.get("travelers", 1),
-        currency=currency,
-        total_budget=budget,
+        items=[], travelers=context.get("travelers", 1), currency=currency, total_budget=budget,
     )
     envelope = planning_envelopes(budget, currency) if budget is not None else {}
     envelope_text = (
@@ -310,10 +311,11 @@ def budget_agent(state: TravelState):
             "currency": currency,
             "travelers": context.get("travelers", 1),
             "envelopes": envelope,
-            "verified_group_total": summary.group_total,
-            "remaining": summary.remaining,
-            "complete": summary.complete,
-            "missing_categories": summary.missing_categories,
+            "verified_group_total": engine["estimated_total"],
+            "remaining": engine["remaining_buffer"],
+            "complete": engine["complete"],
+            "missing_categories": engine["missing_categories"],
+            "budget_engine": engine,
         },
     }
 
