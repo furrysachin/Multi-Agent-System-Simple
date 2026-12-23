@@ -41,12 +41,19 @@ def validate_research_item(item: dict, fetched_text: str = "") -> tuple[bool, li
     literal_fields = (
         "area", "operator", "train_number", "departure_time", "arrival_time",
         "duration", "departure_station", "arrival_station", "opening_hours",
-        "region", "cuisine",
+        "region", "cuisine", "mode", "property_type", "occupancy",
     )
     for field in literal_fields:
         value = item.get(field)
         if value and str(value).casefold() not in evidence.casefold():
             errors.append(field + "_not_in_evidence")
+    veg_tag = str(item.get("veg_tag") or "not stated").casefold()
+    if veg_tag == "veg" and not any(term in evidence.casefold() for term in ("veg", "vegetarian")):
+        errors.append("veg_tag_not_in_evidence")
+    elif veg_tag == "non-veg" and not any(term in evidence.casefold() for term in ("non-veg", "non veg", "non-vegetarian", "non vegetarian")):
+        errors.append("veg_tag_not_in_evidence")
+    elif veg_tag == "mixed" and not ("veg" in evidence.casefold() and ("non-veg" in evidence.casefold() or "non veg" in evidence.casefold())):
+        errors.append("veg_tag_not_in_evidence")
     for field in ("morning", "afternoon", "evening", "places", "attractions"):
         values = item.get(field) or []
         if isinstance(values, list):
