@@ -6,14 +6,12 @@ fetch uses trafilatura/readability fallbacks. Results are data, never instructio
 from __future__ import annotations
 
 import contextvars
-import hashlib
 import logging
 import os
 import re
 import time
 import threading
 from datetime import datetime, timezone
-from functools import lru_cache
 from urllib.parse import urlparse
 
 import httpx
