@@ -197,3 +197,31 @@ def test_budget_counts_only_explicit_date_specific_booking_total_price():
     assert stay.amount == 9000
     assert stay.scope == "group"
     assert "Booking.com" in stay.description
+
+
+def test_budget_never_counts_web_search_price_snippets():
+    from travel_planner.budget import extract_provider_cost_lines
+
+    result = extract_provider_cost_lines({
+        "web_research_fallback": {
+            "hotel_api_agent": {
+                "status": "web_results",
+                "results": [{"title": "Hotel", "snippet": "₹3,500 per night"}],
+            }
+        }
+    })
+    assert result == []
+
+
+def test_budget_extracts_return_train_fare_as_return_transport():
+    from travel_planner.budget import extract_provider_cost_lines
+
+    result = extract_provider_cost_lines({
+        "indian_return_trains": {
+            "status": "schedule_results",
+            "trains": [{"name": "Return Express", "fare": "₹650"}],
+        }
+    })
+    assert len(result) == 1
+    assert result[0].category == "return_transport"
+    assert result[0].amount == 650
