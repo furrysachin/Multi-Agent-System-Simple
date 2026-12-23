@@ -225,3 +225,20 @@ def test_budget_extracts_return_train_fare_as_return_transport():
     assert len(result) == 1
     assert result[0].category == "return_transport"
     assert result[0].amount == 650
+
+
+def test_budget_preserves_booking_provider_currency_instead_of_assuming_inr():
+    from travel_planner.budget import extract_provider_cost_lines, summarize_budget
+
+    lines = extract_provider_cost_lines({
+        "booking_rapidapi_hotels": {
+            "status": "booking_hotel_results",
+            "currency": "USD",
+            "hotels": [{"name": "Hotel", "total_price": 100, "currency": "USD"}],
+        }
+    })
+    stay = next(item for item in lines if item.category == "stay")
+    assert stay.currency == "USD"
+    summary = summarize_budget(lines, travelers=2, currency="INR", total_budget=20000)
+    assert summary.remaining is None
+    assert "stay" in summary.missing_categories
