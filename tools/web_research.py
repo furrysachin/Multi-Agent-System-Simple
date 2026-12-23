@@ -93,6 +93,7 @@ def _tavily_search(query: str, max_results: int, include_domains: list[str] | No
             return rows
         except (httpx.HTTPError, ValueError, KeyError) as exc:
             _PROVIDER_STATE.error_class = type(exc).__name__
+            _PROVIDER_STATE.http_status = getattr(getattr(exc, "response", None), "status_code", None)
             logging.warning("Tavily search failed (%s)", type(exc).__name__)
             if attempt == 2:
                 return None
@@ -207,13 +208,15 @@ def search(query: str, max_results: int = 5, include_domains: list[str] | None =
     diagnostics = []
     def attempt(provider, operation):
         _PROVIDER_STATE.error_class = None
+        _PROVIDER_STATE.http_status = None
         started = time.perf_counter()
         try:
             found = operation() or []
             error_class = getattr(_PROVIDER_STATE, "error_class", None)
             status = "ok" if found else ("error" if error_class else "empty")
             return found, {"provider": provider, "query": query, "status": status,
-                           "error_class": error_class, "result_count": len(found),
+                           "error_class": error_class, "http_status": getattr(_PROVIDER_STATE, "http_status", None),
+                           "result_count": len(found),
                            "latency_ms": round((time.perf_counter() - started) * 1000, 1)}
         except Exception as exc:
             return [], {"provider": provider, "query": query, "status": "error",
@@ -272,6 +275,7 @@ def fetch(url: str) -> dict:
         if text:
             provider = "DuckDuckGo MCP"
     html = None
+    error_class = None
     if not text:
         try:
             with httpx.Client(timeout=TIMEOUT, follow_redirects=True,
@@ -295,6 +299,7 @@ def fetch(url: str) -> dict:
                         except ImportError:
                             text = re.sub(r"<[^>]+>", " ", html)
         except (httpx.HTTPError, ValueError) as exc:
+            error_class = type(exc).__name__
             logging.warning("Page fetch failed for %s (%s)", urlparse(url).netloc, type(exc).__name__)
             text = ""
     if html is None:
@@ -326,7 +331,8 @@ def fetch(url: str) -> dict:
     result = {"url": url, "text": (text or "")[:50000], "html": html,
               "source_domain": urlparse(url).netloc, "provider": provider,
               "status": "ok" if text else "unavailable", "fetched_at": _now(),
-              "evidence_snippet": re.sub(r"\s+", " ", text or "")[:1200], "cached": False}
+              "evidence_snippet": re.sub(r"\s+", " ", text or "")[:1200],
+              "error_class": error_class, "cached": False}
     return _store(cache_key, result)
 
 def extract_images(url: str, html: str | None = None, search_images: list | None = None) -> list[dict]:

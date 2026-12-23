@@ -29,6 +29,13 @@ class BusSearchRequest(BaseModel):
     journey_date: str = Field(min_length=10, max_length=10)
 
 
+@app.on_event("startup")
+async def startup_provider_diagnostics():
+    # Configuration-only validation; never prints credentials or makes paid API calls.
+    from backend import log_provider_configuration
+    log_provider_configuration()
+
+
 @app.get("/", include_in_schema=False)
 async def home():
     return FileResponse(BASE_DIR / "templates" / "index.html")

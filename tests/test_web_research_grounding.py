@@ -83,3 +83,19 @@ def test_search_falls_back_when_tavily_returns_empty_results(monkeypatch):
     assert result["provider_used"] == "DuckDuckGo"
     assert result["providers_attempted"] == ["Tavily", "Tavily (unrestricted)", "DuckDuckGo"]
     assert calls == [("tavily", ["example.test"]), ("tavily", None), ("ddg", None)]
+
+
+
+def test_total_search_failure_reports_every_provider_diagnostic(monkeypatch):
+    from tools import web_research
+    monkeypatch.setattr(web_research, "_tavily_search", lambda *args, **kwargs: None)
+    monkeypatch.setattr(web_research, "_ddg_search", lambda *args, **kwargs: [])
+    monkeypatch.setattr(web_research, "_mcp_search", lambda *args, **kwargs: [])
+    monkeypatch.delenv("WEB_MCP_URL", raising=False)
+    result = web_research.search("diagnostic failure test 20261224", include_domains=["example.test"])
+    assert result["status"] == "unavailable"
+    assert result["providers_attempted"] == ["Tavily", "Tavily (unrestricted)", "DuckDuckGo"]
+    assert [item["provider"] for item in result["diagnostics"]] == [
+        "Tavily (restricted)", "Tavily (unrestricted)", "DuckDuckGo"
+    ]
+    assert all("latency_ms" in item and "result_count" in item for item in result["diagnostics"])

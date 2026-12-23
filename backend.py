@@ -54,6 +54,28 @@ os.environ["REQUESTS_CA_BUNDLE"] = certifi.where()
 FREEMODEL_API_KEY = os.getenv("FREEMODEL_API_KEY")
 
 
+def log_provider_configuration():
+    """Log enabled integrations and missing required configuration without exposing secrets."""
+    import importlib.util
+    providers = {
+        "FreeModel": bool(os.getenv("FREEMODEL_API_KEY")),
+        "Tavily": bool(os.getenv("TAVILY_API_KEY")),
+        "DuckDuckGo DDGS": importlib.util.find_spec("ddgs") is not None,
+        "DuckDuckGo MCP": bool(os.getenv("WEB_MCP_URL")),
+        "PostgreSQL": bool(os.getenv("DATABASE_URL")),
+        "API.SH": bool(os.getenv("APISH_API_KEY")) and os.getenv("ENABLE_APISH", "false").lower() == "true",
+        "AviationStack": bool(os.getenv("AVIATIONSTACK_API_KEY")) and os.getenv("ENABLE_AVIATIONSTACK", "false").lower() == "true",
+        "Amadeus TEST": bool(os.getenv("AMADEUS_CLIENT_ID") and os.getenv("AMADEUS_CLIENT_SECRET")) and os.getenv("ENABLE_AMADEUS_TEST", "false").lower() == "true",
+    }
+    enabled = [name for name, active in providers.items() if active]
+    disabled = [name for name, active in providers.items() if not active]
+    logging.info("Travel providers enabled: %s", ", ".join(enabled) or "none")
+    logging.info("Travel providers disabled/unconfigured: %s", ", ".join(disabled) or "none")
+    if not providers["FreeModel"]:
+        logging.warning("FREEMODEL_API_KEY is missing; research can run but LLM synthesis will use deterministic fallback.")
+    return providers
+
+
 def _invoke_writer(messages, on_token=None):
     """Use the documented FreeModel chat endpoint with bounded model failover."""
     primary_model = os.getenv("FREEMODEL_MODEL", "deepseek-v4.1-flash-1017").strip()
