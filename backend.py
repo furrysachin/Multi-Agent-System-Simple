@@ -702,6 +702,14 @@ Rules:
             writer_messages,
             on_token=lambda token: stream_writer({"type": "token", "content": token}),
         )
+        answer = extract_writer_text(response.content)
+        required_sections = (
+            "## 1. Transport", "## 2. Where to stay",
+            "## 3. Day-wise itinerary", "## 4. Restaurant recommendations",
+            "## 5. Complete budget",
+        )
+        if not answer.strip() or any(section not in answer for section in required_sections):
+            raise RuntimeError("Writer returned empty or structurally incomplete report.")
     except Exception as exc:
         fallback = build_validated_report_fallback(state)
         fallback += f"\n\n**Writer diagnostic (safe summary):** {describe_writer_error(exc)}."
@@ -713,7 +721,7 @@ Rules:
     if not raw_usage:
         raw_usage = (getattr(response, "response_metadata", {}) or {}).get("token_usage")
     return {
-        "final_answer": extract_writer_text(response.content),
+        "final_answer": answer,
         "messages": [response],
         "llm_calls": state.get("research_llm_calls", 0) + writer_attempts,
         "llm_usage": normalize_llm_usage(raw_usage) or {},
