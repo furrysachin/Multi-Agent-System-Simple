@@ -91,6 +91,8 @@ def destination_identity_matches(record: Any, destination: str | None) -> bool:
     identity = _norm(" ".join(values))
     if not identity:
         return False
+    if "india" in target and "india" not in identity:
+        return False
 
     if "goa" in target or target in {"panaji", "panjim"}:
         if re.search(r"\b(genoa|italy|liguria)\b", identity):
