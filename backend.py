@@ -331,6 +331,7 @@ def final_agent(state: TravelState):
     prompt = f"""
 Build a complete, practical travel plan from the user's request and evidence.
 USER REQUEST: {compact_writer_input(state['user_query'], 1000)}
+FETCHED_AT: {datetime.now().astimezone().isoformat()}
 RECENT CONVERSATION: {recent_history}
 REQUEST ANALYSIS: {compact_writer_input(state.get('request_context', {}), 600)}
 FLIGHT STATUS DATA: {compact_writer_input(state.get('flight_results', ''), 1000)}
@@ -806,7 +807,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     agent_statuses: dict = {}
     stage_names = {
         "flight_agent": "Flight status research",
-        "free_provider_agent": "Flight/hotel fares, trains, buses, weather, places and route APIs",
+        "free_provider_agent": "Optional free enrichment: BusPlease buses, weather and road routing",
         "stay_agent": "Accommodation research",
         "transport_agent": "Outbound and return transport research",
         "food_agent": "Food and cafe research",
