@@ -113,6 +113,65 @@ def _ddg_search(query: str, max_results: int):
              "provider": "DuckDuckGo", "fetched_at": _now()}
             for row in results if row.get("href")]
 
+def _mcp_call(tool_name: str, arguments: dict) -> str | None:
+    """Optional Streamable-HTTP adapter for a separately hosted DuckDuckGo MCP server."""
+    endpoint = os.getenv("WEB_MCP_URL", "").strip()
+    if not endpoint:
+        return None
+    headers = {"Accept": "application/json, text/event-stream", "User-Agent": USER_AGENT}
+    def payload(response):
+        if response.status_code >= 400:
+            return None
+        if "text/event-stream" in response.headers.get("content-type", ""):
+            data = next((line[6:] for line in response.text.splitlines() if line.startswith("data: ")), "")
+            try:
+                return __import__("json").loads(data) if data else None
+            except ValueError:
+                return None
+        try:
+            return response.json()
+        except ValueError:
+            return None
+    try:
+        with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as client:
+            init = client.post(endpoint, headers=headers, json={
+                "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": {"protocolVersion": "2025-03-26", "capabilities": {},
+                           "clientInfo": {"name": "waypoint-web-research", "version": "1.0"}},
+            })
+            session_id = init.headers.get("mcp-session-id")
+            init_data = payload(init)
+            if init.status_code >= 400 or not init_data:
+                return None
+            if session_id:
+                headers["mcp-session-id"] = session_id
+            client.post(endpoint, headers=headers, json={
+                "jsonrpc": "2.0", "method": "notifications/initialized", "params": {},
+            })
+            response = client.post(endpoint, headers=headers, json={
+                "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                "params": {"name": tool_name, "arguments": arguments},
+            })
+            result = payload(response)
+            if not isinstance(result, dict) or result.get("error"):
+                return None
+            content = (result.get("result") or {}).get("content") or []
+            return "\\n".join(str(block.get("text", "")) for block in content if isinstance(block, dict))
+    except httpx.HTTPError:
+        return None
+
+def _mcp_search(query: str, max_results: int):
+    text = _mcp_call("search", {"query": query, "max_results": max_results})
+    if not text:
+        return []
+    rows = []
+    for match in re.finditer(r"(?im)(?:URL|Link):\\s*(https?://[^\\s)]+)", text):
+        url = match.group(1).rstrip(".,)")
+        rows.append({"title": urlparse(url).netloc, "url": url, "content": text[:1200],
+                     "source_domain": urlparse(url).netloc, "provider": "DuckDuckGo MCP",
+                     "fetched_at": _now()})
+    return rows[:max_results]
+
 def search(query: str, max_results: int = 5, include_domains: list[str] | None = None, trip_id: str | None = None) -> dict:
     """Search the web, with cache and a hard per-trip request cap."""
     query = re.sub(r"\s+", " ", str(query)).strip()
@@ -137,6 +196,8 @@ def search(query: str, max_results: int = 5, include_domains: list[str] | None =
     rows = _tavily_search(query, max(1, min(int(max_results), 8)), include_domains)
     if rows is None:
         rows = _ddg_search(query, max(1, min(int(max_results), 8)))
+        if not rows:
+            rows = _mcp_search(query, max(1, min(int(max_results), 8)))
     result = {"query": query, "results": rows, "status": "ok" if rows else "unavailable",
               "searches_used": count, "fetched_at": _now(), "cached": False}
     return _store(cache_key, result)
@@ -167,6 +228,8 @@ def fetch(url: str) -> dict:
     if cached is not None:
         return {**cached, "cached": True}
     text = _tavily_extract(url)
+    if not text:
+        text = _mcp_call("fetch_content", {"url": url})
     html = None
     provider = "Tavily Extract" if text else "httpx"
     if not text:

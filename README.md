@@ -588,3 +588,8 @@ Suggested implementation order:
 ## Web research and grounding
 
 Specialist research uses Tavily advanced search/extract when configured, with keyless DuckDuckGo fallback and direct HTTP page fetch. The shared adapter caches searches for 12 hours by normalized query and limits searches per trip. Retrieved pages are untrusted data. The deterministic grounding gate rejects names/prices that do not occur in the evidence; budget totals are computed in Python and withheld when comparable categories are missing. Paid API.SH, Amadeus TEST and AviationStack integrations are opt-in and disabled by default. Optional live smoke tests run with `pytest -m live`; the default suite excludes them. Offline golden assertions run with `python -m evals.run_evaluation`.
+
+
+### Optional keyless DuckDuckGo MCP server
+
+A candidate was checked before integration: [nickclyde/duckduckgo-mcp-server](https://github.com/nickclyde/duckduckgo-mcp-server). Its repository declares MIT; the package is `duckduckgo-mcp-server`; GitHub showed its latest commit as 2026-12-23 (v0.8.0). It provides `search` and `fetch_content` tools and requires no search API key. The application does not install or launch third-party server code automatically. To opt in, run the server separately with Streamable HTTP and set `WEB_MCP_URL` to its endpoint; the shared adapter calls those tools only when configured and the built-in DuckDuckGo fallback has no results.
