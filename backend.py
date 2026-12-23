@@ -118,6 +118,7 @@ class TravelState(TypedDict, total=False):
     final_answer: str
     verification_warnings: list[str]
     llm_calls: int
+    research_llm_calls: Annotated[int, operator.add]
     llm_usage: dict
     agent_statuses: Annotated[dict, operator.or_]
 
@@ -301,21 +302,24 @@ def _extract_structured_entities(agent_name: str, source_items: list[dict]) -> d
                      + "\nSource pages:\n" + json.dumps(source_context, ensure_ascii=False)),
     ]
     extraction_errors = []
+    extraction_llm_calls = 0
     raw_text = ""
     for attempt in range(2):
         try:
             if attempt == 0:
-                response, _, _ = _invoke_writer(
+                response, _, attempts = _invoke_writer(
                     messages, response_format={"type": "json_object"}, timeout_override=15,
                 )
+                extraction_llm_calls += attempts
             else:
                 repair_messages = messages + [
                     AIMessage(content=raw_text[:8000]),
                     HumanMessage(content="Repair the previous output into valid JSON matching the requested object. Do not add facts."),
                 ]
-                response, _, _ = _invoke_writer(
+                response, _, attempts = _invoke_writer(
                     repair_messages, response_format={"type": "json_object"}, timeout_override=15,
                 )
+                extraction_llm_calls += attempts
             raw_text = extract_writer_text(response.content)
             parsed = json.loads(raw_text)
             if isinstance(parsed, dict) and isinstance(parsed.get("items"), list):
@@ -428,6 +432,7 @@ def _extract_structured_entities(agent_name: str, source_items: list[dict]) -> d
         "agent": agent_name,
         "extraction_status": "ok" if accepted_candidates else "no_grounded_entities",
         "extraction_errors": extraction_errors,
+        "extraction_llm_calls": extraction_llm_calls,
     })
     return validated
 
@@ -703,7 +708,7 @@ Rules:
         fallback += f"\n\n**Writer diagnostic (safe summary):** {describe_writer_error(exc)}."
         response = AIMessage(content=fallback)
         return {"final_answer": fallback, "messages": [response],
-                "llm_calls": state.get("llm_calls", 0), "llm_usage": {}, "writer_fallback": True,
+                "llm_calls": state.get("research_llm_calls", 0), "llm_usage": {}, "writer_fallback": True,
                 "agent_statuses": {"final_agent": {"status": "degraded", "error": type(exc).__name__}}}
     raw_usage = getattr(response, "usage_metadata", None)
     if not raw_usage:
@@ -711,7 +716,7 @@ Rules:
     return {
         "final_answer": extract_writer_text(response.content),
         "messages": [response],
-        "llm_calls": state.get("llm_calls", 0) + writer_attempts,
+        "llm_calls": state.get("research_llm_calls", 0) + writer_attempts,
         "llm_usage": normalize_llm_usage(raw_usage) or {},
         "writer_fallback": writer_fallback,
         "agent_statuses": {"final_agent": {"status": "success"}},
@@ -888,6 +893,7 @@ def _initial_state(user_input: str):
         "final_answer": "",
         "verification_warnings": [],
         "llm_calls": 0,
+        "research_llm_calls": 0,
         "agent_statuses": {},
     }
 
