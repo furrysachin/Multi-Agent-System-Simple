@@ -345,7 +345,7 @@ def web_research_agent(state: TravelState):
             statuses.update(update.get("web_research_statuses") or {})
     return {
         **results,
-        "web_research_results": "\\n".join(
+        "web_research_results": "\n".join(
             f"{domain}: {results.get(f'{domain}_results', '')}"
             for domain in domains
         ),
@@ -751,10 +751,7 @@ workflow.add_node("free_provider_agent", safe_agent_node(
 ))
 workflow.add_node("web_research_agent", safe_agent_node(
     "web_research_agent", web_research_agent, "web_research_results", timeout_seconds=55, max_attempts=1,
-    fallback={"web_research_statuses": {
-        domain: {"status": "unavailable", "reason": "Web research deadline exceeded."}
-        for domain in ("accommodation", "transport", "food", "sightseeing")
-    }},
+    fallback="Web research deadline exceeded; use only structured provider evidence.",
 ))
 workflow.add_node("evidence_analyzer", safe_agent_node(
     "evidence_analyzer", evidence_analyzer, "evidence_summary", timeout_seconds=5, max_attempts=1,
