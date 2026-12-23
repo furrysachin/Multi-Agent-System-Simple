@@ -19,6 +19,7 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.postgres import PostgresSaver
 
 from tools.tavily_tool import tavily_search
+from tools.keenable_tool import keenable_search_fetch
 from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
 from travel_planner.budget import summarize_budget, extract_provider_cost_lines
@@ -207,6 +208,47 @@ def free_provider_agent(state: TravelState):
         "sightseeing_places_agent": provider_status(result.get("attractions"), {"place_results"}),
         "weather_agent": provider_status(result.get("weather"), {"forecast"}),
         "route_api_agent": provider_status(result.get("google_maps_route"), {"route_estimate"}),
+    }
+
+    # Use Keenable only when the corresponding structured provider API did not
+    # return usable data. Search is India-scoped; results remain web evidence,
+    # never hotel cards, fare quotes, budget inputs or booking availability.
+    fallback_jobs = []
+    destination = destination_city or ""
+    route = f"{origin_city or 'India'} to {destination or 'India'}"
+    if destination and provider_statuses["flight_fares_agent"]["status"] != "success":
+        fallback_jobs.append(("flight_fares_agent", f"Flights {route} {departure_date or ''} return {return_date or ''} India official airline fare information"))
+    hotel_api_ok = (
+        provider_statuses["hotel_api_agent"]["status"] == "success"
+        or provider_statuses["booking_rapidapi_hotel_agent"]["status"] == "success"
+        or provider_status(result.get("tripadvisor_rapidapi_hotels"), {"tripadvisor_hotel_results"})["status"] == "success"
+    )
+    if destination and not hotel_api_ok:
+        fallback_jobs.append(("hotel_api_agent", f"Hotels in {destination}, India {departure_date or ''} to {checkout_date or ''} official hotel websites rates and property details"))
+    if destination and provider_statuses["train_api_agent"]["status"] != "success":
+        fallback_jobs.append(("train_api_agent", f"Indian Railways trains {route} {departure_date or ''} official schedule fare information"))
+    if destination and provider_statuses["bus_api_agent"]["status"] != "success":
+        fallback_jobs.append(("bus_api_agent", f"Bus services {route} {departure_date or ''} official operator schedules fares India"))
+    if destination and provider_statuses["food_places_agent"]["status"] != "success":
+        fallback_jobs.append(("food_places_agent", f"Restaurants cafes local food in {destination}, India official websites menus and addresses"))
+    if destination and provider_statuses["sightseeing_places_agent"]["status"] != "success":
+        fallback_jobs.append(("sightseeing_places_agent", f"Tourist attractions sightseeing in {destination}, India official tourism websites opening days entry fees"))
+
+    keenable_results = {}
+    for agent_name, search_query in fallback_jobs:
+        keenable_results[agent_name] = keenable_search_fetch(search_query, max_results=3, fetch_limit=2)
+        if keenable_results[agent_name].get("status") == "web_results":
+            provider_statuses[agent_name] = {
+                "status": "fallback",
+                "provider_status": "Keenable web research",
+                "fallback_provider": "Keenable Search + Fetch",
+            }
+    result["keenable_web_fallback"] = keenable_results
+    provider_statuses["keenable_web_fallback_agent"] = {
+        "status": "success" if any(v.get("status") == "web_results" for v in keenable_results.values()) else
+                  "unavailable" if keenable_results else "not_needed",
+        "provider_status": "Keenable Search + Fetch",
+        "categories_searched": list(keenable_results),
     }
     return {"live_provider_context": result, "agent_statuses": provider_statuses}
 
