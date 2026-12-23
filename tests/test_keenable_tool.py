@@ -95,3 +95,28 @@ def test_keenable_fetch_error_string_is_not_added_as_page_content(monkeypatch):
     assert result["status"] == "web_results"
     assert result["results"][0]["snippet"] == "Goa India"
     assert result["results"][0]["page_content"] == ""
+
+
+def test_keenable_search_filters_non_india_results_for_india_destination(monkeypatch):
+    class FakeSearch:
+        def invoke(self, payload):
+            return [
+                {"title": "Goa resort", "url": "https://example.in/goa", "snippet": "Calangute, Goa, India"},
+                {"title": "Goa resort overseas", "url": "https://example.com/goa", "snippet": "Goa, Queensland, Australia"},
+            ]
+
+    class FakeFetch:
+        def invoke(self, payload):
+            return {"content": "Goa India property details"}
+
+    monkeypatch.setitem(sys.modules, "langchain_keenable", types.SimpleNamespace(
+        KeenableSearch=FakeSearch, KeenableFetch=FakeFetch
+    ))
+    result = keenable_search_fetch(
+        "Hotels in Goa, India", max_results=3, fetch_limit=2, destination="Goa, India"
+    )
+
+    assert result["status"] == "web_results"
+    assert len(result["results"]) == 1
+    assert result["rejected_destination_records"] == 1
+    assert result["results"][0]["title"] == "Goa resort"
