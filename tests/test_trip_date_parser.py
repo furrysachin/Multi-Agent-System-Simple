@@ -42,3 +42,17 @@ def test_city_route_is_optional_when_no_from_to_phrase():
     from travel_planner.date_parser import extract_city_route
 
     assert extract_city_route("Plan a trip to Goa") is None
+
+
+def test_checkout_date_uses_inclusive_calendar_days():
+    from travel_planner.date_parser import derive_checkout_date
+
+    assert derive_checkout_date("2027-01-05", 5) == "2027-01-09"
+    assert derive_checkout_date("2027-01-05", 1) == "2027-01-05"
+
+
+def test_checkout_date_rejects_invalid_trip_length():
+    from travel_planner.date_parser import derive_checkout_date
+
+    assert derive_checkout_date("2027-01-05", 0) is None
+    assert derive_checkout_date("not-a-date", 3) is None
