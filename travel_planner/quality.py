@@ -392,3 +392,149 @@ def build_research_fallback(state: dict) -> str:
 def normalize_graph_node_update(value):
     """LangGraph update chunks can contain None for nodes that emit no state."""
     return value if isinstance(value, dict) else {}
+
+
+
+def build_validated_report_fallback(state: dict) -> str:
+    """Render the five report sections only from structured, grounded entity records."""
+    context = state.get("request_context") or {}
+    research = state.get("validated_research") or {}
+    origin = context.get("origin_city") or "Origin not identified"
+    destination = context.get("destination_city") or "Destination not identified"
+    travelers = context.get("travelers") or 1
+    days = context.get("days") or 1
+    currency = context.get("budget_currency") or "INR"
+
+    def payload(key):
+        value = research.get(key) or {}
+        return value if isinstance(value, dict) else {}
+
+    def records(key):
+        return [item for item in payload(key).get("items", []) if isinstance(item, dict)]
+
+    def link(item):
+        url = item.get("source_url")
+        return f"[check source]({url})" if isinstance(url, str) and url.startswith(("https://", "http://")) else "source link not returned"
+
+    def source_note(item):
+        domain = item.get("source_domain") or "source"
+        fetched = item.get("retrieved_at") or item.get("fetched_at") or "retrieval time not returned"
+        return f"listed on {domain} at {fetched}"
+
+    def photo(item):
+        url = item.get("image_url")
+        credit = item.get("image_credit")
+        if not url:
+            images = item.get("images") or []
+            if images and isinstance(images[0], dict):
+                url, credit = images[0].get("image_url"), images[0].get("source_url")
+        if isinstance(url, str) and url.startswith(("https://", "http://")):
+            credit_text = f" (photo credit: {credit})" if credit else ""
+            return f"\n\n![Source photo]({url}){credit_text}"
+        return "\n\nPhoto not provided by source."
+
+    def price(item, field="price_amount"):
+        value = item.get(field)
+        if value is None:
+            return "not found - check " + link(item)
+        return f"{item.get('currency') or currency} {value:g}" if isinstance(value, (int, float)) else str(value)
+
+    lines = [
+        f"# {origin} → {destination} | {days} days",
+        f"{travelers} traveller(s) · Dates: {context.get('dates') or 'not supplied'}",
+        "All factual details below are limited to source-grounded records; nothing is booked.",
+        "",
+        "## 1. Transport",
+    ]
+    transport = records("transport_results")
+    if transport:
+        for item in transport:
+            details = [
+                f"**{item.get('name', 'Transport option')}**",
+                f"Mode: {item.get('mode') or 'not stated'}",
+                f"Operator: {item.get('operator') or 'not found - check ' + link(item)}",
+                f"Train number: {item.get('train_number') or 'not found - check ' + link(item)}",
+                f"Departure: {item.get('departure_time') or 'not found - check ' + link(item)}",
+                f"Arrival: {item.get('arrival_time') or 'not found - check ' + link(item)}",
+                f"Duration: {item.get('duration') or 'not found - check ' + link(item)}",
+                f"Price: {price(item)} ({item.get('scope') or 'scope not stated'})",
+                f"Source: {link(item)} · {source_note(item)}",
+            ]
+            lines.extend(["- " + details[0], *["  - " + value for value in details[1:]], photo(item)])
+    else:
+        lines.append("- not found - check transport provider links.")
+
+    lines.extend(["", "## 2. Where to stay"])
+    stays = records("accommodation_results")
+    if stays:
+        for item in stays[:3]:
+            lines.append(
+                f"- **{item.get('name', 'Property')}** · Area: {item.get('area') or 'not found - check ' + link(item)}"
+                f" · Per night: {price(item, 'price_per_night')}"
+                f" · Full stay: {price(item, 'total_price')}"
+                f" · {link(item)} · {source_note(item)}{photo(item)}"
+            )
+    else:
+        lines.append("- not found - check hotel/property links.")
+
+    lines.extend(["", "## 3. Day-wise itinerary"])
+    day_plans = sorted(records("sightseeing_results"), key=lambda item: item.get("day_number", 999))
+    by_day = {item.get("day_number"): item for item in day_plans if isinstance(item.get("day_number"), int)}
+    for day_number in range(1, min(int(days), 60) + 1):
+        item = by_day.get(day_number)
+        if not item:
+            source_items = records("sightseeing_results")
+            check = link(source_items[0]) if source_items else "official attraction links"
+            lines.append(f"- **Day {day_number}:** not found - check {check}. Photo not provided by source.")
+            continue
+        lines.append(
+            f"- **Day {day_number} — {item.get('name', 'Source-backed day plan')}**"
+            f" · Date: {item.get('date') or 'not stated'}"
+            f" · Estimated spend: {price(item, 'estimated_spend')}"
+            f" · Source: {link(item)} · {source_note(item)}"
+        )
+        for period in ("morning", "afternoon", "evening"):
+            values = item.get(period) or []
+            if values:
+                lines.append(f"  - {period.title()}: " + "; ".join(values))
+        lines.append(photo(item))
+
+    lines.extend(["", "## 4. Restaurant recommendations"])
+    restaurants = records("food_results")
+    if restaurants:
+        for item in restaurants:
+            lines.append(
+                f"- **{item.get('name', 'Restaurant')}** · Area: {item.get('area') or 'not found - check ' + link(item)}"
+                f" · Veg tag: {item.get('veg_tag') or 'not stated'}"
+                f" · Price/person: {price(item, 'price_per_person')}"
+                f" · {link(item)} · {source_note(item)}{photo(item)}"
+            )
+    else:
+        lines.append("- not found - check restaurant/menu links.")
+
+    lines.extend(["", "## 5. Complete budget"])
+    summary = state.get("budget_summary") or {}
+    engine = summary.get("budget_engine") or {}
+    categories = engine.get("categories") or {}
+    if summary.get("complete") and engine.get("complete"):
+        lines.extend(["| Category | Verified group cost |", "|---|---:|"])
+        lines.extend([f"| {key.replace('_', ' ').title()} | {currency} {amount:,.0f} |" for key, amount in categories.items()])
+        lines.append(f"| **Total** | **{currency} {engine.get('estimated_total', 0):,.0f}** |")
+        lines.append(f"| **Remaining buffer** | **{currency} {engine.get('remaining_buffer', 0):,.0f}** |")
+        if engine.get("over_budget"):
+            lines.append("**Warning: verified sourced costs exceed the stated budget.**")
+    else:
+        missing = engine.get("missing_categories") or summary.get("missing_categories") or []
+        lines.append("Verified total and remaining buffer withheld because required sourced categories are missing.")
+        lines.append("Missing categories: " + (", ".join(missing) if missing else "not reported") + ".")
+    budget_results = state.get("budget_results")
+    if isinstance(budget_results, str) and "targets only, NOT provider quotes" in budget_results:
+        lines.extend(["", compact_writer_input(budget_results, 500)])
+    lines.extend([
+        "",
+        "Prices and availability can change. Recheck each linked provider before travel.",
+        "This planner does not book, hold seats or take payments.",
+    ])
+    if not context.get("departure_date") or not context.get("return_date"):
+        lines.append("What dates are you planning to travel?")
+    return "\n".join(lines)
