@@ -110,6 +110,7 @@ class TravelState(TypedDict, total=False):
     photo_results: dict
     budget_results: str
     budget_summary: dict
+    validated_research: dict
     live_provider_context: dict
     final_answer: str
     verification_warnings: list[str]
@@ -1007,6 +1008,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     completed = set()
     agent_statuses: dict = {}
     research_payloads: dict = {}
+    research_diagnostics: list[dict] = []
     stage_names = {
         "flight_agent": "Flight status research",
         "free_provider_agent": "Optional free enrichment: BusPlease buses, weather and road routing",
@@ -1063,7 +1065,11 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     web_sources.extend(item.get("source_url") for item in items if item.get("source_url"))
                     searches_used = max(searches_used, int(payload.get("searches_used", 0) or 0))
                     diagnostics = payload.get("search_diagnostics", [])
-                    research_payloads[node] = {"items": items, "diagnostics": diagnostics}
+                    research_payloads[node] = {
+                        "items": items, "diagnostics": diagnostics,
+                        "rejected_items": payload.get("rejected_items", []) if isinstance(payload, dict) else [],
+                    }
+                    research_diagnostics.extend(diagnostics)
                     if not items:
                         attempted = sorted({provider for diagnostic in diagnostics
                                              for provider in diagnostic.get("providers_attempted", [])})
@@ -1080,22 +1086,27 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                         yield {"type": "warning", "section": section_name,
                                "content": section_name + ": not found in returned web sources." + detail}
                 if node == "grounding_validator":
-                    for agent, section_name in (
-                        ("transport_agent", "transport"),
-                        ("stay_agent", "stay"),
-                        ("itinerary_agent", "itinerary"),
-                        ("food_agent", "restaurants"),
+                    validated = node_update.get("validated_research") or {}
+                    for agent, state_key, section_name in (
+                        ("transport_agent", "transport_results", "transport"),
+                        ("stay_agent", "accommodation_results", "stay"),
+                        ("itinerary_agent", "sightseeing_results", "itinerary"),
+                        ("food_agent", "food_results", "restaurants"),
                     ):
-                        payload = research_payloads.get(agent, {})
-                        items = payload.get("items", [])
-                        diagnostics = payload.get("diagnostics", [])
+                        payload = validated.get(state_key) or {}
+                        items = payload.get("items", []) if isinstance(payload, dict) else []
+                        diagnostics = research_payloads.get(agent, {}).get("diagnostics", [])
+                        web_sources.extend(item.get("source_url") for item in items if item.get("source_url"))
                         yield {"type": "section", "section": section_name, "items": items,
                                "sources": [item.get("source_url") for item in items if item.get("source_url")],
-                               "search_diagnostics": diagnostics}
-                    photo_payload = research_payloads.get("photo_agent", {})
+                               "search_diagnostics": diagnostics,
+                               "rejected_items": payload.get("rejected_items", []) if isinstance(payload, dict) else []}
+                    photo_payload = validated.get("photo_results") or {}
                     if photo_payload.get("items"):
+                        web_sources.extend(item.get("source_url") for item in photo_payload["items"] if item.get("source_url"))
                         yield {"type": "photos", "items": photo_payload["items"],
-                               "sources": [item.get("source_url") for item in photo_payload["items"] if item.get("source_url")]}
+                               "sources": [item.get("source_url") for item in photo_payload["items"] if item.get("source_url")],
+                               "rejected_items": photo_payload.get("rejected_items", [])}
                 agent_statuses.update(node_update.get("agent_statuses") or {})
                 if node == "final_agent":
                     llm_usage = node_update.get("llm_usage", {})
@@ -1123,6 +1134,20 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "searches_used": searches_used,
         "latency_ms": round((time.perf_counter() - started_at) * 1000, 1),
         "sources": sorted(set(web_sources)),
+        "research_diagnostics": research_diagnostics,
+        "grounded_items": sum(len(p.get("items", [])) for p in research_payloads.values()),
+        "rejected_items": sum(len(p.get("rejected_items", [])) for p in research_payloads.values()),
+        "image_validity": {
+            "validated_images": sum(
+                len(item.get("images", []))
+                for payload in research_payloads.values()
+                for item in payload.get("items", [])
+            ),
+            "items_with_images": sum(
+                1 for payload in research_payloads.values()
+                for item in payload.get("items", []) if item.get("images")
+            ),
+        },
         "hotel_cards": _hotel_cards_from_provider_context(provider_context),
         "transport_cards": _transport_cards_from_provider_context(provider_context),
         "place_cards": _place_cards_from_provider_context(provider_context),
@@ -1140,6 +1165,16 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "agent_statuses": agent_statuses,
         "metrics": {
             **provider_usage,
+            "provider_api_calls": provider_usage.get("provider_api_calls", 0) + sum(
+                1 for diagnostic in research_diagnostics
+                for provider in diagnostic.get("provider_diagnostics", [])
+                if not provider.get("cache_hit")
+            ),
+            "research_provider_results": [
+                provider
+                for diagnostic in research_diagnostics
+                for provider in diagnostic.get("provider_diagnostics", [])
+            ],
             "latency_ms": round((time.perf_counter() - started_at) * 1000, 1),
             "llm_calls": llm_calls,
             "llm_usage": llm_usage or None,
