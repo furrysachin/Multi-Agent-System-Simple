@@ -319,10 +319,11 @@ def extract_images(url: str, html: str | None = None, search_images: list | None
         try:
             with httpx.Client(timeout=8, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
                 response = client.head(image_url)
-                if response.status_code != 200:
+                size = int(response.headers.get("content-length") or 0)
+                if response.status_code != 200 or size <= 0:
                     response = client.get(image_url)
                 content_type = response.headers.get("content-type", "").lower()
-                size = int(response.headers.get("content-length") or 0)
+                size = int(response.headers.get("content-length") or len(getattr(response, "content", b"")) or 0)
                 if response.status_code == 200 and content_type.startswith("image/") and (not size or size < 15_000_000):
                     output.append({"image_url": str(response.url), "source_url": credit,
                                    "source_domain": urlparse(credit).netloc, "fetched_at": _now()})

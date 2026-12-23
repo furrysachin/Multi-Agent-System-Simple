@@ -44,3 +44,22 @@ def test_search_falls_back_to_keyless_provider(monkeypatch):
     result = web_research.search("unique fallback chain test 20261224", trip_id="fallback-test")
     assert result["status"] == "ok"
     assert result["results"][0]["provider"] == "DuckDuckGo"
+
+def test_image_extraction_requires_validated_image_and_credits_page(monkeypatch):
+    from tools import web_research
+    class Response:
+        status_code = 200
+        headers = {"content-type": "image/jpeg", "content-length": "1024"}
+        url = "https://cdn.example.test/photo.jpg"
+        content = b"x" * 1024
+    class Client:
+        def __init__(self, *args, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def head(self, url): return Response()
+        def get(self, url): return Response()
+    monkeypatch.setattr(web_research.httpx, "Client", Client)
+    images = web_research.extract_images("https://example.test/place",
+        html='<meta property="og:image" content="https://cdn.example.test/photo.jpg">')
+    assert images[0]["image_url"] == "https://cdn.example.test/photo.jpg"
+    assert images[0]["source_url"] == "https://example.test/place"
