@@ -193,6 +193,32 @@ def fetch(url: str) -> dict:
                             text = re.sub(r"<[^>]+>", " ", html)
         except (httpx.HTTPError, ValueError):
             text = ""
+    if html is None:
+        try:
+            with httpx.Client(timeout=TIMEOUT, follow_redirects=True,
+                              headers={"User-Agent": USER_AGENT, "Accept": "text/html"}) as client:
+                image_page = client.get(url)
+                if image_page.status_code == 200 and "text/html" in image_page.headers.get("content-type", ""):
+                    html = image_page.text
+        except httpx.HTTPError:
+            pass
+    if not text and os.getenv("ENABLE_PLAYWRIGHT", "false").lower() == "true":
+        try:
+            from playwright.sync_api import sync_playwright
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page()
+                page.goto(url, wait_until="domcontentloaded", timeout=15000)
+                html = page.content()
+                try:
+                    from bs4 import BeautifulSoup
+                    text = BeautifulSoup(html, "html.parser").get_text(" ", strip=True)
+                except ImportError:
+                    text = re.sub(r"<[^>]+>", " ", html)
+                browser.close()
+                provider = "Playwright"
+        except Exception:
+            pass
     result = {"url": url, "text": (text or "")[:50000], "html": html,
               "source_domain": urlparse(url).netloc, "provider": provider,
               "status": "ok" if text else "unavailable", "fetched_at": _now(),
@@ -227,7 +253,9 @@ def extract_images(url: str, html: str | None = None, search_images: list | None
         seen.add(image_url)
         try:
             with httpx.Client(timeout=8, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
-                response = client.get(image_url, headers={"Range": "bytes=0-2047"})
+                response = client.head(image_url)
+                if response.status_code != 200:
+                    response = client.get(image_url)
                 content_type = response.headers.get("content-type", "").lower()
                 size = int(response.headers.get("content-length") or 0)
                 if response.status_code == 200 and content_type.startswith("image/") and (not size or size < 15_000_000):

@@ -776,6 +776,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     started_at = time.perf_counter()
     provider_context: dict = {}
     budget_summary: dict = {}
+    web_sources: list[str] = []
+    searches_used = 0
     llm_usage: dict = {}
     llm_calls = 0
     user_input = user_input.strip()
@@ -812,6 +814,24 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     provider_context = node_update.get("live_provider_context", {})
                 if node == "budget_agent":
                     budget_summary = node_update.get("budget_summary", {})
+                research_keys = {
+                    "transport_agent": "transport_results",
+                    "accommodation_agent": "accommodation_results",
+                    "food_agent": "food_results",
+                    "sightseeing_agent": "sightseeing_results",
+                }
+                if node in research_keys:
+                    import json as _json
+                    try:
+                        payload = _json.loads(node_update.get(research_keys[node], "{}"))
+                    except (TypeError, ValueError):
+                        payload = {}
+                    items = payload.get("items", []) if isinstance(payload, dict) else []
+                    web_sources.extend(item.get("source_url") for item in items if item.get("source_url"))
+                    searches_used = max(searches_used, int(payload.get("searches_used", 0) or 0))
+                    yield {"type": "section", "section": research_keys[node],
+                           "items": items,
+                           "sources": [item.get("source_url") for item in items if item.get("source_url")]}
                 agent_statuses.update(node_update.get("agent_statuses") or {})
                 if node == "final_agent":
                     llm_usage = node_update.get("llm_usage", {})
@@ -842,6 +862,9 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     yield {
         "type": "done",
         "thread_id": thread_id,
+        "fetched_at": datetime.now().astimezone().isoformat(),
+        "searches_used": searches_used,
+        "sources": sorted(set(web_sources)),
         "hotel_cards": _hotel_cards_from_provider_context(provider_context),
         "transport_cards": _transport_cards_from_provider_context(provider_context),
         "place_cards": _place_cards_from_provider_context(provider_context),
