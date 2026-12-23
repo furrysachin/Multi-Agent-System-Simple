@@ -9,6 +9,8 @@ import re
 from typing import Any
 from urllib.parse import urlparse
 
+from travel_planner.destinations import destination_identity_matches
+
 
 def _as_result_list(value: Any) -> list[dict[str, Any]]:
     if isinstance(value, list):
@@ -40,7 +42,7 @@ def _page_text(value: Any) -> str:
     return str(value).strip() if value is not None else ""
 
 
-def keenable_search_fetch(query: str, max_results: int = 3, fetch_limit: int = 2) -> dict[str, Any]:
+def keenable_search_fetch(query: str, max_results: int = 3, fetch_limit: int = 2, destination: str | None = None) -> dict[str, Any]:
     """Search and fetch a small number of pages; fail closed without breaking trip planning."""
     try:
         from langchain_keenable import KeenableFetch, KeenableSearch
@@ -61,6 +63,18 @@ def keenable_search_fetch(query: str, max_results: int = 3, fetch_limit: int = 2
             return {"status": "provider_error", "provider": "Keenable Search + Fetch",
                     "reason": reason, "results": []}
         rows = _as_result_list(raw)
+        rejected_destination_records = 0
+        if destination:
+            matching_rows = []
+            for item in rows:
+                title = str(item.get("title") or item.get("name") or "")
+                url = str(item.get("url") or "")
+                snippet = str(item.get("snippet") or item.get("content") or item.get("description") or "")
+                if destination_identity_matches({"address": f"{title} {url} {snippet}"}, destination):
+                    matching_rows.append(item)
+                else:
+                    rejected_destination_records += 1
+            rows = matching_rows
         results: list[dict[str, Any]] = []
         seen: set[str] = set()
 
@@ -93,6 +107,7 @@ def keenable_search_fetch(query: str, max_results: int = 3, fetch_limit: int = 2
         return {
             "status": "web_results" if results else "no_results",
             "provider": "Keenable Search + Fetch",
+            "rejected_destination_records": rejected_destination_records,
             "query": query,
             "retrieved_at": datetime.now(timezone.utc).isoformat(),
             "results": results,
