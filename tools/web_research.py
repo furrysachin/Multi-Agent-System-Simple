@@ -207,8 +207,8 @@ def extract_images(url: str, html: str | None = None, search_images: list | None
             pass
     for item in search_images or []:
         image_url = item.get("image_url") or item.get("url") if isinstance(item, dict) else None
-        source_url = item.get("source_url") or item.get("url") if isinstance(item, dict) else url
-        if image_url:
+        source_url = (item.get("source_url") or item.get("page_url")) if isinstance(item, dict) else None
+        if image_url and source_url and source_url != image_url:
             candidates.append((image_url, source_url))
     output, seen = [], set()
     for image_url, credit in candidates[:20]:

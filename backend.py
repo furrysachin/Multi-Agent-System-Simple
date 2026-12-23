@@ -144,6 +144,7 @@ def request_analyzer(state: TravelState):
     origin_city = _airport_city(origin_iata) or (city_route[0] if city_route else None)
     destination_city = _airport_city(destination_iata) or (city_route[1] if city_route else None)
     context = {
+        "research_id": uuid.uuid4().hex,
         "origin_iata": origin_iata,
         "destination_iata": destination_iata,
         "origin_city": origin_city,
@@ -233,7 +234,7 @@ def _research_agent(name: str):
         query_list = [base, base + " " + variants[name][0], base + " " + variants[name][1]]
         sources, seen = [], set()
         for query in query_list:
-            result = web_search(query, max_results=4, include_domains=domain_hints.get(name))
+            result = web_search(query, max_results=4, include_domains=domain_hints.get(name), trip_id=context.get("research_id"))
             for hit in result.get("results", []):
                 url = hit.get("url")
                 if not url or url in seen or hit.get("image_url"):
