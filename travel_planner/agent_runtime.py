@@ -116,6 +116,8 @@ def safe_agent_node(
         else:
             update = {result_key: result}
         payload = update.get(result_key)
+        if isinstance(payload, dict) and isinstance(payload.get("extraction_llm_calls"), int):
+            update["research_llm_calls"] = payload["extraction_llm_calls"]
         status = {
             **status,
             "execution_status": "failed" if status.get("status") in {"error", "timeout"} else "success",
