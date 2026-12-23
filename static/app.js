@@ -748,6 +748,15 @@ async function sendMessage(message) {
             const image = document.createElement('img'); image.src = imageUrl; image.alt = item.name || 'Source photo';
             image.loading = 'lazy'; image.referrerPolicy = 'no-referrer';
             image.onerror = () => image.remove(); itemCard.append(image);
+            const creditUrl = item.images[0].source_url || item.image_credit;
+            if (creditUrl && /^https?:\/\//i.test(creditUrl)) {
+              const credit = document.createElement('small');
+              credit.className = 'photo-credit';
+              const creditLink = document.createElement('a');
+              creditLink.href = creditUrl; creditLink.target = '_blank';
+              creditLink.rel = 'noopener noreferrer'; creditLink.textContent = 'Photo source';
+              credit.append(creditLink); itemCard.append(credit);
+            }
           } else {
             const placeholder = document.createElement('span');
             placeholder.className = 'live-photo-placeholder';
