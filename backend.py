@@ -119,6 +119,10 @@ def request_analyzer(state: TravelState):
     query = state["user_query"]
     travelers_match = re.search(r"\b(\d{1,2})\s*(?:people|persons|travelers|travellers|लोग)\b", query, re.I)
     budget_match = re.search(r"(₹|INR|USD|\$|EUR|€|¥)\s?([\d,]+)", query, re.I)
+    budget_plain_match = re.search(
+        r"\bbudget(?:\s+(?:of|is))?\s*[:=]?\s*([\d,]+)\s*(INR|USD|EUR|\$|₹|€|¥)?",
+        query, re.I,
+    ) if not budget_match else None
     origin_iata, destination_iata = parse_route(query)
     city_route = extract_city_route(query)
     trip_days = extract_trip_days(query)
@@ -170,8 +174,14 @@ def request_analyzer(state: TravelState):
         "checkout_date": checkout_date,
         "return_date_basis": "user_provided" if return_date else ("derived_from_trip_days" if checkout_date else "not_available"),
         "travelers": int(travelers_match.group(1)) if travelers_match else 1,
-        "budget_amount": float(budget_match.group(2).replace(",", "")) if budget_match else None,
-        "budget_currency": budget_match.group(1) if budget_match else None,
+        "budget_amount": (
+            float(budget_match.group(2).replace(",", "")) if budget_match else
+            float(budget_plain_match.group(1).replace(",", "")) if budget_plain_match else None
+        ),
+        "budget_currency": (
+            budget_match.group(1) if budget_match else
+            (budget_plain_match.group(2) or "INR") if budget_plain_match else None
+        ),
         "days": trip_days,
         "declared_days": declared_days,
         "nights": nights,

@@ -455,3 +455,15 @@ def test_offline_stream_emits_five_report_sections_in_contract_order(monkeypatch
     assert any(event.get("type") == "photos" for event in events)
     assert any(event.get("type") == "token" and "Fixture report" in event.get("content", "") for event in events)
     assert events[-1]["type"] == "done"
+
+
+
+def test_request_analyzer_extracts_currencyless_indian_budget():
+    from backend import request_analyzer
+    result = request_analyzer({
+        "user_query": "Plan a 5-day trip from Pune to Goa for 2 people with budget 25000"
+    })
+    context = result["request_context"]
+    assert context["travelers"] == 2
+    assert context["budget_amount"] == 25000
+    assert context["budget_currency"] == "INR"
