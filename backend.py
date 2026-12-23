@@ -19,7 +19,8 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.config import get_stream_writer
 from langgraph.checkpoint.postgres import PostgresSaver
 
-from tools.web_research import search as web_search, fetch as web_fetch, extract_images, begin_trip_search_budget\nfrom travel_planner.grounding import validate_research_payload
+from tools.web_research import search as web_search, fetch as web_fetch, extract_images, begin_trip_search_budget
+from travel_planner.grounding import validate_research_payload
 from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
 from travel_planner.budget import summarize_budget, planning_envelopes
@@ -791,7 +792,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "transport_agent": "Outbound and return transport research",
         "food_agent": "Food and cafe research",
         "sightseeing_agent": "Sightseeing research",
-        "grounding_validator": "Evidence and grounding validation",\n        "grounding_validator": "Evidence and grounding validation",\n        "budget_agent": "Budget validation",
+        "grounding_validator": "Evidence and grounding validation",
+        "budget_agent": "Budget validation",
     }
     for agent, label in stage_names.items():
         yield {
