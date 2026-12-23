@@ -3,18 +3,21 @@ from travel_planner.budget_engine import calculate_budget
 
 def test_grounding_accepts_literal_name_and_price():
     item = {"name": "Express Bus", "price_amount": "899", "source_url": "https://example.com",
-            "evidence_snippet": "Express Bus tickets from Pune at ₹899"}
+            "evidence_snippet": "Express Bus tickets from Pune at ₹899",
+            "page_text": "Express Bus tickets from Pune at ₹899"}
     assert validate_research_item(item)[0]
 
 def test_grounding_rejects_missing_price_literal():
     item = {"name": "Express Bus", "price_amount": "899", "source_url": "https://example.com",
-            "evidence_snippet": "Express Bus tickets from Pune"}
+            "evidence_snippet": "Express Bus tickets from Pune",
+            "page_text": "Express Bus tickets from Pune"}
     valid, errors = validate_research_item(item)
     assert not valid and "price_not_in_evidence" in errors
 
 def test_grounding_rejects_unseen_name():
     item = {"name": "Invented Hotel", "source_url": "https://example.com",
-            "evidence_snippet": "A hotel in Calangute"}
+            "evidence_snippet": "A hotel in Calangute",
+            "page_text": "A hotel in Calangute"}
     assert not validate_research_item(item)[0]
 
 def test_payload_keeps_rejected_items_for_audit():
@@ -151,3 +154,13 @@ def test_fetch_failure_uses_short_negative_cache(monkeypatch):
     assert first["status"] == "unavailable"
     assert second["cached"] is True
     assert calls["http"] == 1
+
+
+def test_search_snippet_cannot_ground_a_claim_without_fetched_page_text():
+    item = {
+        "name": "Express Bus", "price_amount": "899", "source_url": "https://example.com/bus",
+        "evidence_snippet": "Express Bus fare INR 899 per person",
+    }
+    valid, errors = validate_research_item(item)
+    assert not valid
+    assert "fetched_page_text_missing" in errors
