@@ -704,11 +704,33 @@ async function sendMessage(message) {
         warning.className = 'live-research-warning';
         warning.textContent = event.content || 'Some research details were not found.';
         progressPanel.append(warning);
-      } else if (event.type === 'section') {
+      } else if (event.type === 'section' && event.section === 'budget') {
+        if (event.budget_summary) renderBudgetCard(assistant.content, event.budget_summary);
         const card = document.createElement('section');
         card.className = 'live-source-section';
         const heading = document.createElement('strong');
-        heading.textContent = (event.section || 'research').replace('_results', '').replaceAll('_', ' ') + ' · ' + (event.items || []).length + ' grounded sources';
+        heading.textContent = 'Budget · deterministic calculation';
+        card.append(heading);
+        if (event.budget_summary && event.budget_summary.complete &&
+            Number.isFinite(Number(event.budget_summary.remaining))) {
+          const detail = document.createElement('p');
+          detail.textContent = 'Verified remaining buffer: ' + event.budget_summary.currency + ' ' +
+            new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(event.budget_summary.remaining);
+          card.append(detail);
+        } else {
+          const detail = document.createElement('p');
+          detail.textContent = 'Verified cost evidence incomplete; total and remaining buffer withheld.';
+          card.append(detail);
+        }
+        progressPanel.append(card);
+      } else if (event.type === 'section' || event.type === 'photos') {
+        const card = document.createElement('section');
+        card.className = 'live-source-section';
+        const heading = document.createElement('strong');
+        const sectionLabels = { transport: '1. Transport', stay: '2. Where to stay',
+          itinerary: '3. Day-wise itinerary', restaurants: '4. Restaurants' };
+        heading.textContent = event.type === 'photos' ? 'Photo evidence' :
+          (sectionLabels[event.section] || event.section || 'Research') + ' · ' + (event.items || []).length + ' grounded sources';
         card.append(heading);
         const links = document.createElement('div');
         links.className = 'source-chip-row';

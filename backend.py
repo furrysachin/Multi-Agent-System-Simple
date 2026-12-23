@@ -914,6 +914,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     yield {"type": "status", "stage": "analysis", "content": "Understanding your route, dates, group size and budget…"}
     completed = set()
     agent_statuses: dict = {}
+    research_payloads: dict = {}
     stage_names = {
         "flight_agent": "Flight status research",
         "free_provider_agent": "Optional free enrichment: BusPlease buses, weather and road routing",
