@@ -345,6 +345,10 @@ def web_research_agent(state: TravelState):
             statuses.update(update.get("web_research_statuses") or {})
     return {
         **results,
+        "web_research_results": "\\n".join(
+            f"{domain}: {results.get(f'{domain}_results', '')}"
+            for domain in domains
+        ),
         "web_research_statuses": statuses,
         "agent_statuses": {
             "web_research_agent": {
@@ -1071,10 +1075,6 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     if node_update.get("itinerary_missing_days"):
                         missing = ", ".join(f"Day {day}" for day in node_update["itinerary_missing_days"])
                         yield {"type": "token", "content": "\n\n**Itinerary completeness: PARTIAL.** Missing day sections: " + missing + ". Retry generation before relying on this plan."}
-            required = set(stage_names) - {"final_agent", "verification_agent"}
-            if required.issubset(completed):
-                yield {"type": "status", "stage": "writing", "content": "Research complete. Writing and verifying your trip plan…"}
-        elif mode == "updates" and isinstance(chunk, dict):
             # Some compatible gateways return a complete response without emitting
             # token callbacks. Always forward the final node's answer from state.
             for node in ("final_agent", "verification_agent"):
@@ -1089,6 +1089,9 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                         if delta:
                             streamed_final_text = final_text
                             yield {"type": "token", "content": delta}
+            required = set(stage_names) - {"final_agent", "verification_agent"}
+            if required.issubset(completed):
+                yield {"type": "status", "stage": "writing", "content": "Research complete. Writing and verifying your trip plan…"}
         elif mode == "messages":
             message, metadata = chunk
             if metadata.get("langgraph_node") == "final_agent":
