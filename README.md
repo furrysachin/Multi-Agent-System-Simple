@@ -141,6 +141,22 @@ Total group budget ₹50,000. Include outbound and return
 transport, hotel, local travel, food, cafes and sightseeing.
 ```
 
+## One-command local verification (Windows PowerShell)
+
+After activating the project virtual environment and installing `requirements-dev.txt`, run:
+
+```powershell
+.\scripts\verify_project.ps1
+```
+
+This runs Python compilation, the full pytest suite, golden-data/safety evaluation, frontend syntax validation, whitespace checks and a Docker image build. To include the external Keenable live smoke test as well:
+
+```powershell
+$env:RUN_KEENABLE_LIVE_SMOKE = "1"
+.\scripts\verify_project.ps1
+Remove-Item Env:RUN_KEENABLE_LIVE_SMOKE
+```
+
 ## Live Keenable smoke test
 
 After installing requirements, run the optional live Search + Fetch check:
