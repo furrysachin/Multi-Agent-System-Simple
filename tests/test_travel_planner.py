@@ -583,3 +583,70 @@ def test_freemodel_entity_extraction_rejects_price_not_in_same_page(monkeypatch)
     result = backend._extract_structured_entities("transport", [source])
     assert result["items"] == []
     assert result["rejected_items"]
+
+
+def test_full_offline_langgraph_run_uses_fixtures_and_emits_five_sections(monkeypatch):
+    import backend
+    from langchain_core.messages import AIMessage
+
+    monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setenv("ALLOW_IN_MEMORY_CHECKPOINTS", "true")
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("ENABLE_AVIATIONSTACK", "false")
+    monkeypatch.setattr(backend, "_travel_graph", None)
+    monkeypatch.setattr(backend, "_pool", None)
+
+    page_text = "Goa Guide: Express Bus, Casa Stay, Green Cafe and Fort Museum are listed in this guide."
+    source = {
+        "name": "Goa Guide", "source_url": "https://fixture.example/goa",
+        "source_domain": "fixture.example", "fetched_at": "2026-12-24T00:00:00Z",
+        "evidence_snippet": page_text, "page_text": page_text,
+        "price_amounts": [], "images": [], "provider": "Recorded fixture",
+    }
+    monkeypatch.setattr(backend, "web_search", lambda *args, **kwargs: {
+        "status": "ok", "results": [{
+            "title": "Goa Guide", "url": source["source_url"],
+            "content": page_text, "raw_content": page_text,
+            "source_domain": "fixture.example", "provider": "Recorded fixture",
+        }],
+        "providers_attempted": ["Recorded fixture"], "diagnostics": [],
+        "searches_used": 1,
+    })
+    monkeypatch.setattr(backend, "extract_images", lambda *args, **kwargs: [])
+    monkeypatch.setattr(
+        backend, "_extract_structured_entities",
+        lambda name, sources: backend.validate_research_payload({
+            "items": [dict(source)], "agent": name, "extraction_status": "fixture",
+        }),
+    )
+    monkeypatch.setattr(backend, "collect_free_travel_context", lambda **kwargs: {
+        "status": "fixture", "weather": {"status": "not_requested"},
+    })
+    monkeypatch.setattr(backend, "search_buses", lambda *args, **kwargs: {
+        "status": "not_requested", "buses": [],
+    })
+    report = (
+        "## 1. Transport\nNot found - check source link.\n"
+        "## 2. Where to stay\nNot found - check source link.\n"
+        "## 3. Day-wise itinerary\nNot found - check source link.\n"
+        "## 4. Restaurant recommendations\nNot found - check source link.\n"
+        "## 5. Complete budget\nNot found - required sourced costs are missing."
+    )
+    def fake_writer(messages, on_token=None, response_format=None):
+        if on_token:
+            for chunk in (report[:100], report[100:]):
+                on_token(chunk)
+        return AIMessage(content=report), False, 1
+    monkeypatch.setattr(backend, "_invoke_writer", fake_writer)
+
+    result = backend.run_travel_agent(
+        "Plan a 5-day trip from Pune to Goa for 2 people with budget INR 25000",
+        thread_id="offline-full-graph-fixture",
+    )
+    expected = [
+        "## 1. Transport", "## 2. Where to stay", "## 3. Day-wise itinerary",
+        "## 4. Restaurant recommendations", "## 5. Complete budget",
+    ]
+    positions = [result["answer"].index(section) for section in expected]
+    assert positions == sorted(positions)
+    assert len(result["agent_statuses"]) >= 10
