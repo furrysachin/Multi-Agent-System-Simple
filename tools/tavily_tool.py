@@ -42,6 +42,6 @@ def tavily_search(query: str, max_results: int = 5, destination: str | None = No
     if not formatted:
         return "No destination-verified web research results were returned. Availability and prices are unverified."
     return (
-        f"WEB SEARCH RESULTS ONLY — NOT CONFIRMED HOTEL AVAILABILITY OR PRICES. Rejected mismatched destination results: {rejected_destination_records}.\\n\\n"
+        f"WEB SEARCH RESULTS ONLY — NOT CONFIRMED HOTEL AVAILABILITY OR PRICES. Rejected mismatched destination results: {rejected_destination_records}.\n\n"
         + "\n\n".join(formatted)
     )
