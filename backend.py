@@ -439,7 +439,7 @@ def _extract_structured_entities(agent_name: str, source_items: list[dict]) -> d
 def _research_agent(name: str):
     """Search and fetch a bounded set of source pages; return a research payload."""
     domain_hints = {
-        "transport": ["redbus.in", "abhibus.com", "makemytrip.com", "goibibo.com", "ixigo.com", "irctc.co.in", "confirmtkt.com"],
+        "transport": ["redbus.in", "abhibus.com", "makemytrip.com", "goibibo.com", "ixigo.com", "irctc.co.in", "confirmtkt.com", "airindia.com", "goindigo.in", "akasaair.com"],
         "accommodation": ["booking.com", "agoda.com", "makemytrip.com", "goibibo.com", "tripadvisor.in", "oyo.com", "hostelworld.com"],
         "food": ["zomato.com", "swiggy.com", "tripadvisor.in"],
         "sightseeing": ["goa-tourism.com", "tourism.gov.in", "wikipedia.org", "wikimedia.org", "tripadvisor.in"],
@@ -449,7 +449,12 @@ def _research_agent(name: str):
     variants = {
         "itinerary": ["day-wise attractions grouped by nearby areas", "official attraction opening hours and travel distances"],
         "photos": ["Wikimedia Commons photographs of named attractions", "destination photo galleries from source pages"],
-        "transport": ["overnight bus operators and fares", "train names numbers sleeper fare and timetable", "local taxi fares and public transport prices in destination"],
+        "transport": [
+            "overnight bus operators and fares",
+            "train names numbers sleeper fare and timetable",
+            "flight airlines fares departure arrival times and duration",
+            "local taxi fares and public transport prices in destination",
+        ],
         "accommodation": ["budget hotels guesthouses nightly rates cancellation rating", "hotel prices for exact guests and full stay"],
         "food": ["named restaurants cuisine menu prices vegetarian options", "restaurant names area ratings menu price"],
         "sightseeing": ["attractions opening details entry fees official pages", "top sights locality official tourism information"],
@@ -470,7 +475,7 @@ def _research_agent(name: str):
             f"{context.get('destination_city') or state.get('user_query')} and origin "
             f"{context.get('origin_city') or 'not supplied'}."
         )
-        query_list = [base, base + " " + variants[name][0], base + " " + variants[name][1]]
+        query_list = [base, *(base + " " + variant for variant in variants[name])]
         sources, seen, search_diagnostics = [], set(), []
         agent_deadline = time.monotonic() + 40
         for query in query_list:
