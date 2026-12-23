@@ -47,6 +47,16 @@ def validate_research_item(item: dict, fetched_text: str = "") -> tuple[bool, li
         value = item.get(field)
         if value and str(value).casefold() not in evidence.casefold():
             errors.append(field + "_not_in_evidence")
+    scope = str(item.get("scope") or "unknown").casefold()
+    scope_evidence = evidence.casefold()
+    scope_terms = {
+        "per_person": ("per person", "per passenger", "per adult", "/person", "/ adult"),
+        "per_night": ("per night", "nightly", "/night"),
+        "group": ("group total", "total for", "for the group", "for 2 guests", "for two guests"),
+        "total": ("total", "entire stay", "full stay", "round trip total"),
+    }
+    if scope in scope_terms and not any(term in scope_evidence for term in scope_terms[scope]):
+        errors.append("price_scope_not_in_evidence")
     veg_tag = str(item.get("veg_tag") or "not stated").casefold()
     if veg_tag == "veg" and not any(term in evidence.casefold() for term in ("veg", "vegetarian")):
         errors.append("veg_tag_not_in_evidence")
