@@ -117,6 +117,21 @@ _SEARCHERS = {
 _PRICE_RE = re.compile(r"(?:₹|INR\s?|Rs\.?\s?)([0-9][0-9,]*(?:\.[0-9]{1,2})?)", re.I)
 
 
+def _extract_location(snippet: str) -> str | None:
+    """Extract only an explicitly labelled address/area; never infer from destination."""
+    patterns = (
+        r"(?i)\\b(?:address|area|location)\\s*[:：]\\s*([^\\n.;]{5,120})",
+        r"(?i)\\b(?:located|situated)\\s+(?:in|at)\\s+([^\\n.;]{5,100})",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, snippet)
+        if match:
+            value = match.group(1).strip(" ,:-")
+            if value:
+                return value
+    return None
+
+
 def search_hotel_web(destination: str, check_in: str | None, check_out: str | None,
                      adults: int = 1, limit_per_provider: int = 5) -> dict[str, Any]:
     """Query every configured search provider concurrently and normalize evidence."""
