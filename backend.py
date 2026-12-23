@@ -33,7 +33,7 @@ from travel_planner.research import build_research_queries
 from travel_planner.budget import summarize_budget, planning_envelopes
 from travel_planner.budget_engine import calculate_budget, extract_sourced_cost_items
 from travel_planner.schemas import (CostLine, ResearchEvidenceItem, TransportOption, StayOption, Restaurant, Attraction, DayPlan)
-from travel_planner.quality import validate_sources, find_unsupported_prices, evidence_to_text, compact_writer_input, describe_writer_error, extract_writer_text, writer_model_candidates, build_research_fallback, build_validated_report_fallback, normalize_graph_node_update
+from travel_planner.quality import validate_sources, find_unsupported_prices, evidence_to_text, compact_writer_input, describe_writer_error, extract_writer_text, writer_model_candidates, build_validated_report_fallback, normalize_graph_node_update
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
 from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_days
@@ -1242,7 +1242,6 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     except (TypeError, ValueError):
                         payload = {}
                     items = payload.get("items", []) if isinstance(payload, dict) else []
-                    web_sources.extend(item.get("source_url") for item in items if item.get("source_url"))
                     searches_used = max(searches_used, int(payload.get("searches_used", 0) or 0))
                     diagnostics = payload.get("search_diagnostics", [])
                     research_payloads[node] = {
@@ -1345,15 +1344,24 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "agent_statuses": agent_statuses,
         "metrics": {
             **provider_usage,
-            "provider_api_calls": provider_usage.get("provider_api_calls", 0) + sum(
-                1 for diagnostic in research_diagnostics
-                for provider in diagnostic.get("provider_diagnostics", [])
-                if not provider.get("cache_hit")
-            ),
+            "provider_api_calls": provider_usage.get("provider_api_calls", 0)
+                + sum(
+                    1 for diagnostic in research_diagnostics
+                    for provider in diagnostic.get("provider_diagnostics", [])
+                    if not provider.get("cache_hit")
+                )
+                + sum(
+                    1 for diagnostic in research_diagnostics
+                    if diagnostic.get("provider") and not diagnostic.get("cached")
+                ),
             "research_provider_results": [
                 provider
                 for diagnostic in research_diagnostics
                 for provider in diagnostic.get("provider_diagnostics", [])
+            ] + [
+                {key: diagnostic.get(key) for key in
+                 ("provider", "status", "error_class", "results_count", "latency_ms", "cached")}
+                for diagnostic in research_diagnostics if diagnostic.get("provider")
             ],
             "latency_ms": round((time.perf_counter() - started_at) * 1000, 1),
             "llm_calls": llm_calls,
