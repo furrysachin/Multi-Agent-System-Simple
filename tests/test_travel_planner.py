@@ -31,6 +31,7 @@ def test_research_queries_are_specialized():
     assert set(queries) == {"accommodation", "transport", "food", "sightseeing"}
     assert "Delhi" in queries["transport"]
     assert "Goa" in queries["food"]
+    assert all("India" in query for query in queries.values())
 
 def test_sources_deduplicate_and_require_http_url():
     result = validate_sources([
