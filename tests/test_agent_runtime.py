@@ -156,3 +156,20 @@ def test_free_provider_empty_payload_is_degraded():
     )
     result = node({})
     assert result["agent_statuses"]["free_provider_agent"]["status"] == "degraded/no_evidence"
+
+
+def test_empty_grounding_validator_mapping_is_degraded():
+    from travel_planner.agent_runtime import safe_mapping_agent_node
+    node = safe_mapping_agent_node(
+        "grounding_validator",
+        lambda _state: {"validated_research": {
+            "transport_results": {"items": [], "rejected_items": []},
+            "food_results": {"items": [], "rejected_items": []},
+        }},
+        timeout_seconds=1,
+    )
+    result = node({})
+    status = result["agent_statuses"]["grounding_validator"]
+    assert status["execution_status"] == "success"
+    assert status["status"] == "degraded/no_evidence"
+    assert status["grounded_items"] == 0
