@@ -109,6 +109,7 @@ class TravelState(TypedDict, total=False):
     transport_results: dict
     food_results: dict
     sightseeing_results: dict
+    attraction_results: dict
     photo_results: dict
     budget_results: str
     budget_summary: dict
@@ -579,7 +580,7 @@ def grounding_validator(state: TravelState):
     """Run a deterministic pre-synthesis gate; ungrounded source cards are excluded."""
     import json as _json
     validated = {}
-    for key in ("transport_results", "accommodation_results", "food_results", "sightseeing_results", "photo_results"):
+    for key in ("transport_results", "accommodation_results", "food_results", "sightseeing_results", "attraction_results", "photo_results"):
         raw = state.get(key, "")
         try:
             payload = _json.loads(raw) if isinstance(raw, str) else raw
@@ -748,7 +749,11 @@ workflow.add_node("food_agent", safe_agent_node(
     fallback={"items": [], "rejected_items": [], "grounding_validated": True},
 ))
 workflow.add_node("itinerary_agent", safe_agent_node(
-    "itinerary_agent", _research_agent("itinerary"), "sightseeing_results", timeout_seconds=30, max_attempts=2,
+    "itinerary_agent", _research_agent("itinerary"), "sightseeing_results", timeout_seconds=45, max_attempts=2,
+    fallback={"items": [], "rejected_items": [], "grounding_validated": True},
+))
+workflow.add_node("sightseeing_agent", safe_agent_node(
+    "sightseeing_agent", _research_agent("sightseeing"), "attraction_results", timeout_seconds=45, max_attempts=2,
     fallback={"items": [], "rejected_items": [], "grounding_validated": True},
 ))
 workflow.add_node("photo_agent", safe_agent_node(
@@ -775,7 +780,7 @@ workflow.add_edge(START, "request_analyzer")
 # Fan out from the analyzer to all specialist agents in parallel.
 for specialist in [
     "flight_agent", "free_provider_agent", "stay_agent", "transport_agent",
-    "food_agent", "itinerary_agent", "photo_agent"
+    "food_agent", "itinerary_agent", "sightseeing_agent", "photo_agent"
 ]:
     workflow.add_edge("request_analyzer", specialist)
 workflow.add_edge([
@@ -872,6 +877,7 @@ def _initial_state(user_input: str):
         "transport_results": {"items": [], "rejected_items": [], "grounding_validated": True},
         "food_results": {"items": [], "rejected_items": [], "grounding_validated": True},
         "sightseeing_results": {"items": [], "rejected_items": [], "grounding_validated": True},
+        "attraction_results": {"items": [], "rejected_items": [], "grounding_validated": True},
         "photo_results": {"items": [], "rejected_items": [], "grounding_validated": True},
         "budget_results": "",
         "live_provider_context": {},
@@ -1228,6 +1234,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     "stay_agent": ("accommodation_results", "stay"),
                     "food_agent": ("food_results", "restaurants"),
                     "itinerary_agent": ("sightseeing_results", "itinerary"),
+                    "sightseeing_agent": ("attraction_results", "attractions"),
                     "photo_agent": ("photo_results", "photos"),
                 }
                 if node in research_keys:
@@ -1272,6 +1279,11 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                         payload = validated.get(state_key) or {}
                         items = payload.get("items", []) if isinstance(payload, dict) else []
                         diagnostics = research_payloads.get(agent, {}).get("diagnostics", [])
+                        if agent == "itinerary_agent":
+                            attraction_payload = validated.get("attraction_results") or {}
+                            attraction_items = attraction_payload.get("items", []) if isinstance(attraction_payload, dict) else []
+                            items = [*items, *attraction_items]
+                            diagnostics = diagnostics + research_payloads.get("sightseeing_agent", {}).get("diagnostics", [])
                         web_sources.extend(item.get("source_url") for item in items if item.get("source_url"))
                         yield {"type": "section", "section": section_name, "items": items,
                                "sources": [item.get("source_url") for item in items if item.get("source_url")],
