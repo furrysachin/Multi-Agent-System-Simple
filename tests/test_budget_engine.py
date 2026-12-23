@@ -66,3 +66,21 @@ def test_budget_multiplies_per_night_cost_by_inclusive_night_count():
     result = calculate_budget([row], travelers=2, budget=10000, nights=4)
     assert result["categories"]["stay"] == 6000
     assert result["remaining_buffer"] is None
+
+
+def test_budget_extraction_ignores_rejected_research_items():
+    from travel_planner.budget_engine import extract_sourced_cost_items
+    accepted = {"category": "stay", "amount": 5000, "scope": "group",
+                "source_url": "https://source.example/stay",
+                "evidence_snippet": "INR 5000 group total", "currency": "INR"}
+    rejected = {"category": "stay", "amount": 1, "scope": "group",
+                "source_url": "https://rejected.example/stay",
+                "evidence_snippet": "INR 1 group total", "currency": "INR"}
+    result = extract_sourced_cost_items({
+        "stay_results": {"items": [accepted], "rejected_items": [rejected]},
+    })
+    assert result == [{
+        "category": "stay", "amount": 5000, "scope": "group",
+        "currency": "INR", "source_url": "https://source.example/stay",
+        "evidence_snippet": "INR 5000 group total",
+    }]
