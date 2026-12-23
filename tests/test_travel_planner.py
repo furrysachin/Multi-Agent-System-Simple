@@ -474,7 +474,7 @@ def test_request_analyzer_extracts_currencyless_indian_budget():
     assert context["budget_currency"] == "INR"
 
 
-@pytest.mark.parametrize("agent_name", ["accommodation", "transport", "food", "itinerary", "photos"])
+@pytest.mark.parametrize("agent_name", ["accommodation", "transport", "food", "itinerary", "sightseeing", "photos"])
 def test_research_agent_success_path_returns_payload_without_state_key_wrapper(monkeypatch, agent_name):
     import backend
 
