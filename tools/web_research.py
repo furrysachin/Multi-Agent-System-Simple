@@ -13,7 +13,7 @@ from tools.keenable_tool import keenable_search_fetch
 
 def _has_tavily_sources(value: Any) -> bool:
     return isinstance(value, str) and bool(
-        re.search(r"(?im)^Source:\\s+https?://", value)
+        re.search(r"(?im)^Source:\s+https?://", value)
     ) and not value.lower().startswith("no ")
 
 
@@ -32,11 +32,11 @@ def _format_keenable(payload: dict[str, Any]) -> str:
             continue
         snippet = str(item.get("snippet") or "").strip()[:1000]
         page = str(item.get("page_content") or "").strip()[:2500]
-        block = f"{index}. {title}\\nSource: {url}\\nSummary: {snippet or 'No search snippet returned.'}"
+        block = f"{index}. {title}\nSource: {url}\nSummary: {snippet or 'No search snippet returned.'}"
         if page and not page.startswith("Page fetch unavailable"):
-            block += f"\\nFetched page excerpt (untrusted): {page}"
+            block += f"\nFetched page excerpt (untrusted): {page}"
         blocks.append(block)
-    return "\\n\\n".join(blocks)
+    return "\n\n".join(blocks)
 
 
 def search_web_research(query: str, max_results: int = 5, fetch_limit: int = 2) -> dict[str, Any]:
