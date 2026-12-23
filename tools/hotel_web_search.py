@@ -114,7 +114,7 @@ _SEARCHERS = {
     "Serper": _search_serper,
     "Exa": _search_exa,
 }
-_PRICE_RE = re.compile(r"(?:₹|INR\\s?|Rs\\.?\\s?)([0-9][0-9,]*(?:\\.[0-9]{1,2})?)", re.I)
+_PRICE_RE = re.compile(r"(?:₹|INR\s?|Rs\.?\s?)([0-9][0-9,]*(?:\.[0-9]{1,2})?)", re.I)
 
 
 def search_hotel_web(destination: str, check_in: str | None, check_out: str | None,
