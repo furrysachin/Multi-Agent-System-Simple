@@ -54,8 +54,9 @@ def keenable_search_fetch(query: str, max_results: int = 3, fetch_limit: int = 2
         fetch = KeenableFetch()
         raw = search.invoke({"query": query})
         if isinstance(raw, str) and raw.strip():
+            reason = "Keenable rate limit/quota response." if re.search(r"(?i)rate.?limit|quota|429|402", raw) else "Keenable search returned an error response."
             return {"status": "provider_error", "provider": "Keenable Search + Fetch",
-                    "reason": raw.strip()[:200], "results": []}
+                    "reason": reason, "results": []}
         rows = _as_result_list(raw)
         results: list[dict[str, Any]] = []
         seen: set[str] = set()
@@ -98,6 +99,6 @@ def keenable_search_fetch(query: str, max_results: int = 3, fetch_limit: int = 2
         return {
             "status": "provider_error",
             "provider": "Keenable Search + Fetch",
-            "reason": f"{type(exc).__name__}: {str(exc)[:200]}",
+            "reason": f"{type(exc).__name__}",
             "results": [],
         }
