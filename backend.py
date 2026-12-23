@@ -42,6 +42,7 @@ from travel_planner.agent_runtime import run_agent_safely, safe_agent_node, safe
 from travel_planner.writer import invoke_freemodel_writer
 
 AIRPORTS_BY_IATA = airportsdata.load("IATA")
+_PAGE_FETCH_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="travel-page")
 
 def _airport_city(iata: str | None) -> str | None:
     if not iata:
@@ -498,41 +499,37 @@ def _research_agent(name: str):
                     break
 
             pages = {}
-            executor = ThreadPoolExecutor(max_workers=3, thread_name_prefix="travel-page")
             futures = {}
-            try:
-                for hit in hits:
-                    url = hit["url"]
-                    raw_content = hit.get("raw_content")
-                    if isinstance(raw_content, str) and raw_content.strip():
-                        pages[url] = {
-                            "text": raw_content, "html": None, "status": "ok",
-                            "provider": "Tavily Search raw_content",
-                            "source_domain": hit.get("source_domain", ""),
-                            "fetched_at": hit.get("fetched_at"),
-                            "cached": False,
-                        }
-                    else:
-                        futures[executor.submit(web_fetch, url)] = hit
-                completed, pending = wait(tuple(futures), timeout=10)
-                for future in completed:
-                    hit = futures[future]
-                    try:
-                        pages[hit["url"]] = future.result()
-                    except Exception as exc:
-                        pages[hit["url"]] = {
-                            "text": "", "html": None, "status": "error",
-                            "error_class": type(exc).__name__,
-                        }
-                for future in pending:
-                    future.cancel()
-                    hit = futures[future]
-                    pages[hit["url"]] = {
-                        "text": "", "html": None, "status": "timeout",
-                        "error_class": "FetchDeadlineExceeded",
+            for hit in hits:
+                url = hit["url"]
+                raw_content = hit.get("raw_content")
+                if isinstance(raw_content, str) and raw_content.strip():
+                    pages[url] = {
+                        "text": raw_content, "html": None, "status": "ok",
+                        "provider": "Tavily Search raw_content",
+                        "source_domain": hit.get("source_domain", ""),
+                        "fetched_at": hit.get("fetched_at"),
+                        "cached": False,
                     }
-            finally:
-                executor.shutdown(wait=False, cancel_futures=True)
+                else:
+                    futures[_PAGE_FETCH_POOL.submit(web_fetch, url)] = hit
+            completed, pending = wait(tuple(futures), timeout=10)
+            for future in completed:
+                hit = futures[future]
+                try:
+                    pages[hit["url"]] = future.result()
+                except Exception as exc:
+                    pages[hit["url"]] = {
+                        "text": "", "html": None, "status": "error",
+                        "error_class": type(exc).__name__,
+                    }
+            for future in pending:
+                future.cancel()
+                hit = futures[future]
+                pages[hit["url"]] = {
+                    "text": "", "html": None, "status": "timeout",
+                    "error_class": "FetchDeadlineExceeded",
+                }
 
             for hit in hits:
                 url = hit["url"]
@@ -739,7 +736,7 @@ workflow.add_node("free_provider_agent", safe_agent_node(
     fallback={"status": "unavailable", "reason": "Provider research timed out or failed."},
 ))
 workflow.add_node("stay_agent", safe_agent_node(
-    "stay_agent", _research_agent("accommodation"), "accommodation_results", timeout_seconds=30, max_attempts=2,
+    "stay_agent", _research_agent("accommodation"), "accommodation_results", timeout_seconds=45, max_attempts=2,
     fallback={"items": [], "rejected_items": [], "grounding_validated": True},
 ))
 workflow.add_node("transport_agent", safe_agent_node(
@@ -755,7 +752,7 @@ workflow.add_node("itinerary_agent", safe_agent_node(
     fallback={"items": [], "rejected_items": [], "grounding_validated": True},
 ))
 workflow.add_node("photo_agent", safe_agent_node(
-    "photo_agent", _research_agent("photos"), "photo_results", timeout_seconds=30, max_attempts=1,
+    "photo_agent", _research_agent("photos"), "photo_results", timeout_seconds=45, max_attempts=1,
     fallback={"items": [], "rejected_items": [], "grounding_validated": True},
 ))
 workflow.add_node("grounding_validator", safe_mapping_agent_node(
