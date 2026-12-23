@@ -435,7 +435,8 @@ workflow.add_node("sightseeing_agent", safe_agent_node(
     "sightseeing_agent", _research_agent("sightseeing"), "sightseeing_results", timeout_seconds=30, max_attempts=2,
     fallback="[Sightseeing research unavailable; hours and ticket prices are not verified.]",
 ))
-workflow.add_node("grounding_validator", grounding_validator)\nworkflow.add_node("budget_agent", safe_agent_node(
+workflow.add_node("grounding_validator", grounding_validator)
+workflow.add_node("budget_agent", safe_agent_node(
     "budget_agent", budget_agent, "budget_results", timeout_seconds=5, max_attempts=1,
     fallback="Budget validation unavailable; do not calculate a total or remaining balance.",
 ))
