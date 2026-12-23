@@ -1,0 +1,36 @@
+from travel_planner.grounding import validate_research_item, validate_research_payload
+from travel_planner.budget_engine import calculate_budget
+
+def test_grounding_accepts_literal_name_and_price():
+    item = {"name": "Express Bus", "price_amount": "899", "source_url": "https://example.com",
+            "evidence_snippet": "Express Bus tickets from Pune at ₹899"}
+    assert validate_research_item(item)[0]
+
+def test_grounding_rejects_missing_price_literal():
+    item = {"name": "Express Bus", "price_amount": "899", "source_url": "https://example.com",
+            "evidence_snippet": "Express Bus tickets from Pune"}
+    valid, errors = validate_research_item(item)
+    assert not valid and "price_not_in_evidence" in errors
+
+def test_grounding_rejects_unseen_name():
+    item = {"name": "Invented Hotel", "source_url": "https://example.com",
+            "evidence_snippet": "A hotel in Calangute"}
+    assert not validate_research_item(item)[0]
+
+def test_payload_keeps_rejected_items_for_audit():
+    result = validate_research_payload({"items": [{"name": "Fake", "source_url": "https://x.test"}]})
+    assert not result["items"] and len(result["rejected_items"]) == 1
+
+def test_budget_only_counts_sourced_comparable_lines():
+    items = [
+        {"category": "outbound_transport", "amount": 500, "scope": "per_person", "currency": "INR", "source_url": "https://a.test", "evidence_snippet": "₹500"},
+        {"category": "return_transport", "amount": 500, "scope": "per_person", "currency": "INR", "source_url": "https://b.test", "evidence_snippet": "₹500"},
+        {"category": "stay", "amount": 2000, "scope": "group", "currency": "INR", "source_url": "https://c.test", "evidence_snippet": "₹2000"},
+        {"category": "food", "amount": 1000, "scope": "group", "currency": "INR", "source_url": "https://d.test", "evidence_snippet": "₹1000"},
+        {"category": "local_transport", "amount": 500, "scope": "group", "currency": "INR", "source_url": "https://e.test", "evidence_snippet": "₹500"},
+        {"category": "sightseeing", "amount": 300, "scope": "group", "currency": "INR", "source_url": "https://f.test", "evidence_snippet": "₹300"},
+    ]
+    result = calculate_budget(items, 2, 10000)
+    assert result["estimated_total"] == 4300
+    assert result["remaining_buffer"] == 5700
+    assert result["complete"]
