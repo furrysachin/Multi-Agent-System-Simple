@@ -235,6 +235,7 @@ def test_validated_fallback_has_five_sections_and_ignores_unvalidated_provider_d
     assert positions == sorted(positions)
     assert "Express Bus" in report
     assert "INR 899" in report
+    assert "Stated budget: INR 25,000" in report
     assert "Fake Resort" not in report
     assert "not found - check" in report
     assert "What dates are you planning to travel?" in report
