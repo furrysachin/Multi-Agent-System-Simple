@@ -242,7 +242,7 @@ def free_provider_agent(state: TravelState):
 
         with ThreadPoolExecutor(max_workers=min(2, len(fallback_jobs))) as pool:
             futures = {
-                pool.submit(search_web_research, query, 3, 2): agent_name
+                pool.submit(search_web_research, query, 3, 2, destination): agent_name
                 for agent_name, query in fallback_jobs
             }
             for future in as_completed(futures):
@@ -302,7 +302,7 @@ def _research_agent(name: str):
             }
 
         query = queries[name] + " Focus only on missing categories: " + ", ".join(missing) + "."
-        result = search_web_research(query, max_results=5, fetch_limit=2)
+        result = search_web_research(query, max_results=5, fetch_limit=2, destination=context.get("destination_city"))
         return {
             f"{name}_results": result.get("text", "No web research returned."),
             "web_research_statuses": {
