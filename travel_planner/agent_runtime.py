@@ -113,7 +113,7 @@ def safe_agent_node(
         else:
             update = {result_key: result}
         payload = update.get(result_key)
-        status = {**status, "execution_status": "success"}
+        status = {**status, "execution_status": "success" if result is not None else "failed"}
         if isinstance(payload, dict) and isinstance(payload.get("items"), list):
             if not payload["items"]:
                 status = {**status, "status": "degraded/no_evidence",
@@ -170,7 +170,9 @@ def safe_mapping_agent_node(
             max_attempts=max_attempts,
         )
         update = dict(result) if isinstance(result, dict) else dict(fallback or {})
-        status = {**status, "execution_status": "success", "research_status": "not_applicable"}
+        status = {**status,
+                  "execution_status": "success" if status.get("status") == "success" else "failed",
+                  "research_status": "not_applicable"}
         if agent_name == "grounding_validator":
             payloads = update.get("validated_research") or {}
             grounded = sum(
