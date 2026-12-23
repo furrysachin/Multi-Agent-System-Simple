@@ -108,10 +108,10 @@ async def chat_stream(request: ChatRequest):
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         except Exception as exc:
             logging.exception("Streaming travel assistant request failed")
-            message = "The travel assistant could not complete this request. Check server logs and provider configuration."
+            error_message = "The travel assistant could not complete this request. Check server logs and provider configuration."
             if "PostgreSQL unreachable" in str(exc) or "DATABASE_URL is not configured" in str(exc):
-                message = str(exc)
-            error = {"type": "error", "content": message, "error_class": type(exc).__name__}
+                error_message = str(exc)
+            error = {"type": "error", "content": error_message, "error_class": type(exc).__name__}
             yield f"data: {json.dumps(error, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(
