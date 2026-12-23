@@ -547,9 +547,9 @@ Rules:
             + "Do not repeat existing days, the report title, budget tables or other sections. "
             + "Do not invent prices, availability, ratings, opening hours or URLs. "
             + "If dates are absent, label them 'date not provided'. "
-            + "\\n\\nUSER REQUEST: " + state.get("user_query", "")
-            + "\\n\\nREQUEST CONTEXT: " + compact_evidence(state.get("request_context", {}), 800)
-            + "\\n\\nAVAILABLE EVIDENCE: "
+            + "\n\nUSER REQUEST: " + state.get("user_query", "")
+            + "\n\nREQUEST CONTEXT: " + compact_evidence(state.get("request_context", {}), 800)
+            + "\n\nAVAILABLE EVIDENCE: "
             + compact_evidence({
                 "transport": state.get("transport_results", ""),
                 "sightseeing": state.get("sightseeing_results", ""),
@@ -564,14 +564,14 @@ Rules:
             ])
             repair_content = str(repair.content or "").strip()
             if repair_content:
-                final_content = final_content.rstrip() + "\\n\\n" + repair_content
+                final_content = final_content.rstrip() + "\n\n" + repair_content
         except Exception:
             repair_failed = True
 
     remaining_days = missing_itinerary_days(final_content, expected_days)
     if remaining_days:
         final_content += (
-            "\\n\\n**Itinerary completeness: PARTIAL.** Missing sections: "
+            "\n\n**Itinerary completeness: PARTIAL.** Missing sections: "
             + ", ".join(f"Day {day}" for day in remaining_days)
             + ". The writer could not safely complete these sections from the available evidence."
         )
