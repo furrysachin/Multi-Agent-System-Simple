@@ -61,7 +61,7 @@ def test_keenable_search_fetch_handles_provider_failure(monkeypatch):
 def test_keenable_search_fetch_surfaces_tool_error_string(monkeypatch):
     class ErrorSearch:
         def invoke(self, payload):
-            return "Error: rate limit exceeded"
+            return "Error: rate limit exceeded TAVILY_API_KEY=topsecret"
 
     class UnusedFetch:
         def invoke(self, payload):
@@ -74,4 +74,5 @@ def test_keenable_search_fetch_surfaces_tool_error_string(monkeypatch):
 
     assert result["status"] == "provider_error"
     assert "rate limit" in result["reason"].lower()
+    assert "topsecret" not in result["reason"]
     assert result["results"] == []
