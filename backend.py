@@ -90,6 +90,7 @@ class TravelState(TypedDict, total=False):
     transport_results: str
     food_results: str
     sightseeing_results: str
+    photo_results: str
     budget_results: str
     budget_summary: dict
     live_provider_context: dict
@@ -215,8 +216,12 @@ def _research_agent(name: str):
         "accommodation": ["booking.com", "agoda.com", "makemytrip.com", "goibibo.com", "tripadvisor.in", "oyo.com", "hostelworld.com"],
         "food": ["zomato.com", "swiggy.com", "tripadvisor.in"],
         "sightseeing": ["goa-tourism.com", "tourism.gov.in", "wikipedia.org", "wikimedia.org", "tripadvisor.in"],
+        "itinerary": ["goa-tourism.com", "tourism.gov.in", "wikipedia.org", "tripadvisor.in"],
+        "photos": ["commons.wikimedia.org", "wikimedia.org", "wikipedia.org"],
     }
     variants = {
+        "itinerary": ["day-wise attractions grouped by nearby areas", "official attraction opening hours and travel distances"],
+        "photos": ["Wikimedia Commons photographs of named attractions", "destination photo galleries from source pages"],
         "transport": ["overnight bus operators and fares", "train names numbers sleeper fare and timetable"],
         "accommodation": ["budget hotels guesthouses nightly rates cancellation rating", "hotel prices for exact guests and full stay"],
         "food": ["named restaurants cuisine menu prices vegetarian options", "restaurant names area ratings menu price"],
@@ -230,7 +235,7 @@ def _research_agent(name: str):
             dates=context.get("dates", "not supplied"),
             travelers=context.get("travelers", 1),
         )
-        base = queries[name]
+        base = queries.get(name) or f"Find {name} research for destination {context.get('destination_city') or state.get('user_query')} and origin {context.get('origin_city') or 'not supplied'}."
         query_list = [base, base + " " + variants[name][0], base + " " + variants[name][1]]
         sources, seen = [], set()
         for query in query_list:
@@ -264,7 +269,7 @@ def grounding_validator(state: TravelState):
     """Run a deterministic pre-synthesis gate; ungrounded source cards are excluded."""
     import json as _json
     validated = {}
-    for key in ("transport_results", "accommodation_results", "food_results", "sightseeing_results"):
+    for key in ("transport_results", "accommodation_results", "food_results", "sightseeing_results", "photo_results"):
         raw = state.get(key, "")
         try:
             payload = _json.loads(raw) if isinstance(raw, str) else raw
@@ -328,7 +333,8 @@ FLIGHT STATUS DATA: {compact_writer_input(state.get('flight_results', ''), 1000)
 ACCOMMODATION RESEARCH: {compact_writer_input(state.get('accommodation_results', ''), 1200)}
 TRANSPORT RESEARCH: {compact_writer_input(state.get('transport_results', ''), 1200)}
 FOOD / CAFE RESEARCH: {compact_writer_input(state.get('food_results', ''), 700)}
-SIGHTSEEING RESEARCH: {compact_writer_input(state.get('sightseeing_results', ''), 1200)}
+SIGHTSEEING / ITINERARY RESEARCH: {compact_writer_input(state.get('sightseeing_results', ''), 1200)}
+PHOTO RESEARCH: {compact_writer_input(state.get('photo_results', ''), 900)}
 BUDGET ENGINE: {compact_writer_input(state.get('budget_results', ''), 600)}
 FREE PROVIDER DATA (prioritized, compact provider fields; statuses and limitations retained where possible): {compact_writer_input(state.get('live_provider_context', {}), 3000)}
 
@@ -419,8 +425,8 @@ workflow.add_node("free_provider_agent", safe_agent_node(
     "free_provider_agent", free_provider_agent, "live_provider_context", timeout_seconds=65, max_attempts=2,
     fallback={"status": "unavailable", "reason": "Provider research timed out or failed."},
 ))
-workflow.add_node("accommodation_agent", safe_agent_node(
-    "accommodation_agent", _research_agent("accommodation"), "accommodation_results", timeout_seconds=30, max_attempts=2,
+workflow.add_node("stay_agent", safe_agent_node(
+    "stay_agent", _research_agent("accommodation"), "accommodation_results", timeout_seconds=30, max_attempts=2,
     fallback="[Accommodation research unavailable; live rooms and prices are not verified.]",
 ))
 workflow.add_node("transport_agent", safe_agent_node(
@@ -431,9 +437,13 @@ workflow.add_node("food_agent", safe_agent_node(
     "food_agent", _research_agent("food"), "food_results", timeout_seconds=30, max_attempts=2,
     fallback="[Food research unavailable; venue details are not verified.]",
 ))
-workflow.add_node("sightseeing_agent", safe_agent_node(
-    "sightseeing_agent", _research_agent("sightseeing"), "sightseeing_results", timeout_seconds=30, max_attempts=2,
+workflow.add_node("itinerary_agent", safe_agent_node(
+    "itinerary_agent", _research_agent("itinerary"), "sightseeing_results", timeout_seconds=30, max_attempts=2,
     fallback="[Sightseeing research unavailable; hours and ticket prices are not verified.]",
+))
+workflow.add_node("photo_agent", safe_agent_node(
+    "photo_agent", _research_agent("photos"), "photo_results", timeout_seconds=30, max_attempts=1,
+    fallback='{"items":[],"rejected_items":[],"grounding_validated":true}',
 ))
 workflow.add_node("grounding_validator", grounding_validator)
 workflow.add_node("budget_agent", safe_agent_node(
@@ -447,8 +457,8 @@ workflow.add_node("verification_agent", verification_agent)
 workflow.add_edge(START, "request_analyzer")
 # Fan out from the analyzer to all specialist agents in parallel.
 for specialist in [
-    "flight_agent", "free_provider_agent", "accommodation_agent", "transport_agent",
-    "food_agent", "sightseeing_agent"
+    "flight_agent", "free_provider_agent", "stay_agent", "transport_agent",
+    "food_agent", "itinerary_agent", "photo_agent"
 ]:
     workflow.add_edge("request_analyzer", specialist)
 workflow.add_edge([
@@ -478,6 +488,7 @@ def _initial_state(user_input: str):
         "transport_results": "",
         "food_results": "",
         "sightseeing_results": "",
+        "photo_results": "",
         "budget_results": "",
         "live_provider_context": {},
         "final_answer": "",

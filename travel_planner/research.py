@@ -17,7 +17,7 @@ RESEARCH_TASKS = (
     ResearchTask(
         "transport",
         "Find outbound AND return transport from {origin} to {destination} for {travelers} traveler(s), dates: {dates}. "
-        "Compare flight, train and bus where available; include operator, exact stations/airports, schedules, fare, currency, "
+        "Compare bus and train first; consider flights only when the user asks or sourced evidence shows a competitive option; include operator, exact stations/airports, schedules, fare, currency, "
         "official booking URL and retrieval time. For Goa rail destinations, check Madgaon (MAO), Thivim (THVM) and Karmali "
         "(KRMI) where relevant; consider nearby origin stations only when route evidence supports them. Never confuse flight "
         "status with ticket fares or train timetables with seat availability."
