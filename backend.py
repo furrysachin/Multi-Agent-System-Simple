@@ -400,6 +400,10 @@ def evidence_analyzer(state: TravelState):
             "web": provider.get("web_research_fallback", {}),
         },
     }
+    web_status_values = [item.get("status") for item in web_statuses.values() if isinstance(item, dict)]
+    weather_route_statuses = [item.get("status") for item in (provider.get("web_research_fallback") or {}).values() if isinstance(item, dict)]
+    web_used = "web_results" in web_status_values or "web_results" in weather_route_statuses
+    web_failed = "unavailable" in web_status_values or "unavailable" in weather_route_statuses
     return {
         "evidence_summary": {
             "source_priority": ["structured provider APIs", "Tavily", "Keenable Search + Fetch"],
@@ -415,6 +419,11 @@ def evidence_analyzer(state: TravelState):
             "evidence_analyzer": {
                 "status": "success",
                 "categories_checked": list(categories),
+            },
+            "web_fallback_agent": {
+                "status": "success" if web_used else "partial" if web_failed else "not_needed",
+                "provider_status": "Tavily primary, Keenable secondary",
+                "categories_checked": list(web_statuses),
             }
         },
     }
@@ -560,6 +569,9 @@ Rules:
 
 def verification_agent(state: TravelState):
     evidence = build_evidence_text(
+        state.get("user_query"),
+        state.get("request_context"),
+        state.get("budget_results"),
         state.get("flight_results"),
         state.get("accommodation_results"),
         state.get("transport_results"),
@@ -716,6 +728,8 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
         "itinerary_complete": result.get("itinerary_complete", False),
         "llm_calls": result.get("llm_calls", 0),
         "agent_statuses": result.get("agent_statuses", {}),
+        "web_research_statuses": result.get("web_research_statuses", {}),
+        "evidence_summary": result.get("evidence_summary", {}),
     }
 
 
@@ -846,6 +860,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     """Yield stage updates, LLM token chunks and final usage metrics over SSE."""
     started_at = time.perf_counter()
     provider_context: dict = {}
+    web_research_statuses: dict = {}
+    evidence_summary: dict = {}
     request_context: dict = {}
     budget_summary: dict = {}
     llm_usage: dict = {}
@@ -904,6 +920,9 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     request_context = node_update.get("request_context", {})
                 if node == "budget_agent":
                     budget_summary = node_update.get("budget_summary", {}) or {}
+                web_research_statuses.update(node_update.get("web_research_statuses") or {})
+                if node == "evidence_analyzer":
+                    evidence_summary = node_update.get("evidence_summary", {}) or {}
                 if node == "free_provider_agent":
                     provider_context = node_update.get("live_provider_context", {})
                 agent_statuses.update(node_update.get("agent_statuses") or {})
@@ -970,6 +989,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
             ),
         } if request_context.get("budget_amount") is not None else None),
         "agent_statuses": agent_statuses,
+        "web_research_statuses": web_research_statuses,
+        "evidence_summary": evidence_summary,
         "itinerary_missing_days": itinerary_missing_days,
         "itinerary_complete": itinerary_complete,
         "metrics": {
