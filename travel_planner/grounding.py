@@ -10,12 +10,10 @@ def validate_research_item(item: dict, fetched_text: str = "") -> tuple[bool, li
     errors: list[str] = []
     name = str(item.get("name") or item.get("title") or "").strip()
     page_text = item.get("page_text")
-    if page_text is not None:
-        evidence = str(page_text or "")
-        if not evidence.strip():
-            errors.append("fetched_page_text_missing")
-    else:
-        evidence = str(fetched_text or item.get("evidence_snippet") or item.get("snippet") or "")
+    evidence = str(page_text if page_text is not None else fetched_text or "")
+    if not evidence.strip():
+        errors.append("fetched_page_text_missing")
+        return False, errors
     url = str(item.get("source_url") or item.get("url") or "")
     if not name or name.casefold() not in evidence.casefold():
         errors.append("name_not_in_evidence")
