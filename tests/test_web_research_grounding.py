@@ -203,3 +203,36 @@ def test_fetch_reports_each_fallback_provider_and_cache_diagnostics(monkeypatch)
     second = web_research.fetch(url)
     assert second["cached"] is True
     assert all(item["cache_hit"] is True for item in second["diagnostics"])
+
+
+
+def test_tavily_image_from_unrelated_page_is_not_attached(monkeypatch):
+    from tools import web_research
+
+    class Response:
+        status_code = 200
+        headers = {"content-type": "image/jpeg", "content-length": "1024"}
+        url = "https://cdn.example.test/photo.jpg"
+        content = b"x" * 1024
+
+    class Client:
+        def __init__(self, *args, **kwargs):
+            pass
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def head(self, url):
+            return Response()
+        def get(self, url):
+            return Response()
+
+    monkeypatch.setattr(web_research.httpx, "Client", Client)
+    images = web_research.extract_images(
+        "https://example.test/place",
+        search_images=[{
+            "image_url": "https://cdn.example.test/photo.jpg",
+            "source_url": "https://other.example.test/unrelated-place",
+        }],
+    )
+    assert images == []

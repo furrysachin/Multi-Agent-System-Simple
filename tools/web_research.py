@@ -378,8 +378,19 @@ def fetch(url: str) -> dict:
               "providers_attempted": providers_attempted, "diagnostics": diagnostics}
     return _store(cache_key, result, DEFAULT_TTL if text else NEGATIVE_CACHE_TTL)
 
+def _same_source_page(left: str, right: str) -> bool:
+    """Compare source-page URLs while tolerating a trailing slash or fragment."""
+    a, b = urlparse(left), urlparse(right)
+    return (
+        a.scheme.casefold() == b.scheme.casefold()
+        and a.netloc.casefold() == b.netloc.casefold()
+        and (a.path.rstrip("/") or "/") == (b.path.rstrip("/") or "/")
+        and a.query == b.query
+    )
+
+
 def extract_images(url: str, html: str | None = None, search_images: list | None = None) -> list[dict]:
-    """Return only image URLs discovered from the page/Tavily and validated by HTTP."""
+    """Return validated images from this exact source page, not unrelated search hits."""
     candidates: list[tuple[str, str]] = []
     if html:
         try:
@@ -397,7 +408,10 @@ def extract_images(url: str, html: str | None = None, search_images: list | None
     for item in search_images or []:
         image_url = item.get("image_url") or item.get("url") if isinstance(item, dict) else None
         source_url = (item.get("source_url") or item.get("page_url")) if isinstance(item, dict) else None
-        if image_url and source_url and source_url != image_url:
+        if (
+            isinstance(image_url, str) and image_url.startswith(("https://", "http://"))
+            and isinstance(source_url, str) and _same_source_page(source_url, url)
+        ):
             candidates.append((image_url, source_url))
     output, seen = [], set()
     for image_url, credit in candidates[:3]:
