@@ -86,7 +86,10 @@ def extract_sourced_cost_items(*payloads: object) -> list[dict]:
                     seen.add(identity)
                     found.append(row)
                 continue
-            stack.extend(value.values())
+            stack.extend(
+                child for key, child in value.items()
+                if key not in {"rejected_items", "search_diagnostics", "diagnostics", "extraction_errors"}
+            )
         elif isinstance(value, (list, tuple)):
             stack.extend(value)
     return found
