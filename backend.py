@@ -785,7 +785,7 @@ for specialist in [
     workflow.add_edge("request_analyzer", specialist)
 workflow.add_edge([
     "flight_agent", "free_provider_agent", "stay_agent", "transport_agent",
-    "food_agent", "itinerary_agent", "photo_agent"
+    "food_agent", "itinerary_agent", "sightseeing_agent", "photo_agent"
 ], "grounding_validator")
 workflow.add_edge("grounding_validator", "budget_agent")
 workflow.add_edge("budget_agent", "final_agent")
