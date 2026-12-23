@@ -57,7 +57,7 @@ def validate_golden_dataset(rows: Sequence[dict]) -> list[str]:
 def evaluate_report_metrics(reports: Sequence[dict]) -> dict:
     """Compute quality metrics from recorded report JSONL; missing records stay null."""
     import statistics
-    price_re = re.compile(r"(?:₹|INR\\s?|Rs\\.?\\s?)([\\d,]+(?:\\.\\d{1,2})?)", re.I)
+    price_re = re.compile(r"(?:₹|INR\s?|Rs\.?\s?)([\d,]+(?:\.\d{1,2})?)", re.I)
     price_total = price_grounded = entity_total = entity_grounded = 0
     image_total = image_valid = 0
     complete = budget_ok = 0
