@@ -673,6 +673,8 @@ Rules:
 - Every name, area, time, operator, train number, opening hour, dietary label and price must come from the same validated source record. Every fact includes its source link and 'listed on <site> at <retrieved_at>'.
 - Images must come only from the validated image_url/image_credit fields. Do not use unrelated photos from another source.
 - If a required field is absent, write 'not found - check <link>'. Never fill a missing field with a plausible guess.
+- A group total may be calculated from a source-listed per-person price multiplied by the stated traveller count; label it clearly as calculated, not as a provider quote.
+- A full-stay total may be calculated from a source-listed nightly rate only when the source confirms occupancy for the party and the request supplies the exact number of nights; label the arithmetic.
 - Do not invent fares, timetables, prices, ratings, opening hours, room availability or URLs. Quote only evidence actually present and label its source and retrieval status.
 - Never claim a reservation or ticket is booked. Provide official/provider links where available.
 - Budget calculations must be based only on numeric, comparable, sourced costs. Separate group total from per-person amounts. If required categories are missing, say so and do not fabricate a remaining balance. You may show budget engine planning envelopes as adjustable targets only, never as quotes or actual costs.
