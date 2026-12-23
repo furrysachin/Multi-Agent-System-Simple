@@ -5,6 +5,7 @@ Search results from this module are web research, never live inventory or verifi
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import re
 from typing import Any
 from urllib.parse import urlparse
 
@@ -60,6 +61,9 @@ def keenable_search_fetch(query: str, max_results: int = 3, fetch_limit: int = 2
             seen.add(url)
             title = str(item.get("title") or item.get("name") or "Web result").strip()
             snippet = str(item.get("content") or item.get("snippet") or item.get("description") or "").strip()
+            # Prevent the known Goa (India) vs Genoa (Italy) route confusion.
+            if re.search(r"\\bgoa\\b", query, re.I) and re.search(r"\\b(genoa|italy|liguria)\\b", f"{title} {url} {snippet}", re.I):
+                continue
             page_content = ""
             if len(results) < max(0, min(fetch_limit, 3)):
                 try:
