@@ -55,6 +55,8 @@ llm = ChatOpenAI(
     streaming=True,
     max_retries=2,
     timeout=60,
+    # Explicit output budget prevents provider defaults from truncating multi-section reports.
+    max_tokens=int(os.getenv("FREEMODEL_MAX_TOKENS", "4096")),
 )
 
 class TravelState(TypedDict, total=False):
@@ -439,21 +441,21 @@ def budget_agent(state: TravelState):
 def final_agent(state: TravelState):
     history = state.get("messages", [])
     recent_history = "\n".join(
-        f"{'User' if isinstance(m, HumanMessage) else 'Assistant'}: {str(m.content)[:1200]}"
-        for m in history[-8:]
+        f"{'User' if isinstance(m, HumanMessage) else 'Assistant'}: {str(m.content)[:500]}"
+        for m in history[-4:]
     )
     prompt = f"""
 Build a complete, practical travel plan from the user's request and evidence.
 USER REQUEST: {state['user_query']}
 RECENT CONVERSATION: {recent_history}
 REQUEST ANALYSIS: {state.get('request_context', {})}
-FLIGHT STATUS DATA: {compact_evidence(state.get('flight_results', ''), 2500)}
-ACCOMMODATION RESEARCH: {compact_evidence(state.get('accommodation_results', ''), 2500)}
-TRANSPORT RESEARCH: {compact_evidence(state.get('transport_results', ''), 2500)}
-FOOD / CAFE RESEARCH: {compact_evidence(state.get('food_results', ''), 2500)}
-SIGHTSEEING RESEARCH: {compact_evidence(state.get('sightseeing_results', ''), 2500)}
-BUDGET ENGINE: {state.get('budget_results', '')}
-FREE PROVIDER DATA (each field includes status and limitations): {compact_evidence(state.get('live_provider_context', {}), 6000)}
+FLIGHT STATUS DATA: {compact_evidence(state.get('flight_results', ''), 1200)}
+ACCOMMODATION RESEARCH: {compact_evidence(state.get('accommodation_results', ''), 1400)}
+TRANSPORT RESEARCH: {compact_evidence(state.get('transport_results', ''), 1400)}
+FOOD / CAFE RESEARCH: {compact_evidence(state.get('food_results', ''), 1000)}
+SIGHTSEEING RESEARCH: {compact_evidence(state.get('sightseeing_results', ''), 1000)}
+BUDGET ENGINE: {compact_evidence(state.get('budget_results', ''), 1200)}
+FREE PROVIDER DATA (each field includes status and limitations): {compact_evidence(state.get('live_provider_context', {}), 3500)}
 
 Rules:
 - Use the user's actual origin, destination, dates, party size and budget. Explicit city names outrank ambiguous IATA-like words. For Goa, India use GOI as the primary airport and GOX as an alternate; never resolve Goa to GOA (Genoa, Italy).
@@ -525,15 +527,68 @@ Rules:
         return {"final_answer": fallback, "messages": [response],
                 "llm_calls": state.get("llm_calls", 0), "llm_usage": {},
                 "agent_statuses": {"final_agent": {"status": "error", "error": type(exc).__name__}}}
+    # Repair missing day sections with a focused second call instead of returning a
+    # knowingly incomplete itinerary. Keep the repair bounded to omitted days only.
+    final_content = str(response.content or "")
+    expected_days = (state.get("request_context") or {}).get("expected_itinerary_days")
+    missing_days = missing_itinerary_days(final_content, expected_days)
+    repair_attempted = False
+    repair_failed = False
+    if missing_days:
+        repair_attempted = True
+        missing_labels = ", ".join(f"Day {day}" for day in missing_days)
+        repair_prompt = (
+            "The travel report draft omitted these required itinerary sections: "
+            + missing_labels
+            + ". Return ONLY the missing day sections, each with a heading exactly "
+            + "'### Day N — date or date not provided — area/theme'. Include morning, "
+            + "afternoon, evening, nearby-area grouping and meal suggestions only when "
+            + "supported by supplied evidence. Keep arrival/departure days light. "
+            + "Do not repeat existing days, the report title, budget tables or other sections. "
+            + "Do not invent prices, availability, ratings, opening hours or URLs. "
+            + "If dates are absent, label them 'date not provided'. "
+            + "\\n\\nUSER REQUEST: " + state.get("user_query", "")
+            + "\\n\\nREQUEST CONTEXT: " + compact_evidence(state.get("request_context", {}), 800)
+            + "\\n\\nAVAILABLE EVIDENCE: "
+            + compact_evidence({
+                "transport": state.get("transport_results", ""),
+                "sightseeing": state.get("sightseeing_results", ""),
+                "food": state.get("food_results", ""),
+                "providers": state.get("live_provider_context", {}),
+            }, 3500)
+        )
+        try:
+            repair = llm.invoke([
+                SystemMessage(content="You repair incomplete travel itineraries. Output only requested missing day sections and never fabricate evidence."),
+                HumanMessage(content=repair_prompt),
+            ])
+            repair_content = str(repair.content or "").strip()
+            if repair_content:
+                final_content = final_content.rstrip() + "\\n\\n" + repair_content
+        except Exception:
+            repair_failed = True
+
+    remaining_days = missing_itinerary_days(final_content, expected_days)
+    if remaining_days:
+        final_content += (
+            "\\n\\n**Itinerary completeness: PARTIAL.** Missing sections: "
+            + ", ".join(f"Day {day}" for day in remaining_days)
+            + ". The writer could not safely complete these sections from the available evidence."
+        )
     raw_usage = getattr(response, "usage_metadata", None)
     if not raw_usage:
         raw_usage = (getattr(response, "response_metadata", {}) or {}).get("token_usage")
     return {
-        "final_answer": response.content,
-        "messages": [response],
-        "llm_calls": state.get("llm_calls", 0) + 1,
+        "final_answer": final_content,
+        "messages": [AIMessage(content=final_content)],
+        "llm_calls": state.get("llm_calls", 0) + 1 + (1 if repair_attempted and not repair_failed else 0),
         "llm_usage": normalize_llm_usage(raw_usage) or {},
-        "agent_statuses": {"final_agent": {"status": "success"}},
+        "agent_statuses": {"final_agent": {
+            "status": "partial" if remaining_days or repair_failed else "success",
+            "missing_itinerary_days": remaining_days,
+            "repair_attempted": repair_attempted,
+            "repair_failed": repair_failed,
+        }},
     }
 
 def verification_agent(state: TravelState):
