@@ -17,3 +17,4 @@ tavily-python
 certifi
 pytest
 httpx
+langchain-keenable
