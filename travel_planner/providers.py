@@ -20,7 +20,7 @@ import requests
 from dotenv import load_dotenv
 from travel_planner.destinations import canonicalize_city, filter_destination_records, flight_record_matches_destination, station_identity_matches
 from travel_planner.booking_rapidapi import search_booking_rapidapi_hotels
-from travel_planner.tripadvisor_rapidapi import search_tripadvisor_hotels
+from travel_planner.tripadvisor_rapidapi import search_tripadvisor_hotels\nfrom tools.hotel_web_search import search_hotel_web
 
 load_dotenv()
 TIMEOUT = (3.05, 12)
@@ -445,7 +445,7 @@ def collect_free_travel_context(origin: str | None, destination: str,
         "public_flight_fares": lambda: search_public_flight_fares(origin_iata, destination_iata, departure_date, effective_return_date, travelers),
         "public_hotel_offers": lambda: search_public_hotel_offers(destination, departure_date, effective_return_date, travelers),
         "booking_rapidapi_hotels": lambda: search_booking_rapidapi_hotels(destination, departure_date, effective_return_date, travelers),
-        "tripadvisor_rapidapi_hotels": lambda: search_tripadvisor_hotels(destination, departure_date, effective_return_date, travelers),
+        "tripadvisor_rapidapi_hotels": lambda: search_tripadvisor_hotels(destination, departure_date, effective_return_date, travelers),\n        "hotel_web_search": lambda: search_hotel_web(destination, departure_date, effective_return_date, travelers),
         "indian_trains": lambda: search_indian_trains(origin, destination, departure_date),
         "indian_return_trains": lambda: search_indian_trains(destination, origin, effective_return_date) if effective_return_date else {"status": "not_requested", "provider": "API.SH Indian Railways"},
         "weather": lambda: get_weather(destination),
