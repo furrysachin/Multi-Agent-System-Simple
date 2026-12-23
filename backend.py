@@ -499,6 +499,7 @@ def _research_agent(name: str):
                 "cached": result.get("cached", False),
             })
             hits = []
+            max_hits_per_query = 1 if name == "transport" else 3
             for hit in result.get("results", []):
                 if not isinstance(hit, dict):
                     continue
@@ -509,7 +510,7 @@ def _research_agent(name: str):
                     continue
                 seen.add(url)
                 hits.append(hit)
-                if len(hits) == 3:
+                if len(hits) >= max_hits_per_query:
                     break
 
             pages = {}
