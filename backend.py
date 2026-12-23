@@ -21,24 +21,23 @@ from threading import RLock
 from langgraph.checkpoint.memory import MemorySaver
 from dotenv import load_dotenv
 from langchain_core.messages import AnyMessage, HumanMessage, AIMessage, SystemMessage
-from langchain_openai import ChatOpenAI
 from langgraph.graph import StateGraph, START, END
 from langgraph.config import get_stream_writer
 from langgraph.checkpoint.postgres import PostgresSaver
 
-from tools.web_research import search as web_search, fetch as web_fetch, extract_images, begin_trip_search_budget
+from tools.web_research import search as web_search, fetch as web_fetch, extract_images
 from travel_planner.grounding import validate_research_payload
 from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
-from travel_planner.budget import summarize_budget, planning_envelopes
+from travel_planner.budget import planning_envelopes
 from travel_planner.budget_engine import calculate_budget, extract_sourced_cost_items
-from travel_planner.schemas import (CostLine, ResearchEvidenceItem, TransportOption, StayOption, Restaurant, Attraction, DayPlan)
-from travel_planner.quality import validate_sources, find_unsupported_prices, evidence_to_text, compact_writer_input, describe_writer_error, extract_writer_text, writer_model_candidates, build_validated_report_fallback, normalize_graph_node_update
+from travel_planner.schemas import (ResearchEvidenceItem, TransportOption, StayOption, Restaurant, Attraction, DayPlan)
+from travel_planner.quality import find_unsupported_prices, evidence_to_text, compact_writer_input, describe_writer_error, extract_writer_text, writer_model_candidates, build_validated_report_fallback, normalize_graph_node_update
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
 from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_days
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
-from travel_planner.agent_runtime import run_agent_safely, safe_agent_node, safe_mapping_agent_node
+from travel_planner.agent_runtime import safe_agent_node, safe_mapping_agent_node
 from travel_planner.writer import invoke_freemodel_writer
 
 AIRPORTS_BY_IATA = airportsdata.load("IATA")
