@@ -545,11 +545,11 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
                     image = first if isinstance(first, str) else (first.get("url") or first.get("url_max") if isinstance(first, dict) else None)
             if not isinstance(image, str) or not image.startswith(("https://", "http://")):
                 image = None
-            booking_url = hotel.get("booking_url") or hotel.get("url") or hotel.get("hotel_url")
+            booking_url = hotel.get("booking_url") or hotel.get("url") or hotel.get("hotel_url") or hotel.get("source_url")
             if not isinstance(booking_url, str) or not booking_url.startswith(("https://", "http://")):
                 booking_url = None
             currency = hotel.get("currency") or payload.get("currency") or "INR"
-            total = hotel.get("total_price") or hotel.get("price")
+            total = hotel.get("total_price") or (hotel.get("price") if hotel.get("price_status") != "snippet_evidence" else None)
             per_night = hotel.get("price_per_night")
             if isinstance(total, dict):
                 currency = total.get("currency") or currency
