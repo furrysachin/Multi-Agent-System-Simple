@@ -1292,7 +1292,9 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                         yield {"type": "token", "content": node_update["final_answer"]}
                 if node == "verification_agent" and node_update.get("verification_warnings"):
                     warnings = ", ".join(node_update["verification_warnings"])
-                    yield {"type": "warning", "content": "Some displayed prices could not be matched to retrieved research and remain unverified: " + warnings + "."}
+                    yield {"type": "warning", "content": "The draft contained prices not supported by validated sources; it was replaced with the deterministic source-only report. Unmatched: " + warnings + "."}
+                    if node_update.get("final_answer"):
+                        yield {"type": "replace", "content": node_update["final_answer"]}
             required = set(stage_names)
             if required.issubset(completed):
                 yield {"type": "status", "stage": "writing", "content": "Research complete. Writing and verifying your trip plan…"}
