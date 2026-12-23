@@ -9,7 +9,13 @@ def validate_research_item(item: dict, fetched_text: str = "") -> tuple[bool, li
     """Reject items unless the entity and every displayed price are literal in evidence."""
     errors: list[str] = []
     name = str(item.get("name") or item.get("title") or "").strip()
-    evidence = str(item.get("evidence_snippet") or item.get("snippet") or fetched_text or "")
+    page_text = item.get("page_text")
+    if page_text is not None:
+        evidence = str(page_text or "")
+        if not evidence.strip():
+            errors.append("fetched_page_text_missing")
+    else:
+        evidence = str(fetched_text or item.get("evidence_snippet") or item.get("snippet") or "")
     url = str(item.get("source_url") or item.get("url") or "")
     if not name or name.casefold() not in evidence.casefold():
         errors.append("name_not_in_evidence")
