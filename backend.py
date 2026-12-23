@@ -370,7 +370,7 @@ def _extract_structured_entities(agent_name: str, source_items: list[dict]) -> d
         ):
             rejected.append({**entity, "rejection_reasons": ["price_evidence_missing_or_mismatched"]})
             continue
-        accepted_candidates.append({
+        item = {
             **page, **entity,
             "source_url": source_url,
             "source_domain": page.get("source_domain"),
@@ -384,7 +384,38 @@ def _extract_structured_entities(agent_name: str, source_items: list[dict]) -> d
             "image_url": image.get("image_url") if image else None,
             "image_credit": image.get("source_url") if image else None,
             "provider": page.get("provider"),
-        })
+        }
+        category = None
+        amount = None
+        scope = entity.get("scope", "unknown")
+        if agent_name == "transport":
+            direction = entity.get("direction")
+            category = "outbound_transport" if direction == "outbound" else (
+                "return_transport" if direction == "return" else None
+            )
+            amount = entity.get("price_amount")
+        elif agent_name == "accommodation":
+            category = "stay"
+            if entity.get("total_price") is not None:
+                amount, scope = entity["total_price"], "total"
+            elif entity.get("price_per_night") is not None:
+                amount, scope = entity["price_per_night"], "per_night"
+            else:
+                amount = entity.get("price_amount")
+        elif agent_name == "food":
+            category = "food"
+            amount = entity.get("price_per_person") or entity.get("price_amount")
+            if entity.get("price_per_person") is not None:
+                scope = "per_person"
+        elif agent_name in {"sightseeing", "itinerary"}:
+            category = "sightseeing"
+            amount = entity.get("entry_price") or entity.get("estimated_spend") or entity.get("price_amount")
+        if category and amount is not None and scope in {"per_person", "group", "per_night", "total"}:
+            item.update({
+                "category": category, "amount": amount, "scope": scope,
+                "currency": entity.get("currency") or "INR",
+            })
+        accepted_candidates.append(item)
     validated = validate_research_payload({
         "items": accepted_candidates,
         "rejected_items": rejected,
@@ -567,12 +598,10 @@ def budget_agent(state: TravelState):
     context = state.get("request_context", {})
     currency = context.get("budget_currency") or "INR"
     budget = context.get("budget_amount")
-    cost_items = extract_sourced_cost_items(
-        state.get("validated_research", {}),
-        state.get("live_provider_context", {}),
-    )
+    cost_items = extract_sourced_cost_items(state.get("validated_research", {}))
     engine = calculate_budget(
-        items=cost_items, travelers=context.get("travelers", 1), budget=budget, currency=currency
+        items=cost_items, travelers=context.get("travelers", 1), budget=budget,
+        currency=currency, nights=context.get("nights"),
     )
     envelope = planning_envelopes(budget, currency) if budget is not None else {}
     envelope_text = (
@@ -589,6 +618,7 @@ def budget_agent(state: TravelState):
           + ("Verified group total: " + str(engine["estimated_total"]) + "; remaining buffer: " + str(engine["remaining_buffer"]) + ". "
              if engine["complete"] else "Complete total and remaining buffer withheld until every required category is sourced. ")
           + "Missing cost categories: " + ", ".join(engine["missing_categories"]) + "."
+          + (" WARNING: verified sourced costs exceed the stated budget." if engine.get("over_budget") else "")
           + envelope_text,
         "budget_summary": {
             "total_budget": budget,
@@ -598,6 +628,7 @@ def budget_agent(state: TravelState):
             "verified_group_total": engine["estimated_total"],
             "remaining": engine["remaining_buffer"],
             "complete": engine["complete"],
+            "over_budget": engine.get("over_budget", False),
             "missing_categories": engine["missing_categories"],
             "budget_engine": engine,
         },
