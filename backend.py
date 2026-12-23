@@ -5,6 +5,7 @@ import json
 import logging
 import uuid
 import time
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import date, datetime, timedelta
 from typing import Annotated, TypedDict
 from urllib.parse import quote
@@ -236,7 +237,7 @@ def free_provider_agent(state: TravelState):
     return {"live_provider_context": result}
 
 def _research_agent(name: str):
-    """Each specialist uses web search, page fetch and source-backed images only."""
+    """Search and fetch a bounded set of source pages; return a research payload."""
     domain_hints = {
         "transport": ["redbus.in", "abhibus.com", "makemytrip.com", "goibibo.com", "ixigo.com", "irctc.co.in", "confirmtkt.com"],
         "accommodation": ["booking.com", "agoda.com", "makemytrip.com", "goibibo.com", "tripadvisor.in", "oyo.com", "hostelworld.com"],
@@ -253,6 +254,9 @@ def _research_agent(name: str):
         "food": ["named restaurants cuisine menu prices vegetarian options", "restaurant names area ratings menu price"],
         "sightseeing": ["attractions opening details entry fees official pages", "top sights locality official tourism information"],
     }
+    if name not in variants:
+        raise ValueError("Unsupported research agent: " + str(name))
+
     def run(state: TravelState):
         context = state.get("request_context", {})
         queries = build_research_queries(
@@ -261,11 +265,25 @@ def _research_agent(name: str):
             dates=context.get("dates", "not supplied"),
             travelers=context.get("travelers", 1),
         )
-        base = queries.get(name) or f"Find {name} research for destination {context.get('destination_city') or state.get('user_query')} and origin {context.get('origin_city') or 'not supplied'}."
+        base = queries.get(name) or (
+            f"Find {name} research for destination "
+            f"{context.get('destination_city') or state.get('user_query')} and origin "
+            f"{context.get('origin_city') or 'not supplied'}."
+        )
         query_list = [base, base + " " + variants[name][0], base + " " + variants[name][1]]
         sources, seen, search_diagnostics = [], set(), []
+        agent_deadline = time.monotonic() + 40
         for query in query_list:
-            result = web_search(query, max_results=4, include_domains=domain_hints.get(name), trip_id=context.get("research_id"))
+            if time.monotonic() >= agent_deadline:
+                search_diagnostics.append({
+                    "query": query, "status": "agent_budget_exhausted",
+                    "provider_diagnostics": [], "results_count": 0,
+                })
+                break
+            result = web_search(
+                query, max_results=4, include_domains=domain_hints.get(name),
+                trip_id=context.get("research_id"),
+            )
             search_diagnostics.append({
                 "query": query, "status": result.get("status"),
                 "provider_used": result.get("provider_used"),
@@ -273,44 +291,103 @@ def _research_agent(name: str):
                 "results_count": len(result.get("results", [])),
                 "searches_used": result.get("searches_used", 0),
                 "provider_diagnostics": result.get("diagnostics", []),
+                "cached": result.get("cached", False),
             })
+            hits = []
             for hit in result.get("results", []):
+                if not isinstance(hit, dict):
+                    continue
                 url = hit.get("url")
-                if not url or url in seen or hit.get("image_url"):
+                if not isinstance(url, str) or not url.startswith(("https://", "http://")):
+                    continue
+                if url in seen or hit.get("image_url"):
                     continue
                 seen.add(url)
-                fetch_started = time.perf_counter()
-                page = web_fetch(url)
+                hits.append(hit)
+                if len(hits) == 3:
+                    break
+
+            pages = {}
+            executor = ThreadPoolExecutor(max_workers=3, thread_name_prefix="travel-page")
+            futures = {}
+            try:
+                for hit in hits:
+                    url = hit["url"]
+                    raw_content = hit.get("raw_content")
+                    if isinstance(raw_content, str) and raw_content.strip():
+                        pages[url] = {
+                            "text": raw_content, "html": None, "status": "ok",
+                            "provider": "Tavily Search raw_content",
+                            "source_domain": hit.get("source_domain", ""),
+                            "fetched_at": hit.get("fetched_at"),
+                            "cached": False,
+                        }
+                    else:
+                        futures[executor.submit(web_fetch, url)] = hit
+                completed, pending = wait(tuple(futures), timeout=10)
+                for future in completed:
+                    hit = futures[future]
+                    try:
+                        pages[hit["url"]] = future.result()
+                    except Exception as exc:
+                        pages[hit["url"]] = {
+                            "text": "", "html": None, "status": "error",
+                            "error_class": type(exc).__name__,
+                        }
+                for future in pending:
+                    future.cancel()
+                    hit = futures[future]
+                    pages[hit["url"]] = {
+                        "text": "", "html": None, "status": "timeout",
+                        "error_class": "FetchDeadlineExceeded",
+                    }
+            finally:
+                executor.shutdown(wait=False, cancel_futures=True)
+
+            for hit in hits:
+                url = hit["url"]
+                page = pages.get(url, {})
+                fetched_text = page.get("text") or ""
+                snippet = hit.get("content") or ""
+                display_text = fetched_text or snippet
+                title = hit.get("title") or url
                 search_diagnostics.append({
-                    "query": url, "provider": "HTTPX/page extraction",
+                    "query": url, "provider": page.get("provider") or "HTTPX/page extraction",
                     "status": page.get("status", "unavailable"),
                     "error_class": page.get("error_class"),
-                    "results_count": 1 if page.get("text") else 0,
-                    "latency_ms": round((time.perf_counter() - fetch_started) * 1000, 1),
+                    "results_count": 1 if fetched_text else 0,
+                    "latency_ms": page.get("latency_ms"),
+                    "cached": page.get("cached", False),
                 })
-                text = page.get("text") or hit.get("raw_content") or ""
-                snippet = hit.get("content") or ""
-                title = hit.get("title") or url
-                evidence = text or snippet
-                images = extract_images(url, html=page.get("html"), search_images=result.get("results", []))
+                images = extract_images(
+                    url, html=page.get("html"), search_images=result.get("results", []),
+                )
                 source_item = ResearchEvidenceItem(
                     name=title, source_url=url,
                     source_domain=page.get("source_domain") or hit.get("source_domain") or "",
                     fetched_at=page.get("fetched_at") or hit.get("fetched_at") or datetime.now().astimezone().isoformat(),
-                    evidence_snippet=re.sub(r"\s+", " ", evidence)[:1800], page_text=text[:3500],
-                    price_amounts=re.findall(r"(?:₹|INR\s?|Rs\.?\s?)([\d,]+(?:\.\d{1,2})?)", text, re.I),
-                    images=images[:3], provider=hit.get("provider"),
+                    evidence_snippet=re.sub(r"\\s+", " ", display_text)[:1800],
+                    page_text=fetched_text[:3500],
+                    price_amounts=re.findall(
+                        r"(?:₹|INR\\s?|Rs\\.?\\s?)([\\d,]+(?:\\.\\d{1,2})?)",
+                        fetched_text, re.I,
+                    ),
+                    images=images[:3], provider=page.get("provider") or hit.get("provider"),
                 )
                 sources.append(source_item.model_dump(mode="json"))
                 if len(sources) >= 8:
                     break
             if len(sources) >= 8:
                 break
-        validated = validate_research_payload({"items": sources, "agent": name,
-                                               "search_diagnostics": search_diagnostics,
-                                               "searches_used": max((d["searches_used"] for d in search_diagnostics), default=0)})
-        return validated
+        return validate_research_payload({
+            "items": sources, "agent": name,
+            "search_diagnostics": search_diagnostics,
+            "searches_used": max(
+                (d.get("searches_used", 0) for d in search_diagnostics), default=0,
+            ),
+        })
     return run
+
 
 def grounding_validator(state: TravelState):
     """Run a deterministic pre-synthesis gate; ungrounded source cards are excluded."""
