@@ -2,7 +2,7 @@ import pytest
 from travel_planner.budget import summarize_budget
 from travel_planner.schemas import CostLine
 from travel_planner.research import build_research_queries
-from travel_planner.quality import validate_sources, find_unsupported_prices
+from travel_planner.quality import validate_sources, find_unsupported_prices, normalize_graph_node_update
 
 def test_group_and_per_person_budget_are_normalized():
     items = [
@@ -367,3 +367,14 @@ def test_stream_update_none_is_treated_as_empty_mapping():
         node_update = {}
     assert node_update.get("agent_statuses") is None
     assert has_node_update is False
+
+
+@pytest.mark.parametrize("value,expected", [
+    (None, {}),
+    ([], {}),
+    ("not-a-mapping", {}),
+    ({"agent_statuses": {"food_agent": {"status": "success"}}},
+     {"agent_statuses": {"food_agent": {"status": "success"}}}),
+])
+def test_normalize_graph_node_update_handles_none_and_non_mappings(value, expected):
+    assert normalize_graph_node_update(value) == expected

@@ -387,3 +387,8 @@ def build_research_fallback(state: dict) -> str:
     else:
         lines.append("No additional trip details are required; recheck provider prices and availability before booking.")
     return "\n".join(lines)
+
+
+def normalize_graph_node_update(value):
+    """LangGraph update chunks can contain None for nodes that emit no state."""
+    return value if isinstance(value, dict) else {}
