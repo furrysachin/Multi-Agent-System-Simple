@@ -64,7 +64,8 @@ def invoke_freemodel_writer(messages, *, api_key: str, base_url: str,
                             models: list[str], timeout: int = 60,
                             http_post: Callable | None = None,
                             sleep: Callable | None = None,
-                            on_token: Callable[[str], None] | None = None):
+                            on_token: Callable[[str], None] | None = None,
+                            response_format: dict | None = None):
     """Call /chat/completions, optionally stream SSE deltas, retry transient failures."""
     post = http_post or requests.post
     pause = sleep or time.sleep
@@ -77,10 +78,14 @@ def invoke_freemodel_writer(messages, *, api_key: str, base_url: str,
         for retry in range(2):
             try:
                 request_count += 1
-                response = post(endpoint, headers=headers, json={
+                request_payload = {
                     "model": model_name, "messages": chat_messages,
                     "temperature": 0, "max_tokens": 2048, "stream": bool(on_token),
-                }, timeout=(10, timeout), stream=bool(on_token))
+                }
+                if response_format:
+                    request_payload["response_format"] = response_format
+                response = post(endpoint, headers=headers, json=request_payload,
+                                timeout=(10, timeout), stream=bool(on_token))
                 status_code = int(getattr(response, "status_code", 200))
                 if status_code >= 400:
                     try:
