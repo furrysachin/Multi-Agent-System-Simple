@@ -527,23 +527,26 @@ def _research_agent(name: str):
                         "cached": False,
                     }
                 else:
-                    futures[_PAGE_FETCH_POOL.submit(web_fetch, url)] = hit
+                    futures[_PAGE_FETCH_POOL.submit(web_fetch, url)] = (hit, time.perf_counter())
             completed, pending = wait(tuple(futures), timeout=10)
             for future in completed:
-                hit = futures[future]
+                hit, fetch_started = futures[future]
                 try:
-                    pages[hit["url"]] = future.result()
+                    page = future.result()
+                    page["latency_ms"] = round((time.perf_counter() - fetch_started) * 1000, 1)
+                    pages[hit["url"]] = page
                 except Exception as exc:
                     pages[hit["url"]] = {
                         "text": "", "html": None, "status": "error",
                         "error_class": type(exc).__name__,
+                        "latency_ms": round((time.perf_counter() - fetch_started) * 1000, 1),
                     }
             for future in pending:
                 future.cancel()
-                hit = futures[future]
+                hit, fetch_started = futures[future]
                 pages[hit["url"]] = {
                     "text": "", "html": None, "status": "timeout",
-                    "error_class": "FetchDeadlineExceeded",
+                    "error_class": "FetchDeadlineExceeded", "latency_ms": 10000.0,
                 }
 
             for hit in hits:
