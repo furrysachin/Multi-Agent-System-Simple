@@ -543,7 +543,7 @@ def _research_agent(name: str):
                     }
             for future in pending:
                 future.cancel()
-                hit, _fetch_started = futures[future]
+                hit = futures[future][0]
                 pages[hit["url"]] = {
                     "text": "", "html": None, "status": "timeout",
                     "error_class": "FetchDeadlineExceeded", "latency_ms": 10000.0,
