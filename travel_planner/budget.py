@@ -73,7 +73,8 @@ def _append_cost(
     for key in price_keys:
         if key not in record:
             continue
-        parsed = _amount_and_currency(record[key])
+        default_currency = str(record.get("currency") or record.get("currency_code") or "INR")
+        parsed = _amount_and_currency(record[key], default_currency)
         if not parsed:
             continue
         amount, currency = parsed
@@ -90,7 +91,7 @@ def _append_cost(
 
 
 def extract_provider_cost_lines(provider_context: dict[str, Any]) -> list[CostLine]:
-    """Extract only numeric BusPlease, Indian Rail and hotel provider prices."""
+    """Extract numeric, source-backed flight, bus, train and date-specific hotel provider prices."""
     costs: list[CostLine] = []
     # A one-way flight offer can be counted as an outbound group quote because
     # the provider request includes the requested adult count. Round-trip offers
