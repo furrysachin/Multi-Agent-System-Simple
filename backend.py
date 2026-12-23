@@ -511,63 +511,68 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
 
 
 def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
-    """Extract only provider-supplied hotel names, photos, links and display details."""
-    payload = provider_context.get("public_hotel_offers") or {}
-    if payload.get("status") != "public_hotel_results":
-        return []
+    """Extract verified provider hotel fields; prefer Booking RapidAPI, then API.SH."""
+    booking = provider_context.get("booking_rapidapi_hotels") or {}
+    public = provider_context.get("public_hotel_offers") or {}
+    sources = []
+    if booking.get("status") == "booking_hotel_results":
+        sources.append(booking)
+    if public.get("status") == "public_hotel_results":
+        sources.append(public)
     cards = []
-    for hotel in payload.get("hotels") or []:
-        if not isinstance(hotel, dict):
-            continue
-        def pick(*keys):
-            for key in keys:
-                value = hotel.get(key)
-                if isinstance(value, str) and value.strip():
-                    return value.strip()
-            return None
-
-        name = pick("name", "hotel_name", "title", "property_name")
-        if not name:
-            continue
-        image_url = pick("image_url", "photo_url", "thumbnail_url", "image", "photo", "thumbnail")
-        if not image_url:
-            images = hotel.get("images") or hotel.get("photos") or []
-            if isinstance(images, list) and images:
-                first = images[0]
-                image_url = first if isinstance(first, str) else (
-                    first.get("url") or first.get("image_url") if isinstance(first, dict) else None
-                )
-        offers = hotel.get("offers") or []
-        offer_url = next((offer.get("url") for offer in offers if isinstance(offer, dict) and isinstance(offer.get("url"), str)), None) if isinstance(offers, list) else None
-        booking_url = offer_url or pick("booking_url", "deep_link", "hotel_url", "url", "link", "web_url")
-        for key, value in (("image_url", image_url), ("booking_url", booking_url)):
-            if value and not value.lower().startswith(("https://", "http://")):
-                if key == "image_url":
-                    image_url = None
-                else:
-                    booking_url = None
-        price_value = hotel.get("price") or hotel.get("lowest_price") or hotel.get("price_per_night")
-        if isinstance(price_value, dict):
-            amount = price_value.get("amount") or price_value.get("value")
-            currency = price_value.get("currency") or payload.get("currency", "INR")
-            price = f"{currency} {amount}" if amount is not None else None
-        else:
-            price = f"{payload.get('currency', 'INR')} {price_value}" if price_value is not None else None
-        rating_value = hotel.get("rating") or hotel.get("stars")
-        area = pick("area", "address", "location", "neighborhood")
-        rating = f"Rating {rating_value}" if rating_value is not None else None
-        reviews = hotel.get("reviews") or hotel.get("review_count")
-        if rating and reviews:
-            rating += f" · {reviews} reviews"
-        cards.append({
-            "name": name, "image_url": image_url, "booking_url": booking_url,
-            "price": price, "rating": rating, "area": area,
-        })
-        if len(cards) >= 8:
-            break
+    seen = set()
+    for payload in sources:
+        for hotel in payload.get("hotels") or []:
+            if not isinstance(hotel, dict):
+                continue
+            name = hotel.get("name") or hotel.get("hotel_name") or hotel.get("title")
+            if not isinstance(name, str) or not name.strip():
+                continue
+            identity = (hotel.get("hotel_id"), name.casefold())
+            if identity in seen:
+                continue
+            seen.add(identity)
+            image = hotel.get("image_url") or hotel.get("photo_url") or hotel.get("thumbnail_url")
+            if not image:
+                gallery = hotel.get("photo_gallery") or hotel.get("images") or hotel.get("photos") or []
+                if isinstance(gallery, list) and gallery:
+                    first = gallery[0]
+                    image = first if isinstance(first, str) else (first.get("url") or first.get("url_max") if isinstance(first, dict) else None)
+            if not isinstance(image, str) or not image.startswith(("https://", "http://")):
+                image = None
+            booking_url = hotel.get("booking_url") or hotel.get("url") or hotel.get("hotel_url")
+            if not isinstance(booking_url, str) or not booking_url.startswith(("https://", "http://")):
+                booking_url = None
+            currency = hotel.get("currency") or payload.get("currency") or "INR"
+            total = hotel.get("total_price") or hotel.get("price")
+            per_night = hotel.get("price_per_night")
+            if isinstance(total, dict):
+                currency = total.get("currency") or currency
+                total = total.get("value") or total.get("amount")
+            price_parts = []
+            if total is not None:
+                price_parts.append(f"{currency} {total} total")
+            if per_night is not None:
+                price_parts.append(f"{currency} {per_night}/night")
+            rating_value = hotel.get("rating") or hotel.get("reviewScore") or hotel.get("stars")
+            review_count = hotel.get("review_count") or hotel.get("reviews_count")
+            rating = f"Rating {rating_value}" if rating_value is not None else None
+            if review_count is not None:
+                rating = (rating + f" · {review_count} reviews") if rating else f"{review_count} reviews"
+            address = hotel.get("address") or hotel.get("area") or hotel.get("location")
+            cards.append({
+                "name": name.strip(), "image_url": image, "booking_url": booking_url,
+                "price": " · ".join(price_parts) if price_parts else None,
+                "rating": rating, "area": address,
+                "amenities": hotel.get("amenities"),
+                "photo_gallery": hotel.get("photo_gallery") or [],
+                "reviews": hotel.get("reviews"),
+                "source": payload.get("provider"),
+                "retrieved_at": payload.get("retrieved_at"),
+            })
+            if len(cards) >= 12:
+                return cards
     return cards
-
-
 
 def _place_cards_from_provider_context(provider_context: dict) -> list[dict]:
     """Normalize only provider-returned Google Maps places; never invent coordinates or photos."""
