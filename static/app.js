@@ -129,36 +129,20 @@ function renderAgentStatusCard(container, statuses) {
   }
 
   const labels = {
-    request_analyzer: 'Request analyzer',
-    flight_agent: 'Flight status research',
-    flight_fares_agent: 'Flight fares API',
-    hotel_api_agent: 'Skyscanner hotel API',
-    booking_rapidapi_hotel_agent: 'Booking.com hotel API',
-    tripadvisor_rapidapi_hotel_agent: 'Tripadvisor hotel API',
-    accommodation_agent: 'Hotel research',
-    train_api_agent: 'Indian train API',
-    return_train_api_agent: 'Indian return train API',
-    bus_api_agent: 'BusPlease API',
-    bus_outbound_agent: 'Outbound BusPlease API',
-    bus_return_agent: 'Return BusPlease API',
-    transport_agent: 'Transport research',
-    food_places_agent: 'Restaurants and cafes API',
-    food_agent: 'Food research',
-    sightseeing_places_agent: 'Sightseeing places API',
-    sightseeing_agent: 'Sightseeing research',
-    weather_agent: 'Weather API',
-    route_api_agent: 'Maps and route API',
-    budget_agent: 'Budget agent',
-    final_agent: 'FreeModel itinerary writer',
-    verification_agent: 'Price verification',
-    evidence_analyzer: 'Evidence analyzer',
-    free_provider_agent: 'Provider API coordinator'
+    request_analyzer: 'Request analysis',
+    free_provider_agent: 'Structured data lookup',
+    web_research_agent: 'Missing-source research',
+    evidence_analyzer: 'Evidence validation',
+    budget_agent: 'Budget calculation',
+    final_agent: 'Itinerary generation',
+    verification_agent: 'Final checks'
   };
+  const visibleAgents = new Set(Object.keys(labels));
 
   const list = section.querySelector('.agent-status-list');
   list.replaceChildren();
 
-  Object.entries(statuses).forEach(([name, detail]) => {
+  Object.entries(statuses).filter(([name]) => visibleAgents.has(name)).forEach(([name, detail]) => {
     const item = document.createElement('li');
     const label = document.createElement('span');
     label.textContent = labels[name] || name.replaceAll('_', ' ');
