@@ -19,7 +19,7 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.config import get_stream_writer
 from langgraph.checkpoint.postgres import PostgresSaver
 
-from tools.tavily_tool import tavily_search
+from tools.web_research import search as web_search, fetch as web_fetch, extract_images, begin_trip_search_budget\nfrom travel_planner.grounding import validate_research_payload
 from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
 from travel_planner.budget import summarize_budget, planning_envelopes
@@ -205,6 +205,19 @@ def free_provider_agent(state: TravelState):
     return {"live_provider_context": result}
 
 def _research_agent(name: str):
+    """Each specialist uses web search, page fetch and source-backed images only."""
+    domain_hints = {
+        "transport": ["redbus.in", "abhibus.com", "makemytrip.com", "goibibo.com", "ixigo.com", "irctc.co.in", "confirmtkt.com"],
+        "accommodation": ["booking.com", "agoda.com", "makemytrip.com", "goibibo.com", "tripadvisor.in", "oyo.com", "hostelworld.com"],
+        "food": ["zomato.com", "swiggy.com", "tripadvisor.in"],
+        "sightseeing": ["goa-tourism.com", "tourism.gov.in", "wikipedia.org", "wikimedia.org", "tripadvisor.in"],
+    }
+    variants = {
+        "transport": ["overnight bus operators and fares", "train names numbers sleeper fare and timetable"],
+        "accommodation": ["budget hotels guesthouses nightly rates cancellation rating", "hotel prices for exact guests and full stay"],
+        "food": ["named restaurants cuisine menu prices vegetarian options", "restaurant names area ratings menu price"],
+        "sightseeing": ["attractions opening details entry fees official pages", "top sights locality official tourism information"],
+    }
     def run(state: TravelState):
         context = state.get("request_context", {})
         queries = build_research_queries(
@@ -213,9 +226,51 @@ def _research_agent(name: str):
             dates=context.get("dates", "not supplied"),
             travelers=context.get("travelers", 1),
         )
-        result = tavily_search(queries[name], max_results=5)
-        return {f"{name}_results": result}
+        base = queries[name]
+        query_list = [base, base + " " + variants[name][0], base + " " + variants[name][1]]
+        sources, seen = [], set()
+        for query in query_list:
+            result = web_search(query, max_results=4, include_domains=domain_hints.get(name))
+            for hit in result.get("results", []):
+                url = hit.get("url")
+                if not url or url in seen or hit.get("image_url"):
+                    continue
+                seen.add(url)
+                page = web_fetch(url)
+                text = page.get("text") or hit.get("content") or ""
+                title = hit.get("title") or url
+                evidence = (title + " " + (hit.get("content") or "") + " " + text[:1000]).strip()
+                images = extract_images(url, html=page.get("html"), search_images=result.get("results", []))
+                sources.append({
+                    "name": title, "title": title, "source_url": url,
+                    "source_domain": page.get("source_domain") or hit.get("source_domain"),
+                    "fetched_at": page.get("fetched_at") or hit.get("fetched_at"),
+                    "evidence_snippet": evidence[:1800], "page_text": text[:3500],
+                    "images": images[:3], "provider": hit.get("provider"),
+                })
+                if len(sources) >= 8:
+                    break
+            if len(sources) >= 8:
+                break
+        validated = validate_research_payload({"items": sources, "agent": name})
+        return {f"{name}_results": json.dumps(validated, ensure_ascii=False)}
     return run
+
+def grounding_validator(state: TravelState):
+    """Run a deterministic pre-synthesis gate; ungrounded source cards are excluded."""
+    import json as _json
+    validated = {}
+    for key in ("transport_results", "accommodation_results", "food_results", "sightseeing_results"):
+        raw = state.get(key, "")
+        try:
+            payload = _json.loads(raw) if isinstance(raw, str) else raw
+        except (TypeError, ValueError):
+            payload = {"items": []}
+        if isinstance(payload, dict) and payload.get("items") is not None:
+            validated[key] = validate_research_payload(payload)
+        else:
+            validated[key] = {"items": [], "rejected_items": [], "grounding_validated": True}
+    return {"validated_research": validated}
 
 def budget_agent(state: TravelState):
     context = state.get("request_context", {})
@@ -395,7 +450,7 @@ workflow.add_node("sightseeing_agent", safe_agent_node(
     "sightseeing_agent", _research_agent("sightseeing"), "sightseeing_results", timeout_seconds=30, max_attempts=2,
     fallback="[Sightseeing research unavailable; hours and ticket prices are not verified.]",
 ))
-workflow.add_node("budget_agent", safe_agent_node(
+workflow.add_node("grounding_validator", grounding_validator)\nworkflow.add_node("budget_agent", safe_agent_node(
     "budget_agent", budget_agent, "budget_results", timeout_seconds=5, max_attempts=1,
     fallback="Budget validation unavailable; do not calculate a total or remaining balance.",
 ))
@@ -751,7 +806,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "transport_agent": "Outbound and return transport research",
         "food_agent": "Food and cafe research",
         "sightseeing_agent": "Sightseeing research",
-        "budget_agent": "Budget validation",
+        "grounding_validator": "Evidence and grounding validation",\n        "grounding_validator": "Evidence and grounding validation",\n        "budget_agent": "Budget validation",
     }
     for agent, label in stage_names.items():
         yield {

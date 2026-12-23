@@ -106,7 +106,7 @@ def get_places(city: str, limit: int = 8) -> dict[str, Any]:
 
 
 def _amadeus_token() -> str | None:
-    client_id, secret = os.getenv("AMADEUS_CLIENT_ID"), os.getenv("AMADEUS_CLIENT_SECRET")
+    if os.getenv("ENABLE_AMADEUS_TEST", "false").lower() != "true":\n        return None\n    client_id, secret = os.getenv("AMADEUS_CLIENT_ID"), os.getenv("AMADEUS_CLIENT_SECRET")
     if not client_id or not secret:
         return None
     response = SESSION.post("https://test.api.amadeus.com/v1/security/oauth2/token",
