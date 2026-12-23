@@ -10,6 +10,7 @@ def main() -> int:
         "official Goa tourism department visitor information Goa India",
         max_results=2,
         fetch_limit=1,
+        destination="Goa, India",
     )
     rows = result.get("results") or []
     report = {
