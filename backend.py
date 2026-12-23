@@ -33,7 +33,7 @@ from travel_planner.research import build_research_queries
 from travel_planner.budget import summarize_budget, planning_envelopes
 from travel_planner.budget_engine import calculate_budget, extract_sourced_cost_items
 from travel_planner.schemas import (CostLine, ResearchEvidenceItem, TransportOption, StayOption, Restaurant, Attraction, DayPlan)
-from travel_planner.quality import validate_sources, find_unsupported_prices, evidence_to_text, compact_writer_input, describe_writer_error, extract_writer_text, writer_model_candidates, build_research_fallback, normalize_graph_node_update
+from travel_planner.quality import validate_sources, find_unsupported_prices, evidence_to_text, compact_writer_input, describe_writer_error, extract_writer_text, writer_model_candidates, build_research_fallback, build_validated_report_fallback, normalize_graph_node_update
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
 from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_days
@@ -697,7 +697,7 @@ Rules:
             on_token=lambda token: stream_writer({"type": "token", "content": token}),
         )
     except Exception as exc:
-        fallback = build_research_fallback(state)
+        fallback = build_validated_report_fallback(state)
         fallback += f"\n\n**Writer diagnostic (safe summary):** {describe_writer_error(exc)}."
         response = AIMessage(content=fallback)
         return {"final_answer": fallback, "messages": [response],
@@ -716,15 +716,12 @@ Rules:
     }
 
 def verification_agent(state: TravelState):
-    evidence = evidence_to_text(
-        state.get("flight_results", ""), state.get("accommodation_results", ""),
-        state.get("transport_results", ""), state.get("food_results", ""),
-        state.get("sightseeing_results", ""), state.get("live_provider_context", {}),
-    )
+    evidence = evidence_to_text(state.get("validated_research", {}))
     warnings = find_unsupported_prices(state.get("final_answer", ""), evidence)
     final_answer = state.get("final_answer", "")
     if warnings:
-        final_answer += "\n\n**Verification note:** The following displayed price(s) could not be matched to retrieved research and should be treated as unverified: " + ", ".join(warnings) + "."
+        final_answer = build_validated_report_fallback(state)
+        final_answer += "\n\n**Verification warning:** The model draft contained price(s) not present in validated source evidence (" + ", ".join(warnings) + "). The draft was replaced with the deterministic source-only report."
     return {"verification_warnings": warnings, "final_answer": final_answer}
 
 workflow = StateGraph(TravelState)
