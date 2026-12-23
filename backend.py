@@ -1,6 +1,7 @@
 """LangGraph travel workflow with parallel specialist research and one LLM synthesis call."""
 import os
 import re
+import logging
 import uuid
 import time
 from datetime import date, timedelta
@@ -12,6 +13,10 @@ import airportsdata
 import certifi
 import psycopg
 from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
+from urllib.parse import urlparse
+from threading import RLock
+from langgraph.checkpoint.memory import MemorySaver
 from dotenv import load_dotenv
 from langchain_core.messages import AnyMessage, HumanMessage, AIMessage, SystemMessage
 from langchain_openai import ChatOpenAI
@@ -47,19 +52,6 @@ os.environ["SSL_CERT_FILE"] = certifi.where()
 os.environ["REQUESTS_CA_BUNDLE"] = certifi.where()
 
 FREEMODEL_API_KEY = os.getenv("FREEMODEL_API_KEY")
-if not FREEMODEL_API_KEY:
-    raise ValueError("FREEMODEL_API_KEY is missing. Add it to .env.")
-
-llm = ChatOpenAI(
-    model=os.getenv("FREEMODEL_MODEL", "deepseek-v4.1-flash-1017"),
-    base_url=os.getenv("FREEMODEL_BASE_URL", "https://freemodel.in/v1"),
-    api_key=FREEMODEL_API_KEY,
-    temperature=0,
-    streaming=True,
-    max_retries=2,
-    max_tokens=2048,
-    timeout=60,
-)
 
 
 def _invoke_writer(messages, on_token=None):
@@ -74,7 +66,7 @@ def _invoke_writer(messages, on_token=None):
     timeout = max(10, min(timeout, 180))
     return invoke_freemodel_writer(
         messages,
-        api_key=FREEMODEL_API_KEY,
+        api_key=os.getenv("FREEMODEL_API_KEY", ""),
         base_url=os.getenv("FREEMODEL_BASE_URL", "https://freemodel.in/v1"),
         models=models,
         timeout=timeout,
@@ -484,13 +476,80 @@ workflow.add_edge("budget_agent", "final_agent")
 workflow.add_edge("final_agent", "verification_agent")
 workflow.add_edge("verification_agent", END)
 
-DATABASE_URL = os.getenv("DATABASE_URL")
-if not DATABASE_URL:
-    raise ValueError("DATABASE_URL is missing. Add your PostgreSQL connection string to .env.")
-_conn = psycopg.connect(DATABASE_URL, autocommit=True, row_factory=dict_row)
-checkpointer = PostgresSaver(_conn)
-checkpointer.setup()
-travel_graph = workflow.compile(checkpointer=checkpointer)
+_travel_graph = None
+_pool = None
+_graph_lock = RLock()
+
+
+def _database_host() -> str:
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    if not database_url:
+        return "not configured"
+    try:
+        return urlparse(database_url).hostname or "unknown"
+    except ValueError:
+        return "invalid DATABASE_URL"
+
+
+def database_health() -> dict:
+    """Probe PostgreSQL without compiling the graph or exposing connection secrets."""
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    if not database_url:
+        return {"status": "down", "host": "not configured", "error": "DATABASE_URL is missing"}
+    try:
+        with psycopg.connect(database_url, connect_timeout=3):
+            pass
+        return {"status": "ok", "host": _database_host()}
+    except Exception as exc:
+        return {"status": "down", "host": _database_host(), "error": type(exc).__name__}
+
+
+def get_travel_graph():
+    """Lazily build the graph; psycopg_pool replaces broken connections automatically."""
+    global _travel_graph, _pool
+    if _travel_graph is not None:
+        return _travel_graph
+    with _graph_lock:
+        if _travel_graph is not None:
+            return _travel_graph
+        database_url = os.getenv("DATABASE_URL", "").strip()
+        if database_url:
+            try:
+                _pool = ConnectionPool(
+                    conninfo=database_url,
+                    kwargs={"autocommit": True, "row_factory": dict_row},
+                    min_size=1,
+                    max_size=5,
+                    timeout=5,
+                    open=False,
+                )
+                _pool.open(wait=True, timeout=5)
+                checkpointer = PostgresSaver(_pool)
+                checkpointer.setup()
+                _travel_graph = workflow.compile(checkpointer=checkpointer)
+                logging.info("PostgreSQL checkpointer initialized (host=%s)", _database_host())
+                return _travel_graph
+            except Exception:
+                if _pool is not None:
+                    _pool.close()
+                    _pool = None
+                if (os.getenv("ALLOW_IN_MEMORY_CHECKPOINTS", "false").lower() == "true"
+                        and os.getenv("APP_ENV", "development").lower() in {"development", "dev", "local", "test"}):
+                    logging.warning("PostgreSQL unavailable; using explicitly enabled in-memory checkpoints")
+                    _travel_graph = workflow.compile(checkpointer=MemorySaver())
+                    return _travel_graph
+                raise RuntimeError(
+                    f"PostgreSQL unreachable at DATABASE_URL host '{_database_host()}'. "
+                    "Check the database host, credentials, network access and availability."
+                ) from None
+        if (os.getenv("ALLOW_IN_MEMORY_CHECKPOINTS", "false").lower() == "true"
+                and os.getenv("APP_ENV", "development").lower() in {"development", "dev", "local", "test"}):
+            logging.warning("DATABASE_URL is missing; using explicitly enabled in-memory checkpoints")
+            _travel_graph = workflow.compile(checkpointer=MemorySaver())
+            return _travel_graph
+        raise RuntimeError("DATABASE_URL is not configured. Set PostgreSQL connection details before starting chat.")
+
+
 
 def _initial_state(user_input: str):
     return {
@@ -518,7 +577,7 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
         raise ValueError("Travel request cannot be empty.")
     thread_id = thread_id or f"user_{uuid.uuid4().hex}"
     config = {"configurable": {"thread_id": thread_id}}
-    result = travel_graph.invoke(_initial_state(user_input), config=config)
+    result = get_travel_graph().invoke(_initial_state(user_input), config=config)
     provider_usage = summarize_provider_usage(result.get("live_provider_context", {}))
     metrics = {
         **provider_usage,
@@ -830,7 +889,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
             "type": "status", "stage": "research", "agent": agent,
             "status": "running", "content": label + " started in parallel.",
         }
-    for mode, chunk in travel_graph.stream(_initial_state(user_input), config=config, stream_mode=["messages", "updates", "custom"]):
+    for mode, chunk in get_travel_graph().stream(_initial_state(user_input), config=config, stream_mode=["messages", "updates", "custom"]):
         if mode == "custom" and isinstance(chunk, dict):
             if chunk.get("type") == "token" and chunk.get("content"):
                 yield chunk

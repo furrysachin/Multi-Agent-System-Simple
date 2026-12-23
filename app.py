@@ -36,8 +36,19 @@ async def home():
 
 @app.get("/health")
 async def health():
-    # Liveness only: this does not assert that external APIs or PostgreSQL are reachable.
-    return {"status": "ok", "service": "travel-assistant"}
+    # Backend import is safe; graph/checkpointer initialization happens on first chat.
+    try:
+        from backend import database_health
+        database = await run_in_threadpool(database_health)
+    except Exception as exc:
+        database = {"status": "down", "error": type(exc).__name__}
+    healthy = database.get("status") == "ok"
+    payload = {"status": "ok" if healthy else "degraded",
+               "service": "travel-assistant", "database": database}
+    if not healthy:
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=503, content=payload)
+    return payload
 
 
 @app.post("/api/bus/search")
@@ -85,9 +96,12 @@ async def chat_stream(request: ChatRequest):
             from backend import stream_travel_agent
             for event in stream_travel_agent(message, request.thread_id):
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-        except Exception:
+        except Exception as exc:
             logging.exception("Streaming travel assistant request failed")
-            error = {"type": "error", "content": "The travel assistant could not complete this request. Check server logs and provider configuration."}
+            message = "The travel assistant could not complete this request. Check server logs and provider configuration."
+            if "PostgreSQL unreachable" in str(exc) or "DATABASE_URL is not configured" in str(exc):
+                message = str(exc)
+            error = {"type": "error", "content": message, "error_class": type(exc).__name__}
             yield f"data: {json.dumps(error, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(
