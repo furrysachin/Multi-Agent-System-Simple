@@ -108,12 +108,18 @@ def safe_agent_node(
         )
         if result is None:
             update = {result_key: fallback}
+            if status.get("status") == "success":
+                status = {**status, "status": "degraded/no_evidence",
+                          "message": "Worker returned no result."}
         elif isinstance(result, dict) and result_key in result:
             update = dict(result)
         else:
             update = {result_key: result}
         payload = update.get(result_key)
-        status = {**status, "execution_status": "success" if result is not None else "failed"}
+        status = {
+            **status,
+            "execution_status": "failed" if status.get("status") in {"error", "timeout"} else "success",
+        }
         if isinstance(payload, dict) and isinstance(payload.get("items"), list):
             if not payload["items"]:
                 status = {**status, "status": "degraded/no_evidence",
