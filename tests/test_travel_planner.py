@@ -242,3 +242,48 @@ def test_budget_preserves_booking_provider_currency_instead_of_assuming_inr():
     summary = summarize_budget(lines, travelers=2, currency="INR", total_budget=20000)
     assert summary.remaining is None
     assert "stay" in summary.missing_categories
+
+
+def test_specialist_fallback_skips_search_when_structured_apis_are_complete():
+    from travel_planner.research import specialist_missing_categories
+
+    provider = {
+        "public_hotel_offers": {"status": "public_hotel_results"},
+        "public_flight_fares": {"status": "public_fare_results"},
+        "indian_trains": {"status": "schedule_results"},
+        "indian_return_trains": {"status": "schedule_results"},
+        "busplease_buses": {"status": "bus_results"},
+        "busplease_return_buses": {"status": "bus_results"},
+        "restaurants": {"status": "place_results"},
+        "cafes": {"status": "place_results"},
+        "attractions": {"status": "place_results"},
+    }
+    for agent in ("accommodation", "transport", "food", "sightseeing"):
+        assert specialist_missing_categories(agent, provider, "2027-01-13") == []
+
+
+def test_specialist_fallback_searches_only_missing_transport_directions():
+    from travel_planner.research import specialist_missing_categories
+
+    provider = {
+        "public_flight_fares": {"status": "public_fare_results"},
+        "indian_trains": {"status": "schedule_results"},
+        "busplease_buses": {"status": "bus_results"},
+        "indian_return_trains": {"status": "not_configured"},
+        "busplease_return_buses": {"status": "provider_error"},
+    }
+    missing = specialist_missing_categories("transport", provider, "2027-01-13")
+    assert missing == [
+        "return Indian Railways schedules and indicative fares",
+        "return intercity bus schedules and provider-listed fares",
+    ]
+
+
+def test_specialist_fallback_searches_only_missing_food_category():
+    from travel_planner.research import specialist_missing_categories
+
+    missing = specialist_missing_categories("food", {
+        "restaurants": {"status": "place_results"},
+        "cafes": {"status": "not_configured"},
+    })
+    assert missing == ["cafes"]
