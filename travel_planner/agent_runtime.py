@@ -143,6 +143,23 @@ def safe_agent_node(
                           "message": "Flight provider did not return ticket fare evidence."}
             else:
                 status = {**status, "research_status": "success"}
+        elif agent_name == "free_provider_agent":
+            context = update.get(result_key) or {}
+            useful_statuses = {
+                "public_fare_results", "public_hotel_results", "schedule_results",
+                "bus_results", "place_results", "forecast", "estimate", "route_estimate",
+            }
+            has_results = isinstance(context, dict) and any(
+                isinstance(value, dict) and value.get("status") in useful_statuses
+                and any(value.get(key) for key in ("flights", "hotels", "trains", "buses", "places", "daily", "geometry", "route"))
+                for value in context.values()
+            )
+            if not has_results:
+                status = {**status, "status": "degraded/no_evidence",
+                          "research_status": "degraded/no_evidence",
+                          "message": "Optional providers returned no usable travel data."}
+            else:
+                status = {**status, "research_status": "success"}
         else:
             status = {**status, "research_status": "not_applicable"}
         try:
