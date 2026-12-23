@@ -489,6 +489,10 @@ def test_research_agent_success_path_returns_payload_without_state_key_wrapper(m
         "searches_used": 1,
     })
     monkeypatch.setattr(backend, "extract_images", lambda *args, **kwargs: [])
+    monkeypatch.setattr(
+        backend, "_extract_structured_entities",
+        lambda name, sources: backend.validate_research_payload({"items": sources, "agent": name}),
+    )
     payload = backend._research_agent(agent_name)({
         "user_query": "Plan a trip from Pune to Goa",
         "request_context": {
@@ -506,3 +510,76 @@ def test_research_agent_success_path_returns_payload_without_state_key_wrapper(m
     assert "accommodation_results" not in payload
     assert "itinerary_results" not in payload
     assert "photos_results" not in payload
+
+
+def test_freemodel_entity_extraction_grounds_transport_fields_to_one_page(monkeypatch):
+    import json
+    from types import SimpleNamespace
+    import backend
+
+    monkeypatch.setenv("FREEMODEL_API_KEY", "test-key")
+    candidate = {
+        "name": "Express Bus",
+        "area": "Pune",
+        "mode": "bus",
+        "operator": "Express Bus",
+        "departure_time": "21:00",
+        "price_amount": 899,
+        "currency": "INR",
+        "scope": "per_person",
+        "price_text": "INR 899",
+        "price_evidence": ["INR 899"],
+        "source_url": "https://source.example/bus",
+        "evidence_quote": "Express Bus departs Pune at 21:00. Fare INR 899 per person.",
+        "retrieved_at": "2026-12-24T00:00:00Z",
+    }
+    monkeypatch.setattr(
+        backend, "_invoke_writer",
+        lambda *args, **kwargs: (SimpleNamespace(content=json.dumps({"items": [candidate]})), False, 1),
+    )
+    source = {
+        "name": "Express Bus Fare", "source_url": "https://source.example/bus",
+        "source_domain": "source.example", "fetched_at": "2026-12-24T00:00:00Z",
+        "page_text": "Express Bus departs Pune at 21:00. Fare INR 899 per person.",
+        "evidence_snippet": "Express Bus departs Pune at 21:00. Fare INR 899 per person.",
+        "images": [{"image_url": "https://cdn.example/photo.jpg", "source_url": "https://source.example/bus"}],
+        "provider": "Tavily",
+    }
+    result = backend._extract_structured_entities("transport", [source])
+    assert len(result["items"]) == 1
+    item = result["items"][0]
+    assert item["name"] == "Express Bus"
+    assert item["price_amounts"] == ["899"]
+    assert item["departure_time"] == "21:00"
+    assert item["image_url"] == "https://cdn.example/photo.jpg"
+    assert item["image_credit"] == "https://source.example/bus"
+
+
+def test_freemodel_entity_extraction_rejects_price_not_in_same_page(monkeypatch):
+    import json
+    from types import SimpleNamespace
+    import backend
+
+    monkeypatch.setenv("FREEMODEL_API_KEY", "test-key")
+    candidate = {
+        "name": "Express Bus", "mode": "bus", "operator": "Express Bus",
+        "price_amount": 1299, "currency": "INR", "scope": "per_person",
+        "price_text": "INR 1299", "price_evidence": ["INR 1299"],
+        "source_url": "https://source.example/bus",
+        "evidence_quote": "Express Bus route information.",
+        "retrieved_at": "2026-12-24T00:00:00Z",
+    }
+    monkeypatch.setattr(
+        backend, "_invoke_writer",
+        lambda *args, **kwargs: (SimpleNamespace(content=json.dumps({"items": [candidate]})), False, 1),
+    )
+    source = {
+        "name": "Express Bus", "source_url": "https://source.example/bus",
+        "source_domain": "source.example", "fetched_at": "2026-12-24T00:00:00Z",
+        "page_text": "Express Bus route information. Fare details are not published.",
+        "evidence_snippet": "Express Bus route information.",
+        "images": [], "provider": "Tavily",
+    }
+    result = backend._extract_structured_entities("transport", [source])
+    assert result["items"] == []
+    assert result["rejected_items"]
