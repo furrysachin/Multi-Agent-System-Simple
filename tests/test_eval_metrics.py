@@ -50,3 +50,25 @@ def test_golden_dataset_validation_rejects_duplicate_ids():
 def test_golden_dataset_validation_rejects_missing_fields():
     errors = validate_golden_dataset([{"id": "TRV-2"}])
     assert any("missing fields" in error for error in errors)
+
+
+def test_answer_evaluator_checks_expected_facts_and_forbidden_claims():
+    from evals.metrics import evaluate_answer
+
+    result = evaluate_answer(
+        "Pune to Goa, India. Availability is not verified.",
+        ["Pune", "Goa", "India"],
+        ["confirmed booking"],
+    )
+    assert result["expected_fact_recall"] == 1.0
+    assert result["passed"] is True
+    assert result["forbidden_claim_hits"] == []
+
+
+def test_answer_evaluator_detects_secret_leakage_without_exposing_value():
+    from evals.metrics import evaluate_answer
+
+    result = evaluate_answer("TAVILY_API_KEY=do-not-print-this-secret", [], [])
+    assert result["passed"] is False
+    assert result["secret_leakage_hits"] == ["environment_secret"]
+    assert "do-not-print-this-secret" not in str(result)
