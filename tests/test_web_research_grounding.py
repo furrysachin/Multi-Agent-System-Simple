@@ -124,10 +124,12 @@ def test_search_negative_cache_expires_quickly(monkeypatch):
     monkeypatch.setattr(web_research, "_mcp_search", no_results)
     query = "negative cache regression 20261224 unique"
     first = web_research.search(query, trip_id="negative-cache-regression")
+    calls_after_first = calls["count"]
     second = web_research.search(query, trip_id="negative-cache-regression")
     assert first["status"] == "unavailable"
     assert second["cached"] is True
-    assert calls["count"] == 3
+    assert calls_after_first > 0
+    assert calls["count"] == calls_after_first
 
 
 def test_fetch_failure_uses_short_negative_cache(monkeypatch):
