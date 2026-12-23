@@ -13,6 +13,8 @@ from urllib.parse import urlparse
 def _as_result_list(value: Any) -> list[dict[str, Any]]:
     if isinstance(value, list):
         return [item for item in value if isinstance(item, dict)]
+    if isinstance(value, str):
+        return []
     if isinstance(value, dict):
         for key in ("results", "items", "data"):
             rows = value.get(key)
@@ -26,6 +28,8 @@ def _page_text(value: Any) -> str:
     if isinstance(value, str):
         return value.strip()
     if isinstance(value, dict):
+        if value.get("error"):
+            return ""
         for key in ("content", "text", "markdown", "page_content", "body"):
             item = value.get(key)
             if isinstance(item, str) and item.strip():
@@ -49,6 +53,9 @@ def keenable_search_fetch(query: str, max_results: int = 3, fetch_limit: int = 2
         search = KeenableSearch()
         fetch = KeenableFetch()
         raw = search.invoke({"query": query})
+        if isinstance(raw, str) and raw.strip():
+            return {"status": "provider_error", "provider": "Keenable Search + Fetch",
+                    "reason": raw.strip()[:200], "results": []}
         rows = _as_result_list(raw)
         results: list[dict[str, Any]] = []
         seen: set[str] = set()
