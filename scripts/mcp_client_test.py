@@ -6,7 +6,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 
-SERVER_PATH = Path(__file__).with_name("mcp_server.py")
+SERVER_PATH = Path(__file__).resolve().parent.parent / "mcp_server.py"
 
 
 async def main() -> None:

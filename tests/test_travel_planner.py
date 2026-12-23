@@ -378,3 +378,24 @@ def test_stream_update_none_is_treated_as_empty_mapping():
 ])
 def test_normalize_graph_node_update_handles_none_and_non_mappings(value, expected):
     assert normalize_graph_node_update(value) == expected
+
+
+
+def test_budget_engine_pune_goa_25000_for_two_travellers():
+    from travel_planner.budget_engine import calculate_budget
+    def row(category, amount):
+        return {"category": category, "amount": amount, "scope": "group",
+                "currency": "INR", "source_url": f"https://prices.example/{category}",
+                "evidence_snippet": f"Verified {category} group cost INR {amount}"}
+    items = [
+        row("outbound_transport", 3500),
+        row("return_transport", 3500),
+        row("stay", 8000),
+        row("food", 4000),
+        row("local_transport", 2000),
+        row("sightseeing", 1000),
+    ]
+    result = calculate_budget(items, travelers=2, budget=25000)
+    assert result["estimated_total"] == 22000
+    assert result["remaining_buffer"] == 3000
+    assert result["complete"] is True

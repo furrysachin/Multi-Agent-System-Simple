@@ -593,3 +593,10 @@ Specialist research uses Tavily advanced search/extract when configured, with ke
 ### Optional keyless DuckDuckGo MCP server
 
 A candidate was checked before integration: [nickclyde/duckduckgo-mcp-server](https://github.com/nickclyde/duckduckgo-mcp-server). Its repository declares MIT; the package is `duckduckgo-mcp-server`; GitHub showed its latest commit as 2026-12-23 (v0.8.0). It provides `search` and `fetch_content` tools and requires no search API key. The application does not install or launch third-party server code automatically. To opt in, install/run it separately with `uvx duckduckgo-mcp-server --transport streamable-http --host 127.0.0.1 --port 8000`, then set `WEB_MCP_URL=http://127.0.0.1:8000/mcp`; the shared adapter calls `search` and `fetch_content` only when configured and the built-in DuckDuckGo fallback has no results.
+
+
+## Developer scripts
+
+Optional manual MCP smoke-test utilities live under `scripts/`. Automated regression
+tests live under `tests/`; use `pytest -q` rather than the removed interactive root
+`test.py`.

@@ -1,6 +1,24 @@
+# Secrets and local environment
 .env
+.env.*
+!.env.example
 .venv/
 venv/
 __pycache__/
 *.py[cod]
 *.log
+
+# Test and tooling caches
+.pytest_cache/
+.deepeval/
+.ruff_cache/
+.mypy_cache/
+.cache/
+.tox/
+.coverage
+htmlcov/
+
+# Local runtime artifacts
+*.sqlite
+*.sqlite3
+*.db
