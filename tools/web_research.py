@@ -25,6 +25,8 @@ _COUNT_LOCK = threading.Lock()
 DEFAULT_TTL = max(6, min(24, int(os.getenv("WEB_RESEARCH_CACHE_TTL_HOURS", "12")))) * 3600
 MAX_SEARCHES = max(4, min(30, int(os.getenv("WEB_RESEARCH_MAX_SEARCHES", "16"))))
 TIMEOUT = httpx.Timeout(18.0, connect=6.0)
+FETCH_TIMEOUT = httpx.Timeout(8.0, connect=3.0)
+NEGATIVE_CACHE_TTL = 45
 _PROVIDER_STATE = threading.local()
 USER_AGENT = os.getenv("TRAVEL_ASSISTANT_USER_AGENT", "WaypointResearch/1.0")
 
@@ -48,8 +50,8 @@ def _cached(key: str):
         return None
     return value
 
-def _store(key: str, value):
-    _CACHE[key] = (time.monotonic() + DEFAULT_TTL, value)
+def _store(key: str, value, ttl: int | None = None):
+    _CACHE[key] = (time.monotonic() + (DEFAULT_TTL if ttl is None else ttl), value)
     if len(_CACHE) > 1000:
         for old in list(_CACHE)[:250]:
             _CACHE.pop(old, None)
@@ -87,9 +89,10 @@ def _tavily_search(query: str, max_results: int, include_domains: list[str] | No
                 if isinstance(item, dict) and item.get("url"):
                     rows.append({"title": item.get("description") or "Tavily image",
                         "url": item["url"], "image_url": item["url"],
-                        "source_url": item.get("url"), "content": item.get("description") or "",
-                        "source_domain": urlparse(item["url"]).netloc, "provider": "Tavily image",
-                        "fetched_at": _now()})
+                        "source_url": item.get("source_url") or item.get("page_url"),
+                        "content": item.get("description") or "",
+                        "source_domain": urlparse(item.get("source_url") or item.get("page_url") or "").netloc,
+                        "provider": "Tavily image", "fetched_at": _now()})
             return rows
         except (httpx.HTTPError, ValueError, KeyError) as exc:
             _PROVIDER_STATE.error_class = type(exc).__name__
@@ -194,7 +197,11 @@ def search(query: str, max_results: int = 5, include_domains: list[str] | None =
     cache_key = "search:" + _key(query) + "|" + ",".join(sorted(include_domains or []))
     cached = _cached(cache_key)
     if cached is not None:
-        return {**cached, "cached": True}
+        cached_result = {**cached, "cached": True}
+        cached_result["diagnostics"] = [
+            {**item, "cache_hit": True} for item in cached_result.get("diagnostics", [])
+        ]
+        return cached_result
     with _COUNT_LOCK:
         count = _TRIP_COUNTS.get(trip_id, 0) if trip_id else _TRIP_SEARCHES.get()
         if count >= MAX_SEARCHES:
@@ -220,7 +227,7 @@ def search(query: str, max_results: int = 5, include_domains: list[str] | None =
             status = "ok" if found else ("error" if error_class else "empty")
             return found, {"provider": provider, "query": query, "status": status,
                            "error_class": error_class, "http_status": getattr(_PROVIDER_STATE, "http_status", None),
-                           "result_count": len(found),
+                           "result_count": len(found), "cache_hit": False,
                            "latency_ms": round((time.perf_counter() - started) * 1000, 1)}
         except Exception as exc:
             return [], {"provider": provider, "query": query, "status": "error",
@@ -245,14 +252,14 @@ def search(query: str, max_results: int = 5, include_domains: list[str] | None =
               "provider_used": rows[0].get("provider") if rows else None,
               "providers_attempted": providers_attempted, "diagnostics": diagnostics,
               "searches_used": count, "fetched_at": _now(), "cached": False}
-    return _store(cache_key, result)
+    return _store(cache_key, result, DEFAULT_TTL if rows else NEGATIVE_CACHE_TTL)
 
 def _tavily_extract(url: str) -> str | None:
     key = os.getenv("TAVILY_API_KEY")
     if not key:
         return None
     try:
-        with httpx.Client(timeout=TIMEOUT, headers={"User-Agent": USER_AGENT}) as client:
+        with httpx.Client(timeout=FETCH_TIMEOUT, headers={"User-Agent": USER_AGENT}) as client:
             response = client.post("https://api.tavily.com/extract",
                 json={"api_key": key, "urls": [url], "extract_depth": "advanced"})
             if response.status_code == 429:
@@ -282,7 +289,7 @@ def fetch(url: str) -> dict:
     error_class = None
     if not text:
         try:
-            with httpx.Client(timeout=TIMEOUT, follow_redirects=True,
+            with httpx.Client(timeout=FETCH_TIMEOUT, follow_redirects=True,
                               headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml"}) as client:
                 response = client.get(url)
                 response.raise_for_status()
@@ -306,15 +313,7 @@ def fetch(url: str) -> dict:
             error_class = type(exc).__name__
             logging.warning("Page fetch failed for %s (%s)", urlparse(url).netloc, type(exc).__name__)
             text = ""
-    if html is None:
-        try:
-            with httpx.Client(timeout=TIMEOUT, follow_redirects=True,
-                              headers={"User-Agent": USER_AGENT, "Accept": "text/html"}) as client:
-                image_page = client.get(url)
-                if image_page.status_code == 200 and "text/html" in image_page.headers.get("content-type", ""):
-                    html = image_page.text
-        except httpx.HTTPError:
-            pass
+    # Avoid a second full page request solely to discover image tags.
     if not text and os.getenv("ENABLE_PLAYWRIGHT", "false").lower() == "true":
         try:
             from playwright.sync_api import sync_playwright
@@ -337,7 +336,7 @@ def fetch(url: str) -> dict:
               "status": "ok" if text else "unavailable", "fetched_at": _now(),
               "evidence_snippet": re.sub(r"\s+", " ", text or "")[:1200],
               "error_class": error_class, "cached": False}
-    return _store(cache_key, result)
+    return _store(cache_key, result, DEFAULT_TTL if text else NEGATIVE_CACHE_TTL)
 
 def extract_images(url: str, html: str | None = None, search_images: list | None = None) -> list[dict]:
     """Return only image URLs discovered from the page/Tavily and validated by HTTP."""
