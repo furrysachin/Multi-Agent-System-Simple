@@ -872,14 +872,15 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     }
     provider_stage_names = {
         "flight_fares_agent": "Flight fare API",
-        "hotel_api_agent": "Hotel API",
+        "hotel_api_agent": "Hotel offers API",
+        "booking_rapidapi_hotel_agent": "Booking RapidAPI hotel API",
+        "tripadvisor_rapidapi_hotel_agent": "Tripadvisor RapidAPI hotel API",
         "train_api_agent": "Indian train API",
         "bus_api_agent": "BusPlease API",
         "food_places_agent": "Restaurant and cafe places API",
         "sightseeing_places_agent": "Sightseeing places API",
         "weather_agent": "Weather API",
         "route_api_agent": "Maps and route API",
-        "web_fallback_agent": "Tavily / Keenable web fallback",
     }
     for agent, label in stage_names.items():
         content = (
