@@ -1,6 +1,6 @@
 """Typed domain contracts shared by planner agents and API layers."""
 from typing import Literal
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, Field
 
 class TripRequest(BaseModel):
     origin: str | None = None
