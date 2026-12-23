@@ -46,3 +46,16 @@ class AgentStatus(BaseModel):
     duration_ms: int | None = None
     sources_count: int = 0
     message: str = ""
+
+
+class ResearchEvidenceItem(BaseModel):
+    """Structured, source-attributed web evidence passed to the grounding gate."""
+    name: str
+    source_url: str
+    source_domain: str
+    fetched_at: str
+    evidence_snippet: str
+    page_text: str = ""
+    price_amounts: list[str] = Field(default_factory=list)
+    images: list[dict] = Field(default_factory=list)
+    provider: str | None = None

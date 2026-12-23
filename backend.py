@@ -25,7 +25,7 @@ from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
 from travel_planner.budget import summarize_budget, planning_envelopes
 from travel_planner.budget_engine import calculate_budget
-from travel_planner.schemas import CostLine
+from travel_planner.schemas import CostLine, ResearchEvidenceItem
 from travel_planner.quality import validate_sources, find_unsupported_prices, evidence_to_text, compact_writer_input, describe_writer_error, extract_writer_text, writer_model_candidates, build_research_fallback
 from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
@@ -251,14 +251,15 @@ def _research_agent(name: str):
                 title = hit.get("title") or url
                 evidence = (title + " " + (hit.get("content") or "") + " " + text[:1000]).strip()
                 images = extract_images(url, html=page.get("html"), search_images=result.get("results", []))
-                sources.append({
-                    "name": title, "title": title, "source_url": url,
-                    "source_domain": page.get("source_domain") or hit.get("source_domain"),
-                    "fetched_at": page.get("fetched_at") or hit.get("fetched_at"),
-                    "evidence_snippet": evidence[:1800], "page_text": text[:3500],
-                    "price_amounts": re.findall(r"(?:₹|INR\s?|Rs\.?\s?)([\d,]+(?:\.\d{1,2})?)", evidence, re.I),
-                    "images": images[:3], "provider": hit.get("provider"),
-                })
+                source_item = ResearchEvidenceItem(
+                    name=title, source_url=url,
+                    source_domain=page.get("source_domain") or hit.get("source_domain") or "",
+                    fetched_at=page.get("fetched_at") or hit.get("fetched_at") or datetime.now().astimezone().isoformat(),
+                    evidence_snippet=evidence[:1800], page_text=text[:3500],
+                    price_amounts=re.findall(r"(?:₹|INR\s?|Rs\.?\s?)([\d,]+(?:\.\d{1,2})?)", evidence, re.I),
+                    images=images[:3], provider=hit.get("provider"),
+                )
+                sources.append(source_item.model_dump(mode="json"))
                 if len(sources) >= 8:
                     break
             if len(sources) >= 8:
