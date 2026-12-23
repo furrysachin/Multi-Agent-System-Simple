@@ -48,3 +48,34 @@ def calculate_budget(items: list[dict], travelers: int, budget: Decimal | int | 
         "budget": float(Decimal(str(budget))) if budget is not None else None,
         "sources": dict(sources),
     }
+
+
+def extract_sourced_cost_items(*payloads: object) -> list[dict]:
+    """Find only explicitly structured, source-attributed cost rows in nested provider data."""
+    found: list[dict] = []
+    seen: set[tuple] = set()
+    stack = list(payloads)
+    required = {"category", "amount", "scope", "source_url", "evidence_snippet"}
+    while stack:
+        value = stack.pop()
+        if isinstance(value, dict):
+            if required.issubset(value) and value.get("category") in REQUIRED:
+                row = {
+                    "category": value.get("category"),
+                    "amount": value.get("amount"),
+                    "scope": value.get("scope"),
+                    "currency": value.get("currency", "INR"),
+                    "source_url": value.get("source_url"),
+                    "evidence_snippet": value.get("evidence_snippet"),
+                }
+                identity = tuple(str(row.get(key)) for key in (
+                    "category", "amount", "scope", "currency", "source_url", "evidence_snippet"
+                ))
+                if identity not in seen:
+                    seen.add(identity)
+                    found.append(row)
+                continue
+            stack.extend(value.values())
+        elif isinstance(value, (list, tuple)):
+            stack.extend(value)
+    return found

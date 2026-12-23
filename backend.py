@@ -29,7 +29,7 @@ from travel_planner.grounding import validate_research_payload
 from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
 from travel_planner.budget import summarize_budget, planning_envelopes
-from travel_planner.budget_engine import calculate_budget
+from travel_planner.budget_engine import calculate_budget, extract_sourced_cost_items
 from travel_planner.schemas import CostLine, ResearchEvidenceItem
 from travel_planner.quality import validate_sources, find_unsupported_prices, evidence_to_text, compact_writer_input, describe_writer_error, extract_writer_text, writer_model_candidates, build_research_fallback, normalize_graph_node_update
 from travel_planner.providers import collect_free_travel_context
@@ -330,11 +330,12 @@ def budget_agent(state: TravelState):
     context = state.get("request_context", {})
     currency = context.get("budget_currency") or "INR"
     budget = context.get("budget_amount")
-    engine = calculate_budget(
-        items=[], travelers=context.get("travelers", 1), budget=budget, currency=currency
+    cost_items = extract_sourced_cost_items(
+        state.get("validated_research", {}),
+        state.get("live_provider_context", {}),
     )
-    summary = summarize_budget(
-        items=[], travelers=context.get("travelers", 1), currency=currency, total_budget=budget,
+    engine = calculate_budget(
+        items=cost_items, travelers=context.get("travelers", 1), budget=budget, currency=currency
     )
     envelope = planning_envelopes(budget, currency) if budget is not None else {}
     envelope_text = (
@@ -347,8 +348,10 @@ def budget_agent(state: TravelState):
         "budget_results": (
             f"User-stated total group budget: {budget} {currency}." if budget is not None else "No total budget supplied."
         ) + f" Travelers: {context.get('travelers', 1)}. "
-          + "No provider-verified cost lines are available yet; do not calculate a remaining balance. "
-          + "Missing cost categories: " + ", ".join(summary.missing_categories) + "."
+          + "Verified sourced group costs: " + (str(engine["categories"]) if engine["categories"] else "not found") + ". "
+          + ("Verified group total: " + str(engine["estimated_total"]) + "; remaining buffer: " + str(engine["remaining_buffer"]) + ". "
+             if engine["complete"] else "Complete total and remaining buffer withheld until every required category is sourced. ")
+          + "Missing cost categories: " + ", ".join(engine["missing_categories"]) + "."
           + envelope_text,
         "budget_summary": {
             "total_budget": budget,
