@@ -201,6 +201,7 @@ def free_provider_agent(state: TravelState):
         "flight_fares_agent": provider_status(result.get("public_flight_fares"), {"public_fare_results"}),
         "hotel_api_agent": provider_status(result.get("public_hotel_offers"), {"public_hotel_results"}),
         "booking_rapidapi_hotel_agent": provider_status(result.get("booking_rapidapi_hotels"), {"booking_hotel_results"}),
+        "hotel_web_search_agent": provider_status(result.get("hotel_web_search"), {"web_results"}),
         "train_api_agent": provider_status(result.get("indian_trains"), {"schedule_results"}),
         "bus_api_agent": {"status": bus_status, "provider_status": [x["provider_status"] for x in bus_statuses]},
         "food_places_agent": {"status": food_status, "provider_status": [x["provider_status"] for x in food_statuses]},
@@ -515,11 +516,14 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
     """Extract verified provider hotel fields; prefer Booking RapidAPI, then API.SH."""
     booking = provider_context.get("booking_rapidapi_hotels") or {}
     public = provider_context.get("public_hotel_offers") or {}
+    web = provider_context.get("hotel_web_search") or {}
     sources = []
     if booking.get("status") == "booking_hotel_results":
         sources.append(booking)
     if public.get("status") == "public_hotel_results":
         sources.append(public)
+    if web.get("status") == "web_results":
+        sources.append(web)
     cards = []
     seen = set()
     for payload in sources:
@@ -563,12 +567,16 @@ def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
             address = hotel.get("address") or hotel.get("area") or hotel.get("location")
             cards.append({
                 "name": name.strip(), "image_url": image, "booking_url": booking_url,
-                "price": " · ".join(price_parts) if price_parts else None,
+                "price": (" · ".join(price_parts) if price_parts else (f"{hotel.get('price')} (web snippet; unverified)" if hotel.get("price") else None)),
                 "rating": rating, "area": address,
                 "amenities": hotel.get("amenities"),
                 "photo_gallery": hotel.get("photo_gallery") or [],
                 "reviews": hotel.get("reviews"),
-                "source": payload.get("provider"),
+                "source": hotel.get("provider") or payload.get("provider"),
+                "source_url": hotel.get("source_url") or hotel.get("url") or hotel.get("booking_url"),
+                "price_status": hotel.get("price_status") or ("provider_quote" if price_parts else "not_available"),
+                "availability_status": hotel.get("availability_status") or "not_verified",
+                "evidence": hotel.get("evidence"),
                 "retrieved_at": payload.get("retrieved_at"),
             })
             if len(cards) >= 12:
