@@ -26,7 +26,10 @@ def _as_result_list(value: Any) -> list[dict[str, Any]]:
 
 def _page_text(value: Any) -> str:
     if isinstance(value, str):
-        return value.strip()
+        text = value.strip()
+        if text.casefold().startswith(("error:", "error ")) or re.search(r"(?i)rate.?limit|quota exceeded|http 40[12]", text):
+            return ""
+        return text
     if isinstance(value, dict):
         if value.get("error"):
             return ""
