@@ -120,14 +120,14 @@ def safe_agent_node(
             **status,
             "execution_status": "failed" if status.get("status") in {"error", "timeout"} else "success",
         }
-        if isinstance(payload, dict) and isinstance(payload.get("items"), list):
+        if status.get("status") == "success" and isinstance(payload, dict) and isinstance(payload.get("items"), list):
             if not payload["items"]:
                 status = {**status, "status": "degraded/no_evidence",
                           "research_status": "degraded/no_evidence",
                           "message": "Worker executed but returned no grounded research items."}
             else:
                 status = {**status, "research_status": "success"}
-        elif agent_name == "budget_agent":
+        elif status.get("status") == "success" and agent_name == "budget_agent":
             summary = update.get("budget_summary") or {}
             if not summary.get("complete"):
                 status = {**status, "status": "degraded/no_evidence",
@@ -135,7 +135,7 @@ def safe_agent_node(
                           "message": "Budget calculation ran, but required sourced cost categories are missing."}
             else:
                 status = {**status, "research_status": "success"}
-        elif agent_name == "flight_agent":
+        elif status.get("status") == "success" and agent_name == "flight_agent":
             value = str(update.get(result_key, "")).casefold()
             if any(word in value for word in ("disabled", "skipped", "unavailable", "not configured")):
                 status = {**status, "status": "degraded/no_evidence",
@@ -143,7 +143,7 @@ def safe_agent_node(
                           "message": "Flight provider did not return ticket fare evidence."}
             else:
                 status = {**status, "research_status": "success"}
-        elif agent_name == "free_provider_agent":
+        elif status.get("status") == "success" and agent_name == "free_provider_agent":
             context = update.get(result_key) or {}
             useful_statuses = {
                 "public_fare_results", "public_hotel_results", "schedule_results",
