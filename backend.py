@@ -516,11 +516,14 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
 def _hotel_cards_from_provider_context(provider_context: dict) -> list[dict]:
     """Extract verified provider hotel fields; prefer Booking RapidAPI, then API.SH."""
     booking = provider_context.get("booking_rapidapi_hotels") or {}
+    tripadvisor = provider_context.get("tripadvisor_rapidapi_hotels") or {}
     public = provider_context.get("public_hotel_offers") or {}
     web = provider_context.get("hotel_web_search") or {}
     sources = []
     if booking.get("status") == "booking_hotel_results":
         sources.append(booking)
+    if tripadvisor.get("status") == "tripadvisor_hotel_results":
+        sources.append(tripadvisor)
     if public.get("status") == "public_hotel_results":
         sources.append(public)
     if web.get("status") == "web_results":
