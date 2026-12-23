@@ -20,7 +20,8 @@ import requests
 from dotenv import load_dotenv
 from travel_planner.destinations import canonicalize_city, filter_destination_records, flight_record_matches_destination, station_identity_matches
 from travel_planner.booking_rapidapi import search_booking_rapidapi_hotels
-from travel_planner.tripadvisor_rapidapi import search_tripadvisor_hotels\nfrom tools.hotel_web_search import search_hotel_web
+from travel_planner.tripadvisor_rapidapi import search_tripadvisor_hotels
+from tools.hotel_web_search import search_hotel_web
 
 load_dotenv()
 TIMEOUT = (3.05, 12)
