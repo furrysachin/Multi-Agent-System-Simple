@@ -6,11 +6,10 @@ from collections import defaultdict
 REQUIRED = ("outbound_transport", "return_transport", "stay", "food", "local_transport", "sightseeing")
 
 def calculate_budget(items: list[dict], travelers: int, budget: Decimal | int | float | None,
-                     currency: str = "INR") -> dict:
+                     currency: str = "INR", nights: int | None = None) -> dict:
     if travelers < 1:
         raise ValueError("travelers must be >= 1")
-    totals = defaultdict(Decimal)
-    sources = defaultdict(list)
+    options = defaultdict(list)
     for item in items:
         if str(item.get("currency", currency)).upper() != currency.upper():
             continue
@@ -28,11 +27,22 @@ def calculate_budget(items: list[dict], travelers: int, budget: Decimal | int | 
         category = item.get("category")
         if category not in REQUIRED:
             continue
-        group_value = value * travelers if item.get("scope") == "per_person" else value
-        if item.get("scope") not in {"group", "per_person"}:
+        scope = item.get("scope")
+        if scope == "per_person":
+            group_value = value * travelers
+        elif scope in {"group", "total"}:
+            group_value = value
+        elif scope == "per_night" and nights is not None and nights > 0:
+            group_value = value * nights
+        else:
             continue
-        totals[category] += group_value
-        sources[category].append(item["source_url"])
+        options[category].append((group_value, item.get("source_url")))
+    totals = {}
+    sources = {}
+    for category, rows in options.items():
+        cheapest_amount, cheapest_source = min(rows, key=lambda row: row[0])
+        totals[category] = cheapest_amount
+        sources[category] = [cheapest_source]
     missing = [category for category in REQUIRED if category not in totals]
     complete = not missing
     actual = sum(totals.values(), Decimal("0")) if totals else None
@@ -40,13 +50,14 @@ def calculate_budget(items: list[dict], travelers: int, budget: Decimal | int | 
     if complete and budget is not None:
         remaining = Decimal(str(budget)) - actual
     return {
-        "currency": currency.upper(), "travelers": travelers,
+        "currency": currency.upper(), "travelers": travelers, "nights": nights,
         "categories": {key: float(value) for key, value in totals.items()},
         "missing_categories": missing, "complete": complete,
         "estimated_total": float(actual) if actual is not None else None,
         "remaining_buffer": float(remaining) if remaining is not None else None,
+        "over_budget": bool(remaining is not None and remaining < 0),
         "budget": float(Decimal(str(budget))) if budget is not None else None,
-        "sources": dict(sources),
+        "sources": sources,
     }
 
 
