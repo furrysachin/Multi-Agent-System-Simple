@@ -733,7 +733,10 @@ Rules:
     }
 
 def verification_agent(state: TravelState):
+    context = state.get("request_context") or {}
     evidence = evidence_to_text(state.get("validated_research", {}))
+    if context.get("budget_amount") is not None:
+        evidence += f"\nUser-stated budget: {context.get('budget_currency') or 'INR'} {context['budget_amount']}"
     warnings = find_unsupported_prices(state.get("final_answer", ""), evidence)
     final_answer = state.get("final_answer", "")
     if warnings:
