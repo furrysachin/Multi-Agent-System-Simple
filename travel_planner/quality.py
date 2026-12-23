@@ -416,6 +416,15 @@ def build_validated_report_fallback(state: dict) -> str:
         url = item.get("source_url")
         return f"[check source]({url})" if isinstance(url, str) and url.startswith(("https://", "http://")) else "source link not returned"
 
+    def check_link(key):
+        candidates = records(key) or payload(key).get("rejected_items", [])
+        for item in candidates:
+            if isinstance(item, dict):
+                value = link(item)
+                if value != "source link not returned":
+                    return value
+        return "no source link returned"
+
     def source_note(item):
         domain = item.get("source_domain") or "source"
         fetched = item.get("retrieved_at") or item.get("fetched_at") or "retrieval time not returned"
@@ -490,7 +499,10 @@ def build_validated_report_fallback(state: dict) -> str:
             ]
             lines.extend(["- " + details[0], *["  - " + value for value in details[1:]], photo(item)])
     else:
-        lines.append("- not found - check transport provider links.")
+        lines.append("- not found - check " + check_link("transport_results") + ".")
+    for mode in ("bus", "train", "flight"):
+        if not any(str(item.get("mode", "")).casefold() == mode for item in transport):
+            lines.append(f"- {mode.title()}: not found - check " + check_link("transport_results") + ".")
 
     lines.extend(["", "## 2. Where to stay"])
     stays = records("accommodation_results")
@@ -503,7 +515,9 @@ def build_validated_report_fallback(state: dict) -> str:
                 f" · {link(item)} · {source_note(item)}{photo(item)}"
             )
     else:
-        lines.append("- not found - check hotel/property links.")
+        lines.append("- not found - check " + check_link("accommodation_results") + ".")
+    for missing_index in range(max(0, 3 - len(stays))):
+        lines.append(f"- Stay option {len(stays) + missing_index + 1}: not found - check " + check_link("accommodation_results") + ".")
 
     lines.extend(["", "## 3. Day-wise itinerary"])
     day_plans = sorted(records("sightseeing_results"), key=lambda item: item.get("day_number", 999))
@@ -512,7 +526,7 @@ def build_validated_report_fallback(state: dict) -> str:
         item = by_day.get(day_number)
         if not item:
             source_items = records("sightseeing_results")
-            check = link(source_items[0]) if source_items else "official attraction links"
+            check = link(source_items[0]) if source_items else check_link("attraction_results")
             lines.append(f"- **Day {day_number}:** not found - check {check}. Photo not provided by source.")
             continue
         lines.append(
@@ -550,7 +564,7 @@ def build_validated_report_fallback(state: dict) -> str:
                 f" · {link(item)} · {source_note(item)}{photo(item)}"
             )
     else:
-        lines.append("- not found - check restaurant/menu links.")
+        lines.append("- not found - check " + check_link("food_results") + ".")
 
     lines.extend(["", "## 5. Complete budget"])
     summary = state.get("budget_summary") or {}
