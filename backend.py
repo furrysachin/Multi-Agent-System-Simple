@@ -1065,13 +1065,6 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                         stage_names[node] + f" ended with {outcome}; continuing with available results."
                     )
                     yield {"type": "status", "stage": "research", "agent": node, "status": outcome, "content": message}
-                if node == "verification_agent":
-                    if node_update.get("verification_warnings"):
-                        warnings = ", ".join(node_update["verification_warnings"])
-                        yield {"type": "token", "content": "\n\n**Price verification warning:** These displayed fare/rate claims were not matched to retrieved provider evidence: " + warnings + "."}
-                    if node_update.get("itinerary_missing_days"):
-                        missing = ", ".join(f"Day {day}" for day in node_update["itinerary_missing_days"])
-                        yield {"type": "token", "content": "\n\n**Itinerary completeness: PARTIAL.** Missing day sections: " + missing + ". Retry generation before relying on this plan."}
             # Some compatible gateways return a complete response without emitting
             # token callbacks. Always forward the final node's answer from state.
             for node in ("final_agent", "verification_agent"):
