@@ -200,6 +200,7 @@ def free_provider_agent(state: TravelState):
     provider_statuses = {
         "flight_fares_agent": provider_status(result.get("public_flight_fares"), {"public_fare_results"}),
         "hotel_api_agent": provider_status(result.get("public_hotel_offers"), {"public_hotel_results"}),
+        "booking_rapidapi_hotel_agent": provider_status(result.get("booking_rapidapi_hotels"), {"booking_hotel_results"}),
         "train_api_agent": provider_status(result.get("indian_trains"), {"schedule_results"}),
         "bus_api_agent": {"status": bus_status, "provider_status": [x["provider_status"] for x in bus_statuses]},
         "food_places_agent": {"status": food_status, "provider_status": [x["provider_status"] for x in food_statuses]},
