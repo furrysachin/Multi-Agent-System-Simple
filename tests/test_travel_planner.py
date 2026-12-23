@@ -170,3 +170,30 @@ def test_provider_failure_does_not_discard_other_provider_results(monkeypatch):
 
     assert result["public_flight_fares"]["status"] == "provider_error"
     assert result["public_hotel_offers"]["status"] == "public_hotel_results"
+
+
+def test_budget_counts_only_explicit_date_specific_booking_total_price():
+    from travel_planner.budget import extract_provider_cost_lines
+
+    lines = extract_provider_cost_lines({
+        "booking_rapidapi_hotels": {
+            "status": "booking_hotel_results",
+            "check_in": "2027-01-10",
+            "check_out": "2027-01-13",
+            "adults": 2,
+            "rooms": 1,
+            "currency": "INR",
+            "hotels": [
+                {"name": "Goa Beach Hotel", "total_price": 9000, "currency": "INR"},
+                {"name": "Second Hotel", "total_price": 11000, "currency": "INR"},
+            ],
+        },
+        "tripadvisor_rapidapi_hotels": {
+            "status": "tripadvisor_hotel_results",
+            "hotels": [{"name": "Ambiguous Offer", "price_range": "₹5,000-₹8,000"}],
+        },
+    })
+    stay = next(item for item in lines if item.category == "stay")
+    assert stay.amount == 9000
+    assert stay.scope == "group"
+    assert "Booking.com" in stay.description
