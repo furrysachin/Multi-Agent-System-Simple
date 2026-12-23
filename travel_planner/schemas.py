@@ -79,6 +79,7 @@ class GroundedEntity(BaseModel):
 
 class TransportOption(GroundedEntity):
     mode: Literal["bus", "train", "flight", "other"] = "other"
+    direction: Literal["outbound", "return", "unknown"] = "unknown"
     operator: str | None = None
     train_number: str | None = None
     departure_time: str | None = None
