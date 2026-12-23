@@ -656,3 +656,31 @@ def test_full_offline_langgraph_run_uses_fixtures_and_emits_five_sections(monkey
     positions = [result["answer"].index(section) for section in expected]
     assert positions == sorted(positions)
     assert len(result["agent_statuses"]) >= 10
+
+
+def test_budget_agent_consumes_only_validated_sourced_cost_rows_and_nights():
+    from backend import budget_agent
+    categories = [
+        ("outbound_transport", 1000, "per_person"),
+        ("return_transport", 1000, "per_person"),
+        ("stay", 1500, "per_night"),
+        ("food", 300, "per_person"),
+        ("local_transport", 100, "group"),
+        ("sightseeing", 200, "group"),
+    ]
+    items = [
+        {"category": category, "amount": amount, "scope": scope, "currency": "INR",
+         "source_url": f"https://source.example/{category}",
+         "evidence_snippet": f"Listed INR {amount} in fetched source"}
+        for category, amount, scope in categories
+    ]
+    result = budget_agent({
+        "request_context": {"budget_amount": 25000, "budget_currency": "INR", "travelers": 2, "nights": 4},
+        "validated_research": {"transport_results": {"items": items}},
+        "live_provider_context": {"unverified_cost": {"category": "stay", "amount": 99999,
+            "scope": "group", "source_url": "https://unverified.example", "evidence_snippet": "not verified"}},
+    })
+    summary = result["budget_summary"]
+    assert summary["complete"] is True
+    assert summary["verified_group_total"] == 10900
+    assert summary["remaining"] == 14100
