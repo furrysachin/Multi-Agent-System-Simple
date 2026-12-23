@@ -9,6 +9,8 @@ import re
 from typing import Any
 from urllib.parse import urlparse
 
+from dotenv import load_dotenv
+
 from travel_planner.destinations import destination_identity_matches
 
 
@@ -45,6 +47,7 @@ def _page_text(value: Any) -> str:
 def keenable_search_fetch(query: str, max_results: int = 3, fetch_limit: int = 2, destination: str | None = None) -> dict[str, Any]:
     """Search and fetch a small number of pages; fail closed without breaking trip planning."""
     try:
+        load_dotenv()
         from langchain_keenable import KeenableFetch, KeenableSearch
     except ImportError:
         return {
