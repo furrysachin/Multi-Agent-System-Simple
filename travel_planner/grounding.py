@@ -21,18 +21,45 @@ def validate_research_item(item: dict, fetched_text: str = "") -> tuple[bool, li
         errors.append("name_not_in_evidence")
     if not url or urlparse(url).scheme not in {"http", "https"}:
         errors.append("source_url_missing")
+    normalized = re.sub(r"\s+", " ", evidence).casefold()
+    quote = item.get("evidence_quote")
+    if quote:
+        quote_normalized = re.sub(r"\s+", " ", str(quote)).strip().casefold()
+        if quote_normalized not in normalized:
+            errors.append("evidence_quote_not_in_page")
+    for quote in item.get("price_evidence") or []:
+        quote_normalized = re.sub(r"\s+", " ", str(quote)).strip().casefold()
+        if not quote_normalized or quote_normalized not in normalized:
+            errors.append("price_evidence_not_in_page")
     amounts = item.get("price_amounts") or ([item.get("price_amount")] if item.get("price_amount") is not None else [])
-    normalized = re.sub(r"[, ]", "", evidence)
+    normalized_amount_text = re.sub(r"[, ]", "", evidence)
     for amount in amounts:
         literal = str(amount).replace(",", "")
-        if literal not in normalized:
+        if literal not in normalized_amount_text:
             errors.append("price_not_in_evidence")
             break
+    literal_fields = (
+        "area", "operator", "train_number", "departure_time", "arrival_time",
+        "duration", "departure_station", "arrival_station", "opening_hours",
+        "region", "cuisine",
+    )
+    for field in literal_fields:
+        value = item.get(field)
+        if value and str(value).casefold() not in evidence.casefold():
+            errors.append(field + "_not_in_evidence")
+    for field in ("morning", "afternoon", "evening", "places", "attractions"):
+        values = item.get(field) or []
+        if isinstance(values, list):
+            for value in values:
+                if str(value).casefold() not in evidence.casefold():
+                    errors.append(field + "_not_in_evidence")
+                    break
     return not errors, errors
 
 def validate_research_payload(payload: dict) -> dict:
     """Filter result records while preserving source and rejection audit metadata."""
-    accepted, rejected = [], []
+    accepted = []
+    rejected = list(payload.get("rejected_items") or [])
     for item in payload.get("items", []):
         ok, reasons = validate_research_item(item)
         (accepted if ok else rejected).append(item if ok else {**item, "rejection_reasons": reasons})
