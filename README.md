@@ -583,3 +583,8 @@ Suggested implementation order:
 
 **Sachin Kumar**  
 [GitHub](https://github.com/furrysachin) · [LinkedIn](https://www.linkedin.com/in/sachin-kumar-3476aa24a/)
+
+
+## Web research and grounding
+
+Specialist research uses Tavily advanced search/extract when configured, with keyless DuckDuckGo fallback and direct HTTP page fetch. The shared adapter caches searches for 12 hours by normalized query and limits searches per trip. Retrieved pages are untrusted data. The deterministic grounding gate rejects names/prices that do not occur in the evidence; budget totals are computed in Python and withheld when comparable categories are missing. Paid API.SH, Amadeus TEST and AviationStack integrations are opt-in and disabled by default. Optional live smoke tests run with `pytest -m live`; the default suite excludes them. Offline golden assertions run with `python -m evals.run_evaluation`.
