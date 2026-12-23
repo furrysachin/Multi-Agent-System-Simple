@@ -558,47 +558,68 @@ Rules:
     }
 
 def verification_agent(state: TravelState):
-    evidence = build_evidence_text(
-        state.get("user_query"),
-        state.get("request_context"),
-        state.get("budget_results"),
-        state.get("flight_results"),
-        state.get("accommodation_results"),
-        state.get("transport_results"),
-        state.get("food_results"),
-        state.get("sightseeing_results"),
-        state.get("live_provider_context"),
-    )
-    final_answer = state.get("final_answer", "")
-    warnings = find_unsupported_prices(final_answer, evidence)
-    expected_days = (state.get("request_context") or {}).get("expected_itinerary_days")
-    missing_days = missing_itinerary_days(final_answer, expected_days)
-    if warnings:
-        final_answer += (
-            "\n\n**Price verification warning:** These displayed fare/rate claims were not "
-            "matched to retrieved provider evidence and must not be treated as verified: "
-            + ", ".join(warnings) + "."
+    """Final deterministic checks; verification failure must not discard the plan."""
+    try:
+        evidence = build_evidence_text(
+            state.get("user_query"),
+            state.get("request_context"),
+            state.get("budget_results"),
+            state.get("flight_results"),
+            state.get("accommodation_results"),
+            state.get("transport_results"),
+            state.get("food_results"),
+            state.get("sightseeing_results"),
+            state.get("live_provider_context"),
         )
-    if missing_days:
-        final_answer += (
-            "\n\n**Itinerary completeness: PARTIAL.** Missing day sections: "
-            + ", ".join(f"Day {day}" for day in missing_days)
-            + ". The requested itinerary is not complete; retry generation before relying on this plan."
+        final_answer = state.get("final_answer", "")
+        warnings = find_unsupported_prices(final_answer, evidence)
+        expected_days = (state.get("request_context") or {}).get("expected_itinerary_days")
+        missing_days = missing_itinerary_days(final_answer, expected_days)
+        if warnings:
+            final_answer += (
+                "\n\n**Price verification warning:** These displayed fare/rate claims were not "
+                "matched to retrieved evidence and must not be treated as verified: "
+                + ", ".join(warnings) + "."
+            )
+        if missing_days:
+            final_answer += (
+                "\n\n**Itinerary completeness: PARTIAL.** Missing day sections: "
+                + ", ".join(f"Day {day}" for day in missing_days)
+                + ". The requested itinerary is not complete; retry generation before relying on this plan."
+            )
+        complete = not missing_days
+        return {
+            "verification_warnings": warnings,
+            "itinerary_missing_days": missing_days,
+            "itinerary_complete": complete,
+            "final_answer": final_answer,
+            "agent_statuses": {
+                "verification_agent": {
+                    "status": "success" if complete and not warnings else "partial",
+                    "warnings_count": len(warnings),
+                    "missing_itinerary_days": missing_days,
+                }
+            },
+        }
+    except Exception as exc:
+        preserved_answer = state.get("final_answer", "")
+        preserved_answer += (
+            "\n\n**Final verification unavailable:** A deterministic verification check failed. "
+            "Treat all prices and itinerary completeness as unverified; no booking was made."
         )
-    complete = not missing_days
-    return {
-        "verification_warnings": warnings,
-        "itinerary_missing_days": missing_days,
-        "itinerary_complete": complete,
-        "final_answer": final_answer,
-        "agent_statuses": {
-            "verification_agent": {
-                "status": "success" if complete and not warnings else "partial",
-                "warnings_count": len(warnings),
-                "missing_itinerary_days": missing_days,
-            }
-        },
-    }
+        return {
+            "verification_warnings": ["verification_unavailable"],
+            "itinerary_missing_days": [],
+            "itinerary_complete": False,
+            "final_answer": preserved_answer,
+            "agent_statuses": {
+                "verification_agent": {
+                    "status": "error",
+                    "error": type(exc).__name__,
+                }
+            },
+        }
+
 
 workflow = StateGraph(TravelState)
 workflow.add_node("request_analyzer", request_analyzer)
