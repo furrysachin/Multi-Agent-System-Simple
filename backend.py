@@ -895,8 +895,11 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     }
     for agent, label in stage_names.items():
         content = (
-            label + " will run after specialist agents finish."
-            if agent in {"evidence_analyzer", "budget_agent", "final_agent", "verification_agent"} else label + " started in parallel."
+            label + " will run after specialist agents finish." if agent == "evidence_analyzer" else
+            label + " will run after evidence analysis." if agent == "budget_agent" else
+            label + " will run after budget validation." if agent == "final_agent" else
+            label + " will run after itinerary planning." if agent == "verification_agent" else
+            label + " started in parallel."
         )
         yield {
             "type": "status", "stage": "research", "agent": agent,
