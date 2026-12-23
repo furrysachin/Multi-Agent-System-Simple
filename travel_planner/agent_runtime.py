@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from typing import Any, Callable
 
 def _redact_diagnostic(value: str, limit: int = 1200) -> str:
-    value = re.sub(r"[\r\n\t]+", " ", value).strip()
+    value = re.sub(r"[\t]+", " ", value).strip()
     value = re.sub(
         r"(?i)(api[_ -]?key|authorization|access[_ -]?token|password)(\s*[:=]\s*)[^\s,;]+",
         r"\1\2[REDACTED]", value,
@@ -113,9 +113,32 @@ def safe_agent_node(
         else:
             update = {result_key: result}
         payload = update.get(result_key)
-        if isinstance(payload, dict) and isinstance(payload.get("items"), list) and not payload["items"]:
-            status = {**status, "status": "degraded/no_evidence",
-                      "message": "Worker executed but returned no grounded research items."}
+        status = {**status, "execution_status": "success"}
+        if isinstance(payload, dict) and isinstance(payload.get("items"), list):
+            if not payload["items"]:
+                status = {**status, "status": "degraded/no_evidence",
+                          "research_status": "degraded/no_evidence",
+                          "message": "Worker executed but returned no grounded research items."}
+            else:
+                status = {**status, "research_status": "success"}
+        elif agent_name == "budget_agent":
+            summary = update.get("budget_summary") or {}
+            if not summary.get("complete"):
+                status = {**status, "status": "degraded/no_evidence",
+                          "research_status": "degraded/no_evidence",
+                          "message": "Budget calculation ran, but required sourced cost categories are missing."}
+            else:
+                status = {**status, "research_status": "success"}
+        elif agent_name == "flight_agent":
+            value = str(update.get(result_key, "")).casefold()
+            if any(word in value for word in ("disabled", "skipped", "unavailable", "not configured")):
+                status = {**status, "status": "degraded/no_evidence",
+                          "research_status": "degraded/no_evidence",
+                          "message": "Flight provider did not return ticket fare evidence."}
+            else:
+                status = {**status, "research_status": "success"}
+        else:
+            status = {**status, "research_status": "not_applicable"}
         try:
             get_stream_writer()({"type": "agent_status", "agent": agent_name,
                                  "status": status.get("status", "error"),
@@ -147,6 +170,16 @@ def safe_mapping_agent_node(
             max_attempts=max_attempts,
         )
         update = dict(result) if isinstance(result, dict) else dict(fallback or {})
+        status = {**status, "execution_status": "success", "research_status": "not_applicable"}
+        if agent_name == "grounding_validator":
+            payloads = update.get("validated_research") or {}
+            grounded = sum(
+                len(payload.get("items", []))
+                for payload in payloads.values() if isinstance(payload, dict)
+            )
+            status["grounded_items"] = grounded
+            if grounded == 0:
+                status["research_status"] = "degraded/no_evidence"
         update["agent_statuses"] = {agent_name: status}
         try:
             get_stream_writer()({"type": "agent_status", "agent": agent_name,
