@@ -6,8 +6,16 @@ PRICE_PATTERN = re.compile(r"(?:₹|INR|USD|EUR|¥|£)\s?\d[\d,]*(?:\.\d{1,2})?"
 
 def find_unsupported_prices(answer: str, source_text: str) -> list[str]:
     """Return displayed price strings absent from the collected evidence."""
-    evidence = source_text.casefold()
-    return [match.group(0) for match in PRICE_PATTERN.finditer(answer) if match.group(0).casefold() not in evidence]
+    def normalize(value: str) -> str:
+        text = str(value).casefold().replace("₹", " inr ").replace("$", " usd ")
+        text = text.replace("€", " eur ").replace("£", " gbp ").replace("¥", " jpy ")
+        text = re.sub(r"(?i)\brs\.?\s*", "inr ", text)
+        return re.sub(r"[^a-z0-9.]", "", text)
+    evidence = normalize(source_text)
+    return [
+        match.group(0) for match in PRICE_PATTERN.finditer(answer)
+        if normalize(match.group(0)) not in evidence
+    ]
 
 def validate_sources(sources: list[dict]) -> list[dict]:
     """Keep only URLs with HTTP(S); label all search snippets as research, not inventory."""
