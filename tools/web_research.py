@@ -157,6 +157,7 @@ def fetch(url: str) -> dict:
     if cached is not None:
         return {**cached, "cached": True}
     text = _tavily_extract(url)
+    html = None
     provider = "Tavily Extract" if text else "httpx"
     if not text:
         try:

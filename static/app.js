@@ -665,6 +665,9 @@ async function sendMessage(message) {
   let roadRoute = null;
   let budgetSummary = null;
   let transportCards = [];
+  const progressPanel = document.createElement("div");
+  progressPanel.className = "live-research-progress";
+  assistant.row.append(progressPanel);
 
   try {
     const response = await fetch('/chat/stream', {

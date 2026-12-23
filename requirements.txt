@@ -17,4 +17,6 @@ tavily-python
 certifi
 pytest
 httpx
-ddgs>=9.0.0\ntrafilatura>=2.0.0\nbeautifulsoup4>=4.12.0\n
+ddgs>=9.0.0
+trafilatura>=2.0.0
+beautifulsoup4>=4.12.0

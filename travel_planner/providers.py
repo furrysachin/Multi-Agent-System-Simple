@@ -143,6 +143,8 @@ def search_amadeus_test_fares(origin: str | None, destination: str | None, depar
 
 
 def _apish_get(path: str, params: dict) -> dict:
+    if os.getenv("ENABLE_APISH", "false").lower() != "true":
+        raise RuntimeError("API.SH providers are disabled by default.")
     key = os.getenv("APISH_API_KEY")
     if not key:
         raise RuntimeError("APISH_API_KEY is not configured.")
