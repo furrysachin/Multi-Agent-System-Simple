@@ -4,7 +4,7 @@ from tools import web_research
 def test_tavily_is_preferred_and_keenable_is_not_called(monkeypatch):
     monkeypatch.setattr(
         "tools.tavily_tool.tavily_search",
-        lambda query, max_results=5: "WEB SEARCH RESULTS\\n\\n1. Goa hotel\\nSource: https://example.in/hotel\\nSummary: Goa, India",
+        lambda query, max_results=5: "WEB SEARCH RESULTS\n\n1. Goa hotel\nSource: https://example.in/hotel\nSummary: Goa, India",
     )
     monkeypatch.setattr(
         web_research,
