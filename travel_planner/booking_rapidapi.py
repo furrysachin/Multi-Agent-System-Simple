@@ -12,6 +12,8 @@ from urllib.parse import urlparse
 
 import requests
 
+from travel_planner.destinations import filter_destination_records
+
 HOST = os.getenv("BOOKING_RAPIDAPI_HOST", "booking-com15.p.rapidapi.com")
 BASE_URL = f"https://{HOST}"
 TIMEOUT = (4, 20)
@@ -97,7 +99,7 @@ def search_booking_rapidapi_hotels(
         candidates = [row for row in locations if isinstance(row, dict) and row.get("dest_id") is not None]
         if destination.casefold().find("india") >= 0:
             india = [row for row in candidates if str(row.get("country", "")).casefold() in {"in", "india"}]
-            candidates = india or candidates
+            candidates = india
         city = next((row for row in candidates if str(row.get("search_type", "")).casefold() == "city"), None)
         selected = city or (candidates[0] if candidates else None)
         if not selected:
@@ -118,9 +120,10 @@ def search_booking_rapidapi_hotels(
             "page_number": 1,
         })
         rows = _hotel_rows(search_payload)
+        matching_rows, rejected_destination_records = filter_destination_records(rows, destination)
         nights = (departure - arrival).days
         hotels: list[dict[str, Any]] = []
-        for row in rows[:max(1, min(limit, 12))]:
+        for row in matching_rows[:max(1, min(limit, 12))]:
             prop = _first_dict(row.get("property"), row.get("hotel"), row)
             hotel_id = row.get("hotel_id") or row.get("id") or prop.get("hotel_id") or prop.get("id")
             price_data = _first_dict(row.get("priceBreakdown"), row.get("price_breakdown"))
@@ -187,6 +190,7 @@ def search_booking_rapidapi_hotels(
             "check_in": check_in, "check_out": check_out,
             "adults": adults, "rooms": rooms, "currency": "INR",
             "hotels": hotels,
+            "rejected_destination_records": rejected_destination_records,
             "retrieved_at": datetime.now(timezone.utc).isoformat(),
             "note": "Third-party RapidAPI data. Prices and room availability are date/guest specific and may change; confirm on the provider page. Search results do not create a booking.",
         }
