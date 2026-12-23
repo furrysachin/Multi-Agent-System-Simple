@@ -30,8 +30,15 @@ def test_booking_hotel_provider_resolves_search_and_enriches_results(monkeypatch
                 "hotel_id": 123,
                 "property": {"name": "Test Hotel", "reviewScore": 8.7, "reviewCount": 42},
                 "priceBreakdown": {"grossPrice": {"value": 6000, "currency": "INR"}},
+                "address": "Koregaon Park, Pune, Maharashtra, India",
                 "photoUrls": ["https://images.example/hotel.jpg"],
                 "url": "https://www.booking.com/hotel/in/test.html",
+            }, {
+                "hotel_id": 999,
+                "property": {"name": "Wrong City Hotel"},
+                "priceBreakdown": {"grossPrice": {"value": 4000, "currency": "INR"}},
+                "address": "Chicago, Illinois, USA",
+                "url": "https://www.booking.com/hotel/us/wrong.html",
             }]}}
         if path.endswith("getHotelDetails"):
             return {"status": True, "data": {
@@ -49,6 +56,8 @@ def test_booking_hotel_provider_resolves_search_and_enriches_results(monkeypatch
     )
 
     assert result["status"] == "booking_hotel_results"
+    assert result["rejected_destination_records"] == 1
+    assert len(result["hotels"]) == 1
     hotel = result["hotels"][0]
     assert hotel["name"] == "Test Hotel"
     assert hotel["total_price"] == 6000
@@ -59,3 +68,25 @@ def test_booking_hotel_provider_resolves_search_and_enriches_results(monkeypatch
     assert hotel["booking_url"].startswith("https://www.booking.com/")
     assert hotel["amenities"] == ["WiFi", "Parking"]
     assert len(calls) == 4
+
+
+
+def test_booking_hotel_provider_does_not_fall_back_to_non_india_destination(monkeypatch):
+    monkeypatch.setenv("BOOKING_RAPIDAPI_KEY", "test-key")
+    calls = []
+
+    def fake_request(path, params):
+        calls.append(path)
+        if path.endswith("searchDestination"):
+            return {"status": True, "data": [
+                {"dest_id": "999", "search_type": "city", "name": "Pune", "country": "us"}
+            ]}
+        raise AssertionError("hotel search must not run for a non-India destination match")
+
+    monkeypatch.setattr(booking_rapidapi, "_request", fake_request)
+    result = booking_rapidapi.search_booking_rapidapi_hotels(
+        "Pune, India", "2027-01-05", "2027-01-07", adults=2
+    )
+
+    assert result["status"] == "no_destination_match"
+    assert calls == ["/api/v1/hotels/searchDestination"]
