@@ -727,6 +727,11 @@ async function sendMessage(message) {
             const image = document.createElement('img'); image.src = imageUrl; image.alt = item.name || 'Source photo';
             image.loading = 'lazy'; image.referrerPolicy = 'no-referrer';
             image.onerror = () => image.remove(); itemCard.append(image);
+          } else {
+            const placeholder = document.createElement('span');
+            placeholder.className = 'live-photo-placeholder';
+            placeholder.textContent = 'Photo not provided by source';
+            itemCard.append(placeholder);
           }
           const title = document.createElement('strong'); title.textContent = item.name || item.title || 'Source result';
           const snippet = document.createElement('p'); snippet.textContent = item.evidence_snippet || '';
