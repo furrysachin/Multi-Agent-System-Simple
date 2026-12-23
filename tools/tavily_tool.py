@@ -3,9 +3,11 @@ import re
 from dotenv import load_dotenv
 from tavily import TavilyClient
 
+from travel_planner.destinations import filter_destination_records
+
 load_dotenv()
 
-def tavily_search(query: str, max_results: int = 5) -> str:
+def tavily_search(query: str, max_results: int = 5, destination: str | None = None) -> str:
     """Return clearly attributed web research; this is not live hotel inventory."""
     api_key = os.getenv("TAVILY_API_KEY")
     if not api_key:
@@ -14,9 +16,15 @@ def tavily_search(query: str, max_results: int = 5) -> str:
     client = TavilyClient(api_key=api_key)
     response = client.search(query=query, max_results=max(1, min(max_results, 10)))
     results = response.get("results", [])
+    rejected_destination_records = 0
+    if destination:
+        candidates = [{ "address": " ".join(str(item.get(key) or "") for key in ("title", "url", "content")) } for item in results]
+        accepted, rejected_destination_records = filter_destination_records(candidates, destination)
+        accepted_ids = {id(item) for item in accepted}
+        results = [item for item, candidate in zip(results, candidates) if id(candidate) in accepted_ids]
 
     if not results:
-        return "No web research results were returned. Availability and prices are unverified."
+        return "No destination-verified web research results were returned. Availability and prices are unverified."
 
     formatted = []
     for index, item in enumerate(results, 1):
@@ -34,6 +42,6 @@ def tavily_search(query: str, max_results: int = 5) -> str:
     if not formatted:
         return "No destination-verified web research results were returned. Availability and prices are unverified."
     return (
-        "WEB SEARCH RESULTS ONLY — NOT CONFIRMED HOTEL AVAILABILITY OR PRICES.\n\n"
+        f"WEB SEARCH RESULTS ONLY — NOT CONFIRMED HOTEL AVAILABILITY OR PRICES. Rejected mismatched destination results: {rejected_destination_records}.\\n\\n"
         + "\n\n".join(formatted)
     )
