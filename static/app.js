@@ -185,7 +185,7 @@ function renderHotelCards(container, hotels) {
       placeholder.textContent = 'Photo not provided by source';
       card.append(placeholder);
     }
-    const gallery = Array.isArray(hotel.photo_gallery) ? hotel.photo_gallery.filter((url) => typeof url === 'string' && /^https?:\\/\\//i.test(url)).slice(0, 5) : [];
+    const gallery = Array.isArray(hotel.photo_gallery) ? hotel.photo_gallery.filter((url) => typeof url === 'string' && url.startsWith('https://') || typeof url === 'string' && url.startsWith('http://')).slice(0, 5) : [];
     if (gallery.length > 1) {
       const galleryWrap = document.createElement('div');
       galleryWrap.className = 'hotel-photo-gallery';
