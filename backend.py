@@ -828,6 +828,11 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         elif mode == "updates" and isinstance(chunk, dict):
             completed.update(chunk.keys())
             for node, node_update in chunk.items():
+                # LangGraph may emit a node key with None when that node returns
+                # no state update. Treat it as an empty update, never as a mapping.
+                has_node_update = isinstance(node_update, dict)
+                if not has_node_update:
+                    node_update = {}
                 if node == "free_provider_agent":
                     provider_context = node_update.get("live_provider_context", {})
                 if node == "budget_agent":
@@ -863,7 +868,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                         yield {"type": "token", "content": node_update["final_answer"]}
                 if node in stage_names:
                     agent_status = agent_statuses.get(node, {})
-                    outcome = agent_status.get("status", "completed")
+                    outcome = agent_status.get("status", "completed" if has_node_update else "no_update")
                     message = (stage_names[node] + " completed.") if outcome == "success" else (
                         stage_names[node] + f" ended with {outcome}; continuing with available results."
                     )

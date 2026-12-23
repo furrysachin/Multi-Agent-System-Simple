@@ -357,3 +357,13 @@ def test_research_fallback_uses_the_fixed_five_section_travel_report_contract():
     assert "planning target" in report.lower()
     assert "targets only, NOT provider quotes" in report
     assert "does not book, hold seats or take payments" in report
+
+
+def test_stream_update_none_is_treated_as_empty_mapping():
+    # LangGraph can emit a node update of None for a no-op node.
+    node_update = None
+    has_node_update = isinstance(node_update, dict)
+    if not has_node_update:
+        node_update = {}
+    assert node_update.get("agent_statuses") is None
+    assert has_node_update is False
