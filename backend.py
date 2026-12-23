@@ -648,13 +648,8 @@ FETCHED_AT: {datetime.now().astimezone().isoformat()}
 RECENT CONVERSATION: {recent_history}
 REQUEST ANALYSIS: {compact_writer_input(state.get('request_context', {}), 600)}
 FLIGHT STATUS DATA: {compact_writer_input(state.get('flight_results', ''), 1000)}
-ACCOMMODATION RESEARCH: {compact_writer_input(state.get('accommodation_results', ''), 1200)}
-TRANSPORT RESEARCH: {compact_writer_input(state.get('transport_results', ''), 1200)}
-FOOD / CAFE RESEARCH: {compact_writer_input(state.get('food_results', ''), 700)}
-SIGHTSEEING / ITINERARY RESEARCH: {compact_writer_input(state.get('sightseeing_results', ''), 1200)}
-PHOTO RESEARCH: {compact_writer_input(state.get('photo_results', ''), 900)}
-BUDGET ENGINE: {compact_writer_input(state.get('budget_results', ''), 600)}
-FREE PROVIDER DATA (prioritized, compact provider fields; statuses and limitations retained where possible): {compact_writer_input(state.get('live_provider_context', {}), 3000)}
+VALIDATED STRUCTURED RESEARCH ONLY: {compact_writer_input(state.get('validated_research', {}), 9000)}
+BUDGET ENGINE (sourced validated costs and clearly labelled planning targets): {compact_writer_input(state.get('budget_results', ''), 1200)}
 
 Rules:
 - Use the user's actual origin, destination, dates, party size and budget. Inclusive date range is authoritative: departure through return date counts as calendar days; nights equal the date difference. If a stated duration conflicts with dates, disclose it and use the date range for the day-by-day schedule. Never omit the return date.
