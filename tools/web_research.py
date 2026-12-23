@@ -26,6 +26,7 @@ DEFAULT_TTL = max(6, min(24, int(os.getenv("WEB_RESEARCH_CACHE_TTL_HOURS", "12")
 MAX_SEARCHES = max(4, min(30, int(os.getenv("WEB_RESEARCH_MAX_SEARCHES", "24"))))
 TIMEOUT = httpx.Timeout(18.0, connect=6.0)
 FETCH_TIMEOUT = httpx.Timeout(8.0, connect=3.0)
+IMAGE_TIMEOUT = httpx.Timeout(4.0, connect=2.0)
 NEGATIVE_CACHE_TTL = 45
 _PROVIDER_STATE = threading.local()
 USER_AGENT = os.getenv("TRAVEL_ASSISTANT_USER_AGENT", "WaypointResearch/1.0")
@@ -360,12 +361,12 @@ def extract_images(url: str, html: str | None = None, search_images: list | None
         if image_url and source_url and source_url != image_url:
             candidates.append((image_url, source_url))
     output, seen = [], set()
-    for image_url, credit in candidates[:20]:
+    for image_url, credit in candidates[:3]:
         if image_url in seen:
             continue
         seen.add(image_url)
         try:
-            with httpx.Client(timeout=8, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
+            with httpx.Client(timeout=IMAGE_TIMEOUT, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
                 response = client.head(image_url)
                 size = int(response.headers.get("content-length") or 0)
                 if response.status_code != 200 or size <= 0:
