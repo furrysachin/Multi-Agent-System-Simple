@@ -154,6 +154,20 @@ def extract_provider_cost_lines(provider_context: dict[str, Any]) -> list[CostLi
                 price_keys=("total_price", "total", "price", "lowest_price"),
                 scope="group",
             )
+
+    booking_hotels = provider_context.get("booking_rapidapi_hotels") or {}
+    if booking_hotels.get("status") == "booking_hotel_results":
+        # Booking RapidAPI is queried with explicit dates, adults, room count and
+        # INR. Its normalized total_price is a group total for that exact request.
+        for hotel in booking_hotels.get("hotels") or []:
+            if not isinstance(hotel, dict):
+                continue
+            _append_cost(
+                costs, hotel, category="stay",
+                description=f"Booking.com hotel total — {hotel.get('name') or 'Provider listing'}",
+                price_keys=("total_price",),
+                scope="group",
+            )
     # Provider offers are alternatives, not additive expenses. Keep the
     # cheapest numeric quote per category instead of summing every option.
     best_by_category: dict[str, CostLine] = {}
