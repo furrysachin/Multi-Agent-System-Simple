@@ -435,9 +435,36 @@ def build_validated_report_fallback(state: dict) -> str:
 
     def price(item, field="price_amount"):
         value = item.get(field)
+        if value is None and field == "price_amount":
+            value = item.get("price_text")
         if value is None:
             return "not found - check " + link(item)
         return f"{item.get('currency') or currency} {value:g}" if isinstance(value, (int, float)) else str(value)
+
+    def group_total(item, field="price_amount"):
+        value = item.get(field)
+        if not isinstance(value, (int, float)):
+            return "not found - check " + link(item)
+        scope = item.get("scope")
+        if scope == "per_person":
+            return f"{item.get('currency') or currency} {value * travelers:,.0f} (calculated for {travelers})"
+        if scope in {"group", "total"}:
+            return f"{item.get('currency') or currency} {value:,.0f}"
+        return "not found - check " + link(item)
+
+    def stay_total(item):
+        total = item.get("total_price")
+        if isinstance(total, (int, float)):
+            return f"{item.get('currency') or currency} {total:,.0f}"
+        nightly = item.get("price_per_night")
+        occupancy = str(item.get("occupancy") or "")
+        if (
+            isinstance(nightly, (int, float)) and context.get("nights")
+            and str(travelers) in occupancy and item.get("scope") == "per_night"
+        ):
+            amount = nightly * int(context["nights"])
+            return f"{item.get('currency') or currency} {amount:,.0f} (calculated for {context['nights']} nights)"
+        return "not found - check " + link(item)
 
     lines = [
         f"# {origin} → {destination} | {days} days",
@@ -457,7 +484,8 @@ def build_validated_report_fallback(state: dict) -> str:
                 f"Departure: {item.get('departure_time') or 'not found - check ' + link(item)}",
                 f"Arrival: {item.get('arrival_time') or 'not found - check ' + link(item)}",
                 f"Duration: {item.get('duration') or 'not found - check ' + link(item)}",
-                f"Price: {price(item)} ({item.get('scope') or 'scope not stated'})",
+                f"Price/person: {price(item)} ({item.get('scope') or 'scope not stated'})",
+                f"Group total: {group_total(item)}",
                 f"Source: {link(item)} · {source_note(item)}",
             ]
             lines.extend(["- " + details[0], *["  - " + value for value in details[1:]], photo(item)])
@@ -471,7 +499,7 @@ def build_validated_report_fallback(state: dict) -> str:
             lines.append(
                 f"- **{item.get('name', 'Property')}** · Area: {item.get('area') or 'not found - check ' + link(item)}"
                 f" · Per night: {price(item, 'price_per_night')}"
-                f" · Full stay: {price(item, 'total_price')}"
+                f" · Full stay: {stay_total(item)}"
                 f" · {link(item)} · {source_note(item)}{photo(item)}"
             )
     else:
