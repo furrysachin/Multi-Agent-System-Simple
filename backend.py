@@ -343,6 +343,8 @@ def _extract_structured_entities(agent_name: str, source_items: list[dict]) -> d
         images = page.get("images") or []
         image = images[0] if images else {}
         price_evidence = entity.get("price_evidence") or []
+        if entity.get("price_text") and entity["price_text"] not in price_evidence:
+            price_evidence = [*price_evidence, entity["price_text"]]
         price_amounts = []
         for quote in price_evidence:
             if not isinstance(quote, str):
@@ -354,8 +356,19 @@ def _extract_structured_entities(agent_name: str, source_items: list[dict]) -> d
                     quote, re.I,
                 )
             )
-        if entity.get("price_amount") is not None and not price_amounts:
-            rejected.append({**entity, "rejection_reasons": ["price_evidence_missing"]})
+        numeric_fields = (
+            "price_amount", "price_per_night", "total_price",
+            "price_per_person", "entry_price", "estimated_spend",
+        )
+        numeric_values = [entity.get(field) for field in numeric_fields if entity.get(field) is not None]
+        quoted_values = [float(value) for value in price_amounts if re.fullmatch(r"\d+(?:\.\d+)?", value)]
+        if numeric_values and (
+            not quoted_values or any(
+                not any(abs(float(value) - quoted) < 0.011 for quoted in quoted_values)
+                for value in numeric_values
+            )
+        ):
+            rejected.append({**entity, "rejection_reasons": ["price_evidence_missing_or_mismatched"]})
             continue
         accepted_candidates.append({
             **page, **entity,
@@ -366,6 +379,7 @@ def _extract_structured_entities(agent_name: str, source_items: list[dict]) -> d
             "page_text": page.get("page_text", ""),
             "evidence_snippet": entity.get("evidence_quote", ""),
             "price_amounts": price_amounts,
+            "price_evidence": price_evidence,
             "images": images,
             "image_url": image.get("image_url") if image else None,
             "image_credit": image.get("source_url") if image else None,
