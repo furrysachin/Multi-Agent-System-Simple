@@ -741,11 +741,11 @@ workflow.add_node("stay_agent", safe_agent_node(
     fallback={"items": [], "rejected_items": [], "grounding_validated": True},
 ))
 workflow.add_node("transport_agent", safe_agent_node(
-    "transport_agent", _research_agent("transport"), "transport_results", timeout_seconds=30, max_attempts=2,
+    "transport_agent", _research_agent("transport"), "transport_results", timeout_seconds=45, max_attempts=2,
     fallback={"items": [], "rejected_items": [], "grounding_validated": True},
 ))
 workflow.add_node("food_agent", safe_agent_node(
-    "food_agent", _research_agent("food"), "food_results", timeout_seconds=30, max_attempts=2,
+    "food_agent", _research_agent("food"), "food_results", timeout_seconds=45, max_attempts=2,
     fallback={"items": [], "rejected_items": [], "grounding_validated": True},
 ))
 workflow.add_node("itinerary_agent", safe_agent_node(
