@@ -18,7 +18,7 @@ def test_search_normalizes_source_and_never_claims_live_availability(monkeypatch
         "Tavily": lambda query, limit: [{
             "title": "Sample Goa Hotel",
             "url": "https://example.com/hotel",
-            "content": "Stay from INR 4,500 per night in Goa",
+            "content": "Address: Candolim, North Goa. Stay from INR 4,500 per night in Goa",
             "image_url": "https://example.com/hotel.jpg",
         }]
     })
@@ -26,7 +26,7 @@ def test_search_normalizes_source_and_never_claims_live_availability(monkeypatch
     assert result["status"] == "web_results"
     hotel = result["hotels"][0]
     assert hotel["name"] == "Sample Goa Hotel"
-    assert hotel["price"] == "INR 4,500"
+    assert hotel["price"] == "INR 4,500"\n    assert hotel["location"] == "Candolim, North Goa"
     assert hotel["price_status"] == "snippet_evidence"
     assert hotel["availability_status"] == "not_verified"
     assert hotel["source_url"] == "https://example.com/hotel"
