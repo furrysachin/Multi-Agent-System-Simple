@@ -366,10 +366,10 @@ def _research_agent(name: str):
                     name=title, source_url=url,
                     source_domain=page.get("source_domain") or hit.get("source_domain") or "",
                     fetched_at=page.get("fetched_at") or hit.get("fetched_at") or datetime.now().astimezone().isoformat(),
-                    evidence_snippet=re.sub(r"\\s+", " ", display_text)[:1800],
+                    evidence_snippet=re.sub(r"\s+", " ", display_text)[:1800],
                     page_text=fetched_text[:3500],
                     price_amounts=re.findall(
-                        r"(?:₹|INR\\s?|Rs\\.?\\s?)([\\d,]+(?:\\.\\d{1,2})?)",
+                        r"(?:₹|INR\s?|Rs\.?\s?)([\d,]+(?:\.\d{1,2})?)",
                         fetched_text, re.I,
                     ),
                     images=images[:3], provider=page.get("provider") or hit.get("provider"),
