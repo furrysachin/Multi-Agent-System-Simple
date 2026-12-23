@@ -293,12 +293,12 @@ def test_specialist_fallback_searches_only_missing_food_category():
 def test_missing_itinerary_days_detects_every_omitted_day():
     from travel_planner.quality import missing_itinerary_days
 
-    draft = "## 1. Snapshot\\n\\n### Day 1 — arrival\\nPlan\\n\\n### Day 3 — beaches\\nPlan"
+    draft = "## 1. Snapshot\n\n### Day 1 — arrival\nPlan\n\n### Day 3 — beaches\nPlan"
     assert missing_itinerary_days(draft, 5) == [2, 4, 5]
 
 
 def test_missing_itinerary_days_accepts_complete_five_day_report():
     from travel_planner.quality import missing_itinerary_days
 
-    draft = "\\n".join(f"### Day {day} — date not provided — Goa" for day in range(1, 6))
+    draft = "\n".join(f"### Day {day} — date not provided — Goa" for day in range(1, 6))
     assert missing_itinerary_days(draft, 5) == []
