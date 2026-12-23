@@ -201,3 +201,40 @@ def test_writer_passes_json_mode_response_format_to_freemodel():
     assert response.content == '{"items":[]}'
     assert calls[0]["response_format"] == {"type": "json_object"}
     assert fallback is False and attempts == 1
+
+
+def test_validated_fallback_has_five_sections_and_ignores_unvalidated_provider_data():
+    from travel_planner.quality import build_validated_report_fallback
+    report = build_validated_report_fallback({
+        "request_context": {
+            "origin_city": "Pune", "destination_city": "Goa", "days": 5,
+            "travelers": 2, "budget_amount": 25000, "budget_currency": "INR",
+            "dates": "not supplied",
+        },
+        "validated_research": {
+            "transport_results": {"items": [{
+                "name": "Express Bus", "mode": "bus", "price_amount": 899,
+                "price_text": "INR 899", "price_evidence": ["INR 899"],
+                "scope": "per_person", "currency": "INR",
+                "source_url": "https://source.example/bus",
+                "source_domain": "source.example", "retrieved_at": "2026-12-24T00:00:00Z",
+                "page_text": "Express Bus fare INR 899", "images": [],
+            }]},
+            "accommodation_results": {"items": []},
+            "sightseeing_results": {"items": []},
+            "food_results": {"items": []},
+        },
+        "live_provider_context": {"fake_hotel": "Fake Resort INR 1"},
+        "budget_summary": {"complete": False, "missing_categories": ["stay", "food"]},
+    })
+    headings = [
+        "## 1. Transport", "## 2. Where to stay", "## 3. Day-wise itinerary",
+        "## 4. Restaurant recommendations", "## 5. Complete budget",
+    ]
+    positions = [report.index(heading) for heading in headings]
+    assert positions == sorted(positions)
+    assert "Express Bus" in report
+    assert "INR 899" in report
+    assert "Fake Resort" not in report
+    assert "not found - check" in report
+    assert "What dates are you planning to travel?" in report
