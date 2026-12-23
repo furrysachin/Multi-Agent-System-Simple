@@ -120,8 +120,8 @@ _PRICE_RE = re.compile(r"(?:₹|INR\s?|Rs\.?\s?)([0-9][0-9,]*(?:\.[0-9]{1,2})?)"
 def _extract_location(snippet: str) -> str | None:
     """Extract only an explicitly labelled address/area; never infer from destination."""
     patterns = (
-        r"(?i)\\b(?:address|area|location)\\s*[:：]\\s*([^\\n.;]{5,120})",
-        r"(?i)\\b(?:located|situated)\\s+(?:in|at)\\s+([^\\n.;]{5,100})",
+        r"(?i)\b(?:address|area|location)\s*[:：]\s*([^\n.;]{5,120})",
+        r"(?i)\b(?:located|situated)\s+(?:in|at)\s+([^\n.;]{5,100})",
     )
     for pattern in patterns:
         match = re.search(pattern, snippet)
