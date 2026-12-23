@@ -875,6 +875,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "sightseeing_agent": "Sightseeing research",
         "evidence_analyzer": "Evidence Analyzer (API vs web source reconciliation)",
         "budget_agent": "Budget Validator",
+        "final_agent": "Itinerary Planner / Travel Report",
+        "verification_agent": "Final Verification",
     }
     provider_stage_names = {
         "flight_fares_agent": "Flight fare API",
@@ -894,7 +896,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     for agent, label in stage_names.items():
         content = (
             label + " will run after specialist agents finish."
-            if agent in {"evidence_analyzer", "budget_agent"} else label + " started in parallel."
+            if agent in {"evidence_analyzer", "budget_agent", "final_agent", "verification_agent"} else label + " started in parallel."
         )
         yield {
             "type": "status", "stage": "research", "agent": agent,
@@ -948,7 +950,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     if node_update.get("itinerary_missing_days"):
                         missing = ", ".join(f"Day {day}" for day in node_update["itinerary_missing_days"])
                         yield {"type": "token", "content": "\n\n**Itinerary completeness: PARTIAL.** Missing day sections: " + missing + ". Retry generation before relying on this plan."}
-            required = set(stage_names)
+            required = set(stage_names) - {"final_agent", "verification_agent"}
             if required.issubset(completed):
                 yield {"type": "status", "stage": "writing", "content": "Research complete. Writing and verifying your trip plan…"}
         elif mode == "messages":
