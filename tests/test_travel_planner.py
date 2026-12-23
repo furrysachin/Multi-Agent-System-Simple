@@ -433,7 +433,12 @@ def test_offline_stream_emits_five_report_sections_in_contract_order(monkeypatch
                 payload = {"items": [fixture_item], "search_diagnostics": [], "searches_used": 1}
                 yield ("updates", {node: {key: json.dumps(payload),
                                           "agent_statuses": {node: {"status": "success"}}}})
-            yield ("updates", {"grounding_validator": {"validated_research": {},
+            validated_fixture = {
+                key: {"items": [fixture_item], "rejected_items": [], "grounding_validated": True}
+                for key in ("transport_results", "accommodation_results", "food_results",
+                            "sightseeing_results", "photo_results")
+            }
+            yield ("updates", {"grounding_validator": {"validated_research": validated_fixture,
                                                         "agent_statuses": {"grounding_validator": {"status": "success"}}}})
             budget = {"total_budget": 25000, "currency": "INR", "travelers": 2,
                       "envelopes": {}, "complete": False, "remaining": None}
