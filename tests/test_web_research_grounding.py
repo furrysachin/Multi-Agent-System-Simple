@@ -99,3 +99,32 @@ def test_total_search_failure_reports_every_provider_diagnostic(monkeypatch):
         "Tavily (restricted)", "Tavily (unrestricted)", "DuckDuckGo"
     ]
     assert all("latency_ms" in item and "result_count" in item for item in result["diagnostics"])
+
+
+def test_grounding_uses_fetched_page_text_not_claimed_snippet():
+    item = {
+        "name": "Express Bus", "price_amount": "899",
+        "source_url": "https://example.com/bus",
+        "evidence_snippet": "Express Bus tickets from Pune at INR 899",
+        "page_text": "Express Bus route information. Fare details are not published.",
+    }
+    valid, errors = validate_research_item(item)
+    assert not valid
+    assert "price_not_in_evidence" in errors
+
+
+def test_search_negative_cache_expires_quickly(monkeypatch):
+    from tools import web_research
+    calls = {"count": 0}
+    def no_results(*args, **kwargs):
+        calls["count"] += 1
+        return []
+    monkeypatch.setattr(web_research, "_tavily_search", no_results)
+    monkeypatch.setattr(web_research, "_ddg_search", no_results)
+    monkeypatch.setattr(web_research, "_mcp_search", no_results)
+    query = "negative cache regression 20261224 unique"
+    first = web_research.search(query, trip_id="negative-cache-regression")
+    second = web_research.search(query, trip_id="negative-cache-regression")
+    assert first["status"] == "unavailable"
+    assert second["cached"] is True
+    assert calls["count"] == 3

@@ -77,3 +77,33 @@ def test_safe_mapping_node_returns_fallback_after_failure():
     result = node({})
     assert result["partial"] == "fallback"
     assert result["agent_statuses"]["mapping"]["status"] == "error"
+
+
+def test_safe_agent_node_flattens_worker_state_mapping():
+    node = safe_agent_node(
+        "budget", lambda _state: {"budget_results": "ok", "budget_summary": {"complete": True}},
+        "budget_results", timeout_seconds=1,
+    )
+    result = node({})
+    assert result["budget_results"] == "ok"
+    assert result["budget_summary"] == {"complete": True}
+
+
+def test_zero_item_research_is_degraded_not_success():
+    node = safe_agent_node(
+        "food", lambda _state: {"items": [], "rejected_items": []},
+        "food_results", timeout_seconds=1,
+    )
+    result = node({})
+    assert result["food_results"]["items"] == []
+    assert result["agent_statuses"]["food"]["status"] == "degraded/no_evidence"
+
+
+def test_worker_exception_status_has_safe_traceback_reference():
+    def broken(_state):
+        raise RuntimeError("api_key=do-not-log")
+    result, status = run_agent_safely("sample", broken, {}, timeout_seconds=1, max_attempts=1)
+    assert result is None
+    assert status["error_type"] == "RuntimeError"
+    assert status["traceback_id"]
+    assert "do-not-log" not in status["message"]
