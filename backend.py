@@ -20,7 +20,7 @@ from langgraph.checkpoint.postgres import PostgresSaver
 
 from tools.web_research import search_web_research
 from tools.flight_tool import search_flights, parse_route
-from travel_planner.research import build_research_queries
+from travel_planner.research import build_research_queries, specialist_missing_categories
 from travel_planner.budget import summarize_budget, extract_provider_cost_lines
 from travel_planner.schemas import CostLine
 from travel_planner.quality import validate_sources, find_unsupported_prices, build_evidence_text, compact_evidence, missing_itinerary_days
@@ -281,57 +281,27 @@ def _research_agent(name: str):
             dates=context.get("dates", "not supplied"),
             travelers=context.get("travelers", 1),
         )
+        missing = specialist_missing_categories(
+            name, provider, checkout_date=context.get("checkout_date")
+        )
+        if not missing:
+            provider_labels = {
+                "accommodation": "hotel APIs",
+                "transport": "flight/train/bus APIs",
+                "food": "Google Maps places API",
+                "sightseeing": "places API",
+            }
+            return {
+                f"{name}_results": (
+                    f"Structured {provider_labels.get(name, 'provider APIs')} returned usable "
+                    "results; web fallback skipped to avoid duplicate searches."
+                ),
+                "web_research_statuses": {
+                    name: {"status": "skipped", "provider": provider_labels.get(name, "structured APIs")}
+                },
+            }
 
-        def usable(key, statuses):
-            payload = provider.get(key) or {}
-            return isinstance(payload, dict) and payload.get("status") in statuses
-
-        destination = context.get("destination_city") or "India"
-        origin = context.get("origin_city") or "India"
-        missing = []
-        query = queries[name]
-
-        if name == "accommodation":
-            hotel_ok = any((
-                usable("public_hotel_offers", {"public_hotel_results"}),
-                usable("booking_rapidapi_hotels", {"booking_hotel_results"}),
-                usable("tripadvisor_rapidapi_hotels", {"tripadvisor_hotel_results"}),
-            ))
-            if hotel_ok:
-                result = "Structured hotel API returned usable property offers; web fallback skipped to avoid duplicate searches."
-                return {"accommodation_results": result, "web_research_statuses": {name: {"status": "skipped", "provider": "hotel APIs"}}}
-
-        elif name == "transport":
-            if not usable("public_flight_fares", {"public_fare_results"}):
-                missing.append("India-market flight fares")
-            if not usable("indian_trains", {"schedule_results"}):
-                missing.append("outbound Indian Railways schedules and indicative fares")
-            if context.get("checkout_date") and not usable("indian_return_trains", {"schedule_results"}):
-                missing.append("return Indian Railways schedules and indicative fares")
-            if not usable("busplease_buses", {"bus_results"}):
-                missing.append("outbound intercity bus schedules and provider-listed fares")
-            if context.get("checkout_date") and not usable("busplease_return_buses", {"bus_results"}):
-                missing.append("return intercity bus schedules and provider-listed fares")
-            if not missing:
-                result = "Flight, train and bus APIs returned usable results; web fallback skipped to avoid duplicate searches."
-                return {"transport_results": result, "web_research_statuses": {name: {"status": "skipped", "provider": "transport APIs"}}}
-            query += " Focus only on missing categories: " + ", ".join(missing) + "."
-
-        elif name == "food":
-            missing = [
-                category for category, key in (("restaurants", "restaurants"), ("cafes", "cafes"))
-                if not usable(key, {"place_results"})
-            ]
-            if not missing:
-                result = "Restaurant and cafe APIs returned usable results; web fallback skipped to avoid duplicate searches."
-                return {"food_results": result, "web_research_statuses": {name: {"status": "skipped", "provider": "Google Maps API"}}}
-            query += " Focus only on missing categories: " + ", ".join(missing) + "."
-
-        elif name == "sightseeing":
-            if usable("attractions", {"place_results"}):
-                result = "Attraction API returned usable place results; web fallback skipped to avoid duplicate searches."
-                return {"sightseeing_results": result, "web_research_statuses": {name: {"status": "skipped", "provider": "places API"}}}
-
+        query = queries[name] + " Focus only on missing categories: " + ", ".join(missing) + "."
         result = search_web_research(query, max_results=5, fetch_limit=2)
         return {
             f"{name}_results": result.get("text", "No web research returned."),
@@ -341,6 +311,7 @@ def _research_agent(name: str):
                     "provider": result.get("provider"),
                     "fallback_used": result.get("fallback_used", False),
                     "tavily_error": result.get("tavily_error"),
+                    "missing_api_categories": missing,
                 }
             },
         }
