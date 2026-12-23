@@ -256,7 +256,7 @@ def _research_agent(name: str):
                     "source_domain": page.get("source_domain") or hit.get("source_domain"),
                     "fetched_at": page.get("fetched_at") or hit.get("fetched_at"),
                     "evidence_snippet": evidence[:1800], "page_text": text[:3500],
-                    "price_amounts": re.findall(r"(?:₹|INR\\s?|Rs\\.?\\s?)([\\d,]+(?:\\.\\d{1,2})?)", evidence, re.I),
+                    "price_amounts": re.findall(r"(?:₹|INR\s?|Rs\.?\s?)([\d,]+(?:\.\d{1,2})?)", evidence, re.I),
                     "images": images[:3], "provider": hit.get("provider"),
                 })
                 if len(sources) >= 8:
