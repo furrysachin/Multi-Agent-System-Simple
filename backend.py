@@ -780,6 +780,9 @@ def verification_agent(state: TravelState):
                 evidence += f"\nCalculated budget amount: {context.get('budget_currency') or 'INR'} {amount:,.2f}"
     if context.get("budget_amount") is not None:
         evidence += f"\nUser-stated budget: {context.get('budget_currency') or 'INR'} {context['budget_amount']}"
+    planning_targets = state.get("budget_results")
+    if isinstance(planning_targets, str) and "targets only, NOT provider quotes" in planning_targets:
+        evidence += "\nExplicitly labelled planning targets (not provider prices): " + planning_targets
     warnings = find_unsupported_prices(state.get("final_answer", ""), evidence)
     final_answer = state.get("final_answer", "")
     if warnings:
