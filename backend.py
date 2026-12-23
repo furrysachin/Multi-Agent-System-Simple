@@ -650,12 +650,17 @@ def budget_agent(state: TravelState):
     }
 
 def final_agent(state: TravelState):
+    accepted_research = {
+        key: {"items": payload.get("items", [])}
+        for key, payload in (state.get("validated_research", {}) or {}).items()
+        if isinstance(payload, dict)
+    }
     prompt = f"""
 Build a complete, practical travel plan from the user's request and evidence.
 USER REQUEST: {compact_writer_input(state['user_query'], 1000)}
 FETCHED_AT: {datetime.now().astimezone().isoformat()}
 REQUEST ANALYSIS: {compact_writer_input(state.get('request_context', {}), 600)}
-VALIDATED STRUCTURED RESEARCH ONLY: {compact_writer_input(state.get('validated_research', {}), 9000)}
+VALIDATED STRUCTURED RESEARCH ONLY: {compact_writer_input(accepted_research, 9000)}
 BUDGET ENGINE (sourced validated costs and clearly labelled planning targets): {compact_writer_input(state.get('budget_results', ''), 1200)}
 
 Rules:
@@ -737,7 +742,12 @@ Rules:
 def verification_agent(state: TravelState):
     context = state.get("request_context") or {}
     validated = state.get("validated_research", {}) or {}
-    evidence = evidence_to_text(validated)
+    accepted_page_texts = [
+        item.get("page_text", "")
+        for payload in validated.values() if isinstance(payload, dict)
+        for item in payload.get("items", []) if isinstance(item, dict)
+    ]
+    evidence = evidence_to_text(accepted_page_texts)
     travelers = int(context.get("travelers") or 1)
     nights = context.get("nights")
     for payload in validated.values():
