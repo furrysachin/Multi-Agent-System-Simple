@@ -11,6 +11,7 @@ def test_keenable_search_fetch_normalizes_search_and_fetch(monkeypatch):
             return [
                 {"title": "Official hotel", "url": "https://example.in/hotel", "content": "Property details"},
                 {"title": "Unsafe URL", "url": "javascript:alert(1)", "content": "ignore"},
+                {"title": "Genoa Hotel Italy", "url": "https://example.it/hotel", "content": "Genoa, Italy"},
             ]
 
     class FakeFetch:
