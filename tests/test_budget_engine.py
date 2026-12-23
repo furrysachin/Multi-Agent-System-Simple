@@ -1,11 +1,21 @@
 from travel_planner.grounding import validate_research_item
 from travel_planner.budget_engine import calculate_budget
 
-def test_price_requires_literal_evidence():
-    row = {"name":"Night Express","price_amount":"799","source_url":"https://x.test","evidence_snippet":"Night Express fare ₹799"}
+def test_price_requires_literal_fetched_page_evidence():
+    row = {
+        "name": "Night Express",
+        "price_amount": "799",
+        "source_url": "https://x.test",
+        "evidence_snippet": "Night Express fare ₹799",
+        "page_text": "Night Express fare ₹799 per person",
+    }
     assert validate_research_item(row)[0]
-    row["evidence_snippet"] = "Night Express bus service"
-    assert "price_not_in_evidence" in validate_research_item(row)[1]
+
+    # A search snippet cannot override the contents of the fetched source page.
+    row["page_text"] = "Night Express bus service. Fare details are unavailable."
+    valid, errors = validate_research_item(row)
+    assert not valid
+    assert "price_not_in_evidence" in errors
 
 def test_budget_withholds_remaining_when_category_missing():
     row = {"category":"outbound_transport","amount":500,"scope":"group","source_url":"https://x.test","evidence_snippet":"₹500"}
