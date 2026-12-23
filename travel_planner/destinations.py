@@ -97,7 +97,10 @@ def _has_india_evidence(value: Any, parent_key: str = "") -> bool:
     elif isinstance(value, list):
         return any(_has_india_evidence(item, parent_key) for item in value)
     elif isinstance(value, str):
-        return bool(re.search(r"\bindia\b", value, re.I))
+        return bool(
+            re.search(r"\bindia\b", value, re.I)
+            or re.search(r"https?://[^/\s]+\.in(?:/|\b)", value, re.I)
+        )
     return False
 
 
