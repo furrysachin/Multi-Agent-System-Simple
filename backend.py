@@ -1217,6 +1217,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "transport_agent": "Outbound and return transport research",
         "food_agent": "Food and cafe research",
         "itinerary_agent": "Day-wise itinerary research",
+        "sightseeing_agent": "Attraction and opening-details research",
         "photo_agent": "Photo and image-source research",
         "grounding_validator": "Evidence and grounding validation",
         "budget_agent": "Budget validation",
