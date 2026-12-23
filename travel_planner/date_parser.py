@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 _DATE_PATTERNS = (
     (re.compile(r"\b20\d{2}-\d{1,2}-\d{1,2}\b"), ("%Y-%m-%d",)),
@@ -95,3 +95,17 @@ def extract_city_route(query: str) -> tuple[str, str] | None:
     if any(word in origin.casefold().split() for word in {"plan", "trip", "flights", "travel", "journey"}):
         return None
     return origin, destination
+
+
+
+def derive_checkout_date(departure_date: str | None, trip_days: int | None) -> str | None:
+    """Derive checkout as the last inclusive calendar day (N days = N-1 nights)."""
+    if not departure_date or trip_days is None:
+        return None
+    try:
+        days = int(trip_days)
+        if not 1 <= days <= 30:
+            return None
+        return (date.fromisoformat(departure_date) + timedelta(days=days - 1)).isoformat()
+    except (TypeError, ValueError):
+        return None
