@@ -179,3 +179,17 @@ def test_goa_flight_search_falls_back_to_goa_mopa_airport(monkeypatch):
     assert result["searched_destination"] == "GOX"
     assert result["api_calls"] == 2
     assert result["credits_used"] == 3
+
+
+def test_india_destination_requires_country_or_indian_domain_evidence():
+    from travel_planner.destinations import destination_identity_matches
+
+    assert destination_identity_matches(
+        {"name": "Pune Hotel", "country_code": "IN"}, "Pune, India"
+    )
+    assert destination_identity_matches(
+        {"name": "Pune Hotel", "url": "https://example.in/hotel"}, "Pune, India"
+    )
+    assert not destination_identity_matches(
+        {"name": "Pune Hotel", "country": "USA"}, "Pune, India"
+    )
