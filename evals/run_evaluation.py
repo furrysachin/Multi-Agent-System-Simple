@@ -25,7 +25,7 @@ def main():
     ]
     errors = validate_golden_dataset(rows)
     if errors:
-        raise SystemExit("Golden dataset validation failed:\\n- " + "\\n- ".join(errors))
+        raise SystemExit("Golden dataset validation failed:\n- " + "\n- ".join(errors))
 
     required_intents = {
         "travel_plan", "flight_search", "hotel_discovery", "train_search",
