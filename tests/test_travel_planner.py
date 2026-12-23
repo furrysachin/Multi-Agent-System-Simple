@@ -689,3 +689,38 @@ def test_budget_agent_consumes_only_validated_sourced_cost_rows_and_nights():
     assert summary["complete"] is True
     assert summary["verified_group_total"] == 10900
     assert summary["remaining"] == 14100
+
+
+def test_research_agent_parallel_fetch_deadline_cancels_pending_pages(monkeypatch):
+    from concurrent.futures import Future
+    import backend
+
+    class PendingPool:
+        def __init__(self):
+            self.futures = []
+        def submit(self, fn, url):
+            future = Future()
+            self.futures.append(future)
+            return future
+
+    pool = PendingPool()
+    monkeypatch.setattr(backend, "_PAGE_FETCH_POOL", pool)
+    monkeypatch.setattr(backend, "wait", lambda futures, timeout: (set(), set(futures)))
+    monkeypatch.setattr(backend, "web_search", lambda *args, **kwargs: {
+        "status": "ok",
+        "results": [
+            {"title": f"Source {index}", "url": f"https://slow.example/{index}", "content": "snippet"}
+            for index in range(5)
+        ],
+        "providers_attempted": ["Tavily"], "diagnostics": [], "searches_used": 1,
+    })
+    monkeypatch.setattr(
+        backend, "_extract_structured_entities",
+        lambda name, sources: {"items": [], "rejected_items": [], "agent": name},
+    )
+    backend._research_agent("food")({
+        "user_query": "Pune to Goa",
+        "request_context": {"origin_city": "Pune", "destination_city": "Goa", "travelers": 2},
+    })
+    assert len(pool.futures) == 3
+    assert all(future.cancelled() for future in pool.futures)
