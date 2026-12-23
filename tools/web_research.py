@@ -23,7 +23,7 @@ _TRIP_SEARCHES = contextvars.ContextVar("trip_web_searches", default=0)
 _TRIP_COUNTS: dict[str, int] = {}
 _COUNT_LOCK = threading.Lock()
 DEFAULT_TTL = max(6, min(24, int(os.getenv("WEB_RESEARCH_CACHE_TTL_HOURS", "12")))) * 3600
-MAX_SEARCHES = max(4, min(30, int(os.getenv("WEB_RESEARCH_MAX_SEARCHES", "16"))))
+MAX_SEARCHES = max(4, min(30, int(os.getenv("WEB_RESEARCH_MAX_SEARCHES", "24"))))
 TIMEOUT = httpx.Timeout(18.0, connect=6.0)
 FETCH_TIMEOUT = httpx.Timeout(8.0, connect=3.0)
 NEGATIVE_CACHE_TTL = 45
@@ -126,7 +126,7 @@ def _ddg_search(query: str, max_results: int):
              "provider": "DuckDuckGo", "fetched_at": _now()}
             for row in results if row.get("href")]
 
-def _mcp_call(tool_name: str, arguments: dict) -> str | None:
+def _mcp_call(tool_name: str, arguments: dict, timeout=TIMEOUT) -> str | None:
     """Optional Streamable-HTTP adapter for a separately hosted DuckDuckGo MCP server."""
     endpoint = os.getenv("WEB_MCP_URL", "").strip()
     if not endpoint:
@@ -148,7 +148,7 @@ def _mcp_call(tool_name: str, arguments: dict) -> str | None:
         except ValueError:
             return None
     try:
-        with httpx.Client(timeout=TIMEOUT, follow_redirects=True) as client:
+        with httpx.Client(timeout=timeout, follow_redirects=True) as client:
             init = client.post(endpoint, headers=headers, json={
                 "jsonrpc": "2.0", "id": 1, "method": "initialize",
                 "params": {"protocolVersion": "2025-03-26", "capabilities": {},
@@ -282,7 +282,7 @@ def fetch(url: str) -> dict:
     text = _tavily_extract(url)
     provider = "Tavily Extract" if text else "httpx"
     if not text:
-        text = _mcp_call("fetch_content", {"url": url})
+        text = _mcp_call("fetch_content", {"url": url}, timeout=FETCH_TIMEOUT)
         if text:
             provider = "DuckDuckGo MCP"
     html = None
