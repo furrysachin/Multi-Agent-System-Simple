@@ -596,16 +596,22 @@ def test_full_offline_langgraph_run_uses_fixtures_and_emits_five_sections(monkey
     monkeypatch.setattr(backend, "_travel_graph", None)
     monkeypatch.setattr(backend, "_pool", None)
 
-    page_text = "Goa Guide: Express Bus, Casa Stay, Green Cafe and Fort Museum are listed in this guide."
+    import json
+    from pathlib import Path
+    cassette = json.loads(
+        (Path(__file__).parents[1] / "evals" / "fixtures" / "web_cassette.json")
+        .read_text(encoding="utf-8")
+    )
+    page_text = cassette["fetch"]["text"]
     source = {
-        "name": "Goa Guide", "source_url": "https://fixture.example/goa",
-        "source_domain": "fixture.example", "fetched_at": "2026-12-24T00:00:00Z",
+        "name": "fixture", "source_url": cassette["fetch"]["url"],
+        "source_domain": "example.test", "fetched_at": cassette["fetch"]["fetched_at"],
         "evidence_snippet": page_text, "page_text": page_text,
         "price_amounts": [], "images": [], "provider": "Recorded fixture",
     }
     monkeypatch.setattr(backend, "web_search", lambda *args, **kwargs: {
         "status": "ok", "results": [{
-            "title": "Goa Guide", "url": source["source_url"],
+            "title": "Fixture provider result", "url": source["source_url"],
             "content": page_text, "raw_content": page_text,
             "source_domain": "fixture.example", "provider": "Recorded fixture",
         }],
