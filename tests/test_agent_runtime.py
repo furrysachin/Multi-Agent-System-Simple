@@ -107,3 +107,28 @@ def test_worker_exception_status_has_safe_traceback_reference():
     assert status["error_type"] == "RuntimeError"
     assert status["traceback_id"]
     assert "do-not-log" not in status["message"]
+
+
+def test_disabled_flight_provider_is_not_reported_as_research_success():
+    node = safe_agent_node(
+        "flight_agent",
+        lambda _state: {"flight_results": "Flight provider disabled by default."},
+        "flight_results", timeout_seconds=1,
+    )
+    result = node({})
+    status = result["agent_statuses"]["flight_agent"]
+    assert status["execution_status"] == "success"
+    assert status["research_status"] == "degraded/no_evidence"
+    assert status["status"] == "degraded/no_evidence"
+
+
+def test_incomplete_budget_is_execution_success_but_research_degraded():
+    node = safe_agent_node(
+        "budget_agent",
+        lambda _state: {"budget_results": "Incomplete", "budget_summary": {"complete": False}},
+        "budget_results", timeout_seconds=1,
+    )
+    result = node({})
+    status = result["agent_statuses"]["budget_agent"]
+    assert status["execution_status"] == "success"
+    assert status["research_status"] == "degraded/no_evidence"
