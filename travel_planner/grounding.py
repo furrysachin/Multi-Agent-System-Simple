@@ -51,7 +51,8 @@ def validate_research_item(item: dict, fetched_text: str = "") -> tuple[bool, li
     currency_symbols = {"INR": "₹", "USD": "$", "EUR": "€", "GBP": "£", "JPY": "¥"}
     if item.get("price_amount") is not None or item.get("price_amounts"):
         symbol = currency_symbols.get(currency)
-        if currency and currency not in evidence.upper() and (not symbol or symbol not in evidence):
+        inr_rupee_text = currency == "INR" and bool(re.search(r"(?i)\bRs\.?\s*\d", evidence))
+        if currency and currency not in evidence.upper() and not inr_rupee_text and (not symbol or symbol not in evidence):
             errors.append("currency_not_in_evidence")
     scope = str(item.get("scope") or "unknown").casefold()
     scope_evidence = evidence.casefold()
