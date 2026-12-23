@@ -669,7 +669,7 @@ def test_budget_agent_consumes_only_validated_sourced_cost_rows_and_nights():
         ("outbound_transport", 1000, "per_person"),
         ("return_transport", 1000, "per_person"),
         ("stay", 1500, "per_night"),
-        ("food", 300, "per_person"),
+        ("food", 600, "group"),
         ("local_transport", 100, "group"),
         ("sightseeing", 200, "group"),
     ]
