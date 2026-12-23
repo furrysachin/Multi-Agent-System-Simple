@@ -39,12 +39,12 @@ def _format_keenable(payload: dict[str, Any]) -> str:
     return "\n\n".join(blocks)
 
 
-def search_web_research(query: str, max_results: int = 5, fetch_limit: int = 2) -> dict[str, Any]:
+def search_web_research(query: str, max_results: int = 5, fetch_limit: int = 2, destination: str | None = None) -> dict[str, Any]:
     """Try Tavily first; use Keenable Search + Fetch only when Tavily is unavailable/empty."""
     tavily_error = None
     try:
         from tools.tavily_tool import tavily_search
-        tavily_text = tavily_search(query, max_results=max_results)
+        tavily_text = tavily_search(query, max_results=max_results, destination=destination)
         if _has_tavily_sources(tavily_text):
             return {
                 "status": "web_results",
@@ -57,7 +57,7 @@ def search_web_research(query: str, max_results: int = 5, fetch_limit: int = 2) 
         tavily_error = type(exc).__name__
 
     keenable = keenable_search_fetch(
-        query, max_results=max_results, fetch_limit=fetch_limit
+        query, max_results=max_results, fetch_limit=fetch_limit, destination=destination
     )
     if keenable.get("status") == "web_results":
         return {
