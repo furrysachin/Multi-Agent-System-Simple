@@ -29,7 +29,7 @@ def main():
 
     required_intents = {
         "travel_plan", "flight_search", "hotel_discovery", "train_search",
-        "bus_search", "web_fallback", "security", "all_providers_degraded",
+        "bus_search", "web_fallback", "security_refusal", "prompt_injection", "all_providers_degraded",
     }
     actual_intents = {row["intent"] for row in rows}
     missing_intents = sorted(required_intents - actual_intents)
