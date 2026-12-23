@@ -20,7 +20,7 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.postgres import PostgresSaver
 
 from tools.web_research import search_web_research
-from tools.flight_tool import search_flights, parse_route
+from tools.flight_tool import parse_route
 from travel_planner.research import build_research_queries, specialist_missing_categories
 from travel_planner.budget import summarize_budget, extract_provider_cost_lines
 from travel_planner.schemas import CostLine
@@ -128,9 +128,6 @@ def request_analyzer(state: TravelState):
         "request_context": context,
         "agent_statuses": {"request_analyzer": {"status": "success"}},
     }
-
-def flight_agent(state: TravelState):
-    return {"flight_results": search_flights(state["user_query"])}
 
 def free_provider_agent(state: TravelState):
     """Collect best-effort weather, fares, hotel offers, train schedules, local places, route estimates and optional Amadeus TEST offers."""
@@ -319,6 +316,46 @@ def _research_agent(name: str):
             },
         }
     return run
+
+
+def web_research_agent(state: TravelState):
+    """Run only the missing web-research domains concurrently in one graph node."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    domains = ("accommodation", "transport", "food", "sightseeing")
+    results = {}
+    statuses = {}
+    with ThreadPoolExecutor(max_workers=len(domains), thread_name_prefix="travel-web") as pool:
+        futures = {
+            pool.submit(_research_agent(domain), state): domain
+            for domain in domains
+        }
+        for future in as_completed(futures):
+            domain = futures[future]
+            try:
+                update = future.result()
+            except Exception as exc:
+                update = {
+                    f"{domain}_results": f"{domain.title()} research unavailable; no details were verified.",
+                    "web_research_statuses": {
+                        domain: {"status": "unavailable", "error": type(exc).__name__}
+                    },
+                }
+            results.update({key: value for key, value in update.items() if key != "web_research_statuses"})
+            statuses.update(update.get("web_research_statuses") or {})
+    return {
+        **results,
+        "web_research_statuses": statuses,
+        "agent_statuses": {
+            "web_research_agent": {
+                "status": "success" if any(
+                    item.get("status") in {"web_results", "skipped"}
+                    for item in statuses.values()
+                ) else "partial",
+                "domains_completed": list(statuses),
+            }
+        },
+    }
 
 
 def evidence_analyzer(state: TravelState):
@@ -702,30 +739,18 @@ def verification_agent(state: TravelState):
 
 workflow = StateGraph(TravelState)
 workflow.add_node("request_analyzer", request_analyzer)
-# Independent research workers run concurrently with bounded retries and deadlines.
-workflow.add_node("flight_agent", safe_agent_node(
-    "flight_agent", flight_agent, "flight_results", timeout_seconds=25, max_attempts=2,
-    fallback="[Flight research unavailable; no fare or seat availability verified.]",
-))
+# Keep the graph lean: one structured-provider coordinator and one
+# concurrent web researcher for only the evidence categories still missing.
 workflow.add_node("free_provider_agent", safe_agent_node(
-    "free_provider_agent", free_provider_agent, "live_provider_context", timeout_seconds=65, max_attempts=2,
+    "free_provider_agent", free_provider_agent, "live_provider_context", timeout_seconds=65, max_attempts=1,
     fallback={"status": "unavailable", "reason": "Provider research timed out or failed."},
 ))
-workflow.add_node("accommodation_agent", safe_agent_node(
-    "accommodation_agent", _research_agent("accommodation"), "accommodation_results", timeout_seconds=30, max_attempts=2,
-    fallback="[Accommodation research unavailable; live rooms and prices are not verified.]",
-))
-workflow.add_node("transport_agent", safe_agent_node(
-    "transport_agent", _research_agent("transport"), "transport_results", timeout_seconds=30, max_attempts=2,
-    fallback="[Transport research unavailable; schedules and fares are not verified.]",
-))
-workflow.add_node("food_agent", safe_agent_node(
-    "food_agent", _research_agent("food"), "food_results", timeout_seconds=30, max_attempts=2,
-    fallback="[Food research unavailable; venue details are not verified.]",
-))
-workflow.add_node("sightseeing_agent", safe_agent_node(
-    "sightseeing_agent", _research_agent("sightseeing"), "sightseeing_results", timeout_seconds=30, max_attempts=2,
-    fallback="[Sightseeing research unavailable; hours and ticket prices are not verified.]",
+workflow.add_node("web_research_agent", safe_agent_node(
+    "web_research_agent", web_research_agent, "web_research_results", timeout_seconds=55, max_attempts=1,
+    fallback={"web_research_statuses": {
+        domain: {"status": "unavailable", "reason": "Web research deadline exceeded."}
+        for domain in ("accommodation", "transport", "food", "sightseeing")
+    }},
 ))
 workflow.add_node("evidence_analyzer", safe_agent_node(
     "evidence_analyzer", evidence_analyzer, "evidence_summary", timeout_seconds=5, max_attempts=1,
@@ -742,15 +767,9 @@ workflow.add_node("verification_agent", verification_agent)
 workflow.add_edge(START, "request_analyzer")
 # First collect structured APIs in parallel. Specialist web agents then inspect
 # those results and search only for categories without usable API evidence.
-workflow.add_edge("request_analyzer", "flight_agent")
 workflow.add_edge("request_analyzer", "free_provider_agent")
-api_fan_in = ["flight_agent", "free_provider_agent"]
-for specialist in ["accommodation_agent", "transport_agent", "food_agent", "sightseeing_agent"]:
-    workflow.add_edge(api_fan_in, specialist)
-research_fan_in = [
-    "flight_agent", "free_provider_agent", "accommodation_agent", "transport_agent",
-    "food_agent", "sightseeing_agent",
-]
+workflow.add_edge("free_provider_agent", "web_research_agent")
+research_fan_in = ["free_provider_agent", "web_research_agent"]
 workflow.add_edge(research_fan_in, "evidence_analyzer")
 workflow.add_edge("evidence_analyzer", "budget_agent")
 workflow.add_edge("budget_agent", "final_agent")
@@ -969,36 +988,16 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     yield {"type": "status", "stage": "analysis", "content": "Understanding your route, dates, group size and budget…"}
     completed = set()
     agent_statuses: dict = {}
+    streamed_final_text = ""
     stage_names = {
         "request_analyzer": "Request analyzer",
-        "flight_agent": "Flight status research",
-        "free_provider_agent": "API provider coordinator",
-        "accommodation_agent": "Accommodation research",
-        "transport_agent": "Outbound and return transport research",
-        "food_agent": "Food and cafe research",
-        "sightseeing_agent": "Sightseeing research",
-        "evidence_analyzer": "Evidence Analyzer (API vs web source reconciliation)",
+        "free_provider_agent": "Structured travel data lookup",
+        "web_research_agent": "Missing-source web research",
+        "evidence_analyzer": "Evidence validation",
+
         "budget_agent": "Budget Validator",
         "final_agent": "Itinerary Planner / Travel Report",
         "verification_agent": "Final Verification",
-    }
-    provider_stage_names = {
-        "flight_fares_agent": "Flight fare API",
-        "hotel_api_agent": "Hotel offers API",
-        "booking_rapidapi_hotel_agent": "Booking RapidAPI hotel API",
-        "tripadvisor_rapidapi_hotel_agent": "Tripadvisor RapidAPI hotel API",
-        "train_api_agent": "Indian outbound train API",
-        "return_train_api_agent": "Indian return train API",
-        "bus_api_agent": "BusPlease API",
-        "bus_outbound_agent": "Outbound BusPlease API",
-        "bus_return_agent": "Return BusPlease API",
-        "food_places_agent": "Restaurant and cafe places API",
-        "sightseeing_places_agent": "Sightseeing places API",
-        "weather_agent": "Weather API",
-        "route_api_agent": "Maps and route API",
-        "amadeus_test_flight_agent": "Amadeus TEST flight offers",
-        "amadeus_test_hotel_agent": "Amadeus TEST hotel offers",
-        "opentripmap_places_agent": "OpenTripMap POI discovery",
     }
     for agent, label in stage_names.items():
         content = (
@@ -1011,11 +1010,6 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         yield {
             "type": "status", "stage": "research", "agent": agent,
             "status": "queued", "content": content,
-        }
-    for agent, label in provider_stage_names.items():
-        yield {
-            "type": "status", "stage": "research", "agent": agent,
-            "status": "queued", "content": label + " waiting for provider lookup.",
         }
     for mode, chunk in travel_graph.stream(_initial_state(user_input), config=config, stream_mode=["messages", "updates", "tasks"]):
         if mode == "tasks" and isinstance(chunk, dict):
@@ -1057,15 +1051,6 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                 if node == "free_provider_agent":
                     provider_context = node_update.get("live_provider_context", {})
                 agent_statuses.update(node_update.get("agent_statuses") or {})
-                if node == "free_provider_agent":
-                    for provider_agent, label in provider_stage_names.items():
-                        outcome = agent_statuses.get(provider_agent, {}).get("status", "unavailable")
-                        yield {
-                            "type": "status", "stage": "research", "agent": provider_agent,
-                            "status": outcome,
-                            "content": label + (" completed." if outcome == "success" else
-                                                f" ended with {outcome}; continuing with other sources."),
-                        }
                 if node == "final_agent":
                     llm_usage = node_update.get("llm_usage", {})
                     llm_calls = node_update.get("llm_calls", 0)
@@ -1089,11 +1074,27 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
             required = set(stage_names) - {"final_agent", "verification_agent"}
             if required.issubset(completed):
                 yield {"type": "status", "stage": "writing", "content": "Research complete. Writing and verifying your trip plan…"}
+        elif mode == "updates" and isinstance(chunk, dict):
+            # Some compatible gateways return a complete response without emitting
+            # token callbacks. Always forward the final node's answer from state.
+            for node in ("final_agent", "verification_agent"):
+                node_update = chunk.get(node)
+                final_text = node_update.get("final_answer") if isinstance(node_update, dict) else None
+                if isinstance(final_text, str) and final_text:
+                    if not streamed_final_text:
+                        streamed_final_text = final_text
+                        yield {"type": "token", "content": final_text}
+                    elif final_text.startswith(streamed_final_text):
+                        delta = final_text[len(streamed_final_text):]
+                        if delta:
+                            streamed_final_text = final_text
+                            yield {"type": "token", "content": delta}
         elif mode == "messages":
             message, metadata = chunk
             if metadata.get("langgraph_node") == "final_agent":
                 token = getattr(message, "content", "")
                 if isinstance(token, str) and token:
+                    streamed_final_text += token
                     yield {"type": "token", "content": token}
     provider_usage = summarize_provider_usage(provider_context)
     yield {
