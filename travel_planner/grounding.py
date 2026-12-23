@@ -15,12 +15,13 @@ def validate_research_item(item: dict, fetched_text: str = "") -> tuple[bool, li
         errors.append("name_not_in_evidence")
     if not url or urlparse(url).scheme not in {"http", "https"}:
         errors.append("source_url_missing")
-    amount = item.get("price_amount")
-    if amount is not None:
+    amounts = item.get("price_amounts") or ([item.get("price_amount")] if item.get("price_amount") is not None else [])
+    normalized = re.sub(r"[, ]", "", evidence)
+    for amount in amounts:
         literal = str(amount).replace(",", "")
-        normalized = re.sub(r"[, ]", "", evidence)
         if literal not in normalized:
             errors.append("price_not_in_evidence")
+            break
     return not errors, errors
 
 def validate_research_payload(payload: dict) -> dict:

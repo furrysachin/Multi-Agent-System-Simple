@@ -156,7 +156,7 @@ def _mcp_call(tool_name: str, arguments: dict) -> str | None:
             if not isinstance(result, dict) or result.get("error"):
                 return None
             content = (result.get("result") or {}).get("content") or []
-            return "\\n".join(str(block.get("text", "")) for block in content if isinstance(block, dict))
+            return "\n".join(str(block.get("text", "")) for block in content if isinstance(block, dict))
     except httpx.HTTPError:
         return None
 
@@ -165,7 +165,7 @@ def _mcp_search(query: str, max_results: int):
     if not text:
         return []
     rows = []
-    for match in re.finditer(r"(?im)(?:URL|Link):\\s*(https?://[^\\s)]+)", text):
+    for match in re.finditer(r"(?im)(?:URL|Link):\s*(https?://[^\s)]+)", text):
         url = match.group(1).rstrip(".,)")
         rows.append({"title": urlparse(url).netloc, "url": url, "content": text[:1200],
                      "source_domain": urlparse(url).netloc, "provider": "DuckDuckGo MCP",

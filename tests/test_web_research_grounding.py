@@ -34,3 +34,13 @@ def test_budget_only_counts_sourced_comparable_lines():
     assert result["estimated_total"] == 4300
     assert result["remaining_buffer"] == 5700
     assert result["complete"]
+
+def test_search_falls_back_to_keyless_provider(monkeypatch):
+    from tools import web_research
+    monkeypatch.setattr(web_research, "_tavily_search", lambda *args, **kwargs: None)
+    monkeypatch.setattr(web_research, "_ddg_search", lambda query, limit: [
+        {"title":"Fallback page", "url":"https://fallback.test/page", "content":"fallback"}
+    ])
+    result = web_research.search("unique fallback chain test 20261224", trip_id="fallback-test")
+    assert result["status"] == "ok"
+    assert result["results"][0]["provider"] == "DuckDuckGo"
