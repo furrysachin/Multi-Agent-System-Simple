@@ -141,6 +141,16 @@ Total group budget ₹50,000. Include outbound and return
 transport, hotel, local travel, food, cafes and sightseeing.
 ```
 
+## Live Keenable smoke test
+
+After installing requirements, run the optional live Search + Fetch check:
+
+```powershell
+python -m evals.live_provider_smoke
+```
+
+It makes one small public-tier Keenable search and fetch request, prints only status/counts/source URLs, and never prints credentials or full page contents. Keyless access is rate-limited per IP; set `KEENABLE_API_KEY` in your local `.env` only if you need higher limits. This live check is intentionally not part of CI so temporary external outages do not make deterministic tests flaky.
+
 ## BusPlease live bus search
 
 The project uses BusPlease's public remote MCP connector at https://busplease.com/api/mcp. It requires **no API key, username or password** and is called server-side using Streamable HTTP MCP. The read-only search_buses tool returns provider-listed departures, operator, bus type, departure/arrival times, fare per seat, seats left, boarding information and a seat/booking link. The app never books, holds seats or takes payment; users recheck availability and complete booking on BusPlease. The provider asks clients not to bulk-copy timetables and rate-limits to 60 requests/minute per network address. See https://busplease.com/developers.
