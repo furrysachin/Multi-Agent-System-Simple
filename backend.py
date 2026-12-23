@@ -1347,16 +1347,22 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "latency_ms": round((time.perf_counter() - started_at) * 1000, 1),
         "sources": sorted(set(web_sources)),
         "research_diagnostics": research_diagnostics,
-        "grounded_items": sum(len(p.get("items", [])) for p in research_payloads.values()),
-        "rejected_items": sum(len(p.get("rejected_items", [])) for p in research_payloads.values()),
+        "grounded_items": sum(
+            len(payload.get("items", [])) for payload in validated_research.values()
+            if isinstance(payload, dict)
+        ),
+        "rejected_items": sum(
+            len(payload.get("rejected_items", [])) for payload in validated_research.values()
+            if isinstance(payload, dict)
+        ),
         "image_validity": {
             "validated_images": sum(
                 len(item.get("images", []))
-                for payload in research_payloads.values()
+                for payload in validated_research.values() if isinstance(payload, dict)
                 for item in payload.get("items", [])
             ),
             "items_with_images": sum(
-                1 for payload in research_payloads.values()
+                1 for payload in validated_research.values() if isinstance(payload, dict)
                 for item in payload.get("items", []) if item.get("images")
             ),
         },
