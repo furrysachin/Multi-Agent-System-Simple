@@ -232,34 +232,57 @@ def _render_research_item(item: dict) -> str:
 
 
 def build_research_fallback(state: dict) -> str:
-    """Deterministic five-section fallback with no invented prices or entities."""
+    """Deterministic five-section fallback; preserve legacy evidence without inventing facts."""
     import json
     from datetime import datetime, timezone
 
     context = state.get("request_context") or {}
     origin = context.get("origin_city") or context.get("origin_iata") or "Origin not identified"
     destination = context.get("destination_city") or context.get("destination_iata") or "Destination not identified"
-    travelers = context.get("travelers") or 1
     days = context.get("days")
     nights = context.get("nights")
+    travelers = context.get("travelers") or 1
     budget = context.get("budget_amount")
     currency = context.get("budget_currency") or "INR"
-    dates = context.get("dates") or "dates not supplied"
+    dates = context.get("dates") or "Not provided"
     fetched_at = datetime.now(timezone.utc).astimezone().isoformat()
+    duration = f"{days} days" if isinstance(days, int) else "Duration not confirmed"
+    if isinstance(days, int) and isinstance(nights, int):
+        duration += f" / {nights} nights"
+    budget_text = f"{currency} {budget:,.0f}" if isinstance(budget, (int, float)) else "Not provided"
+    provider_context = state.get("live_provider_context") or {}
 
-    def items_for(key):
+    def normalize_legacy(item):
+        url = item.get("source_url") or item.get("url")
+        title = item.get("name") or item.get("title") or "Research result"
+        return {**item, "name": title, "source_url": url,
+                "source_domain": item.get("source_domain") or (url.split("/")[2] if isinstance(url, str) and url.startswith(("https://", "http://")) else "source site"),
+                "fetched_at": item.get("fetched_at") or fetched_at,
+                "evidence_snippet": item.get("evidence_snippet") or item.get("summary") or item.get("snippet") or ""}
+
+    def items_for(key, legacy=False):
         raw = state.get(key) or ""
         try:
             payload = json.loads(raw) if isinstance(raw, str) else raw
         except (TypeError, ValueError):
-            return []
-        return payload.get("items", []) if isinstance(payload, dict) else []
+            payload = None
+        if isinstance(payload, dict) and isinstance(payload.get("items"), list):
+            return [normalize_legacy(item) for item in payload["items"] if isinstance(item, dict)]
+        if legacy and isinstance(raw, str):
+            return [normalize_legacy(item) for item in _tavily_items(raw)]
+        return []
 
-    transport = items_for("transport_results")
-    stays = items_for("accommodation_results")
-    food = items_for("food_results")
-    sights = items_for("sightseeing_results")
-    photos = items_for("photo_results")
+    transport = items_for("transport_results", True)
+    stays = items_for("accommodation_results", True) or [
+        normalize_legacy(item) for item in (_provider_places(provider_context, "hotels") or _hotel_research_items(state.get("accommodation_results")))
+    ]
+    food = items_for("food_results", True) or [
+        normalize_legacy(item) for item in (_provider_places(provider_context, "restaurants") + _provider_places(provider_context, "cafes"))
+    ]
+    sights = items_for("sightseeing_results", True) or [
+        normalize_legacy(item) for item in _provider_places(provider_context, "attractions")
+    ]
+    photos = items_for("photo_results", True)
 
     def source_line(item):
         name = item.get("name") or item.get("title") or "Source page"
@@ -268,42 +291,67 @@ def build_research_fallback(state: dict) -> str:
         when = item.get("fetched_at") or fetched_at
         snippet = compact_writer_input(item.get("evidence_snippet", ""), 260)
         link = f"[{domain}]({url})" if isinstance(url, str) and url.startswith(("https://", "http://")) else "source link not found"
-        return f"- **{name}** — {link}; fetched at {when}. Evidence: {snippet or 'No readable snippet.'}"
+        return f"- **{name}** — {link}; listed on {domain} at {when}. Evidence: {snippet or 'No readable snippet.'}"
 
     lines = [
-        f"Planning {origin} ↔ {destination} for {travelers} traveller(s), {days or 'unspecified'} days; {dates}. Prices are not confirmed; web evidence fetched at {fetched_at}.",
+        f"# {origin} → {destination} | {duration}",
+        f"**{dates} · {travelers} travellers · {budget_text}**",
+        f"Planning estimates use listed web evidence fetched at {fetched_at}; inventory is not confirmed.",
         "",
         "## 1. Transport: " + origin + " ↔ " + destination,
-        "Bus and train are prioritized. Flights are omitted unless requested or a competitive sourced option exists.",
+        "Compare bus and train first. Flight options are included only when requested or competitively sourced.",
     ]
     lines.extend(source_line(item) for item in transport[:6])
-    if not transport:
-        lines.append("Bus/train fares, operators and timetables: not found - check the provider search pages.")
-    lines.append("Recommendation: compare only dated, source-listed bus and train options; no ticket or seat is confirmed.")
+    raw_transport = state.get("transport_results")
+    if isinstance(raw_transport, str) and raw_transport.strip() and not transport and not raw_transport.lstrip().startswith(("{", "[")):
+        lines.append(compact_writer_input(raw_transport, 600))
+    flight_text = state.get("flight_results")
+    if isinstance(flight_text, str) and flight_text.strip() and not flight_text.startswith("[Flight research unavailable"):
+        lines.extend(["", "Flight/status note: " + compact_writer_input(flight_text, 300),
+                      "Flight-status records are not ticket fares or seat availability."])
+    if not transport and not raw_transport:
+        lines.append("Bus/train fares and schedules: not found - check provider pages.")
+    lines.append("My recommendation: choose only a dated, source-listed option after rechecking the provider; no seat is confirmed.")
 
-    lines.extend(["", "## 2. Where to stay", "Best area: not found from the returned evidence. Check the destination's local accommodation pages."])
+    lines.extend(["", "## 2. Where to stay",
+                  ("For Goa, North Goa areas such as Baga and Calangute should be checked separately from South Goa." if "goa" in destination.casefold() else "Choose an area close to the verified sights and departure point; exact area guidance was not found.")])
     lines.extend(source_line(item) for item in stays[:3])
-    if not stays:
-        lines.append("No named stay option was verified - check accommodation search links.")
-    lines.append("Nightly rate, full-stay total, rating and cancellation terms are not verified unless stated in the linked evidence.")
+    raw_stay = state.get("accommodation_results")
+    if not stays and isinstance(raw_stay, str) and raw_stay.strip() and not raw_stay.lstrip().startswith(("{", "[")):
+        lines.append(compact_writer_input(raw_stay, 600))
+    if not stays and not raw_stay:
+        lines.append("Named properties and date-matched rates: not found - check accommodation links.")
+    lines.append("Nightly/full-stay price, rating and cancellation terms are not confirmed unless stated in the linked evidence.")
 
     lines.extend(["", "## 3. Day-wise itinerary"])
     if isinstance(days, int) and 1 <= days <= 30:
         for day in range(1, days + 1):
-            lines.extend([f"### Day {day}", "**Morning:** Arrival / breakfast and nearby activity; verify opening hours.",
+            day_date = ""
+            if context.get("departure_date"):
+                try:
+                    day_date = " — " + (date.fromisoformat(context["departure_date"]) + timedelta(days=day - 1)).isoformat()
+                except (TypeError, ValueError):
+                    pass
+            lines.extend([f"### Day {day} — {destination}{day_date}",
+                          "**Morning:** Breakfast and a nearby researched activity; check opening hours.",
                           "**Afternoon:** " + (source_line(sights[(day - 1) % len(sights)]) if sights else "Attraction not found - check official tourism pages."),
-                          "**Evening:** Return to the stay area; local transfer not priced.",
-                          "**Dinner:** Restaurant not found - check the recommendations in section 4.",
-                          "Photo: Photo not provided by source unless a matching validated image appears in the source page."])
+                          "**Evening:** Return to the stay area; local transport price not found.",
+                          "**Dinner:** See the restaurant recommendations in section 4.",
+                          "Photo: " + (source_line(photos[(day - 1) % len(photos)]) if photos else "Photo not provided by source.")])
     else:
-        lines.append("Day count is not confirmed, so a dated day-by-day schedule cannot be generated.")
-    lines.append("Day spend excluding hotel: not found - check sourced transport, food and entry-price pages.")
+        lines.append("A dated day-by-day schedule cannot be created until trip duration is confirmed.")
+    lines.append("Estimated day spend excluding hotel: not found - check sourced transport, menu and entry-price pages.")
+    if context.get("duration_warning"):
+        lines.extend(["", "**Date/duration validation:** " + str(context["duration_warning"])])
 
     lines.extend(["", "## 4. Restaurant recommendations"])
     lines.extend(source_line(item) for item in food[:8])
-    if not food:
-        lines.append("Named restaurants, cuisine and menu prices: not found - check local restaurant listings.")
-    lines.append("Veg/non-veg tags and per-person menu budgets are shown only when the source explicitly states them.")
+    raw_food = state.get("food_results")
+    if not food and isinstance(raw_food, str) and raw_food.strip() and not raw_food.lstrip().startswith(("{", "[")):
+        lines.append(compact_writer_input(raw_food, 600))
+    if not food and not raw_food:
+        lines.append("Named restaurants and menu prices: not found - check local listings.")
+    lines.append("Cuisine, veg/non-veg tags and per-person menu budgets are shown only when the source explicitly states them.")
 
     lines.extend(["", f"## 5. Complete budget for {travelers} people",
                   "| Expense | Budget |", "|---|---:|",
@@ -315,11 +363,24 @@ def build_research_fallback(state: dict) -> str:
                   "| Miscellaneous | Not verified |",
                   "| **Estimated total** | **Withheld: required sourced costs are missing** |",
                   "| **Remaining buffer** | **Withheld: total is incomplete** |",
-                  "",
-                  f"User budget: {currency} {budget:,.0f}" if isinstance(budget, (int, float)) else "User budget: not supplied",
-                  "",
-                  "**Important:** Prices can rise during holidays, festivals and peak season. Listings are planning evidence, not confirmed inventory.",
-                  "No booking, seat hold or payment is made."])
+                  f"User budget: {budget_text}",
+                  ""])
+    budget_results = state.get("budget_results")
+    if isinstance(budget_results, str) and "targets only, NOT provider quotes" in budget_results:
+        lines.append(compact_writer_input(budget_results, 500))
+    if isinstance(budget, (int, float)) and budget > 0:
+        try:
+            from travel_planner.budget import planning_envelopes
+            envelopes = planning_envelopes(float(budget), currency)
+            lines.extend(["", "| Planning target (not a quote) | Amount |", "|---|---:|"])
+            lines.extend([f"| {label} | {currency} {amount:,.0f} |" for label, amount in envelopes.items()])
+            lines.append("These are targets only, NOT provider quotes.")
+        except (ImportError, ValueError, TypeError):
+            pass
+    lines.extend(["", "**Important:** Prices may rise during festivals and peak season. Listings are planning evidence, not confirmed inventory.",
+                  "No booking, holding or payment is made. No ticket or hotel has been booked."])
     if not context.get("departure_date") or not context.get("return_date"):
         lines.append("\nWhat dates are you planning to travel?")
+    else:
+        lines.append("No additional trip details are required; recheck provider prices and availability before booking.")
     return "\n".join(lines)

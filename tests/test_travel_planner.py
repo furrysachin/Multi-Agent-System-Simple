@@ -336,7 +336,7 @@ def test_research_fallback_does_not_dump_provider_json_or_internal_metadata():
     assert "Provider transport data" not in report
 
 
-def test_research_fallback_uses_the_fixed_ten_section_travel_report_contract():
+def test_research_fallback_uses_the_fixed_five_section_travel_report_contract():
     from travel_planner.quality import build_research_fallback
 
     report = build_research_fallback({
@@ -346,18 +346,13 @@ def test_research_fallback_uses_the_fixed_ten_section_travel_report_contract():
         },
     })
     expected = [
-        "## 1. Trip Overview",
-        "## 2. Destination Photo Gallery",
-        "## 3. Transport Options",
-        "## 4. Hotel Cards with Photos",
-        "## 5. Day-wise Itinerary with Photos",
-        "## 6. Restaurants & Food",
-        "## 7. Interactive Map and Route",
-        "## 8. Weather Cards",
-        "## 9. Budget Dashboard",
-        "## 10. Final Recommendation + Booking Checklist",
+        "## 1. Transport:",
+        "## 2. Where to stay",
+        "## 3. Day-wise itinerary",
+        "## 4. Restaurant recommendations",
+        "## 5. Complete budget",
     ]
     positions = [report.index(section) for section in expected]
     assert positions == sorted(positions)
-    assert "planning target" in report.lower()
+    assert "planning target" in report.lower()\n    assert "targets only, NOT provider quotes" in report
     assert "does not book, hold seats or take payments" in report
