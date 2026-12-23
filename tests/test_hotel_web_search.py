@@ -26,12 +26,12 @@ def test_search_normalizes_source_and_never_claims_live_availability(monkeypatch
     assert result["status"] == "web_results"
     hotel = result["hotels"][0]
     assert hotel["name"] == "Sample Goa Hotel"
-    assert hotel["price"] == "INR 4,500"\n    assert hotel["location"] == "Candolim, North Goa"
+    assert hotel["price"] == "INR 4,500"
+    assert hotel["location"] == "Candolim, North Goa"
     assert hotel["price_status"] == "snippet_evidence"
     assert hotel["availability_status"] == "not_verified"
     assert hotel["source_url"] == "https://example.com/hotel"
     assert hotel["image_url"] == "https://example.com/hotel.jpg"
-    assert hotel["location"] is None
 
 
 def test_ignores_non_https_sources_and_deduplicates(monkeypatch):
