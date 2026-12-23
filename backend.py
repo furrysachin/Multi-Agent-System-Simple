@@ -563,6 +563,8 @@ def _research_agent(name: str):
                     "results_count": 1 if fetched_text else 0,
                     "latency_ms": page.get("latency_ms"),
                     "cached": page.get("cached", False),
+                    "providers_attempted": page.get("providers_attempted", []),
+                    "provider_diagnostics": page.get("diagnostics", []),
                 })
                 images = extract_images(
                     url, html=page.get("html"), search_images=result.get("results", []),
@@ -1436,6 +1438,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                 + sum(
                     1 for diagnostic in research_diagnostics
                     if diagnostic.get("provider") and not diagnostic.get("cached")
+                    and not diagnostic.get("provider_diagnostics")
                 ),
             "research_provider_results": [
                 provider

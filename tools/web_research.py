@@ -256,6 +256,7 @@ def search(query: str, max_results: int = 5, include_domains: list[str] | None =
 def _tavily_extract(url: str) -> str | None:
     key = os.getenv("TAVILY_API_KEY")
     if not key:
+        _PROVIDER_STATE.error_class = "MissingAPIKey"
         return None
     try:
         with httpx.Client(timeout=FETCH_TIMEOUT, headers={"User-Agent": USER_AGENT}) as client:
@@ -267,7 +268,9 @@ def _tavily_extract(url: str) -> str | None:
             payload = response.json()
         items = payload.get("results") or []
         return (items[0].get("raw_content") or items[0].get("content")) if items else None
-    except (httpx.HTTPError, ValueError, KeyError, IndexError):
+    except (httpx.HTTPError, ValueError, KeyError, IndexError) as exc:
+        _PROVIDER_STATE.error_class = type(exc).__name__
+        _PROVIDER_STATE.http_status = getattr(getattr(exc, "response", None), "status_code", None)
         return None
 
 def fetch(url: str) -> dict:
@@ -277,16 +280,50 @@ def fetch(url: str) -> dict:
     cache_key = "fetch:" + url
     cached = _cached(cache_key)
     if cached is not None:
-        return {**cached, "cached": True}
-    text = _tavily_extract(url)
-    provider = "Tavily Extract" if text else "httpx"
-    if not text:
-        text = _mcp_call("fetch_content", {"url": url}, timeout=FETCH_TIMEOUT)
-        if text:
-            provider = "DuckDuckGo MCP"
+        return {
+            **cached, "cached": True,
+            "diagnostics": [{**item, "cache_hit": True} for item in cached.get("diagnostics", [])],
+        }
+
+    diagnostics = []
+    providers_attempted = []
     html = None
     error_class = None
+
+    def record_attempt(provider_name, started, value, configured=True, failure=None):
+        providers_attempted.append(provider_name)
+        diagnostics.append({
+            "provider": provider_name,
+            "status": "ok" if value else ("not_configured" if not configured else ("error" if failure else "empty")),
+            "error_class": failure,
+            "result_count": 1 if value else 0,
+            "latency_ms": round((time.perf_counter() - started) * 1000, 1),
+            "cache_hit": False,
+        })
+
+    _PROVIDER_STATE.error_class = None
+    _PROVIDER_STATE.http_status = None
+    attempt_started = time.perf_counter()
+    text = _tavily_extract(url)
+    record_attempt("Tavily Extract", attempt_started, text,
+                   configured=bool(os.getenv("TAVILY_API_KEY")),
+                   failure=getattr(_PROVIDER_STATE, "error_class", None))
+
     if not text:
+        _PROVIDER_STATE.error_class = None
+        _PROVIDER_STATE.http_status = None
+        attempt_started = time.perf_counter()
+        mcp_configured = bool(os.getenv("WEB_MCP_URL", "").strip())
+        text = _mcp_call("fetch_content", {"url": url}, timeout=FETCH_TIMEOUT)
+        record_attempt("DuckDuckGo MCP", attempt_started, text,
+                       configured=mcp_configured,
+                       failure=getattr(_PROVIDER_STATE, "error_class", None))
+
+    provider = providers_attempted[-1] if text else "httpx"
+    if not text:
+        _PROVIDER_STATE.error_class = None
+        _PROVIDER_STATE.http_status = None
+        attempt_started = time.perf_counter()
         try:
             with httpx.Client(timeout=FETCH_TIMEOUT, follow_redirects=True,
                               headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml"}) as client:
@@ -312,6 +349,8 @@ def fetch(url: str) -> dict:
             error_class = type(exc).__name__
             logging.warning("Page fetch failed for %s (%s)", urlparse(url).netloc, type(exc).__name__)
             text = ""
+        record_attempt("httpx", attempt_started, text,
+                       failure=error_class or getattr(_PROVIDER_STATE, "error_class", None))
     # Avoid a second full page request solely to discover image tags.
     if not text and os.getenv("ENABLE_PLAYWRIGHT", "false").lower() == "true":
         try:
@@ -334,7 +373,8 @@ def fetch(url: str) -> dict:
               "source_domain": urlparse(url).netloc, "provider": provider,
               "status": "ok" if text else "unavailable", "fetched_at": _now(),
               "evidence_snippet": re.sub(r"\s+", " ", text or "")[:1200],
-              "error_class": error_class, "cached": False}
+              "error_class": error_class, "cached": False,
+              "providers_attempted": providers_attempted, "diagnostics": diagnostics}
     return _store(cache_key, result, DEFAULT_TTL if text else NEGATIVE_CACHE_TTL)
 
 def extract_images(url: str, html: str | None = None, search_images: list | None = None) -> list[dict]:
