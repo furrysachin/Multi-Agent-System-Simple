@@ -208,6 +208,9 @@ def free_provider_agent(state: TravelState):
         "sightseeing_places_agent": provider_status(result.get("attractions"), {"place_results"}),
         "weather_agent": provider_status(result.get("weather"), {"forecast"}),
         "route_api_agent": provider_status(result.get("google_maps_route"), {"route_estimate"}),
+        "amadeus_test_flight_agent": provider_status(result.get("flight_test_offers"), {"test_offers"}),
+        "amadeus_test_hotel_agent": provider_status(result.get("hotel_test_offers"), {"test_offers"}),
+        "opentripmap_places_agent": provider_status(result.get("places"), {"poi_results"}),
     }
 
     hotel_api_ok = any(
@@ -386,6 +389,9 @@ def evidence_analyzer(state: TravelState):
                 "weather": (provider.get("weather") or {}).get("status"),
                 "road_route": (provider.get("road_route") or {}).get("status"),
                 "google_maps_route": (provider.get("google_maps_route") or {}).get("status"),
+                "amadeus_test_flights": (provider.get("flight_test_offers") or {}).get("status"),
+                "amadeus_test_hotels": (provider.get("hotel_test_offers") or {}).get("status"),
+                "opentripmap_pois": (provider.get("places") or {}).get("status"),
             },
             "web": provider.get("web_research_fallback", {}),
         },
@@ -913,6 +919,9 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "sightseeing_places_agent": "Sightseeing places API",
         "weather_agent": "Weather API",
         "route_api_agent": "Maps and route API",
+        "amadeus_test_flight_agent": "Amadeus TEST flight offers",
+        "amadeus_test_hotel_agent": "Amadeus TEST hotel offers",
+        "opentripmap_places_agent": "OpenTripMap POI discovery",
     }
     for agent, label in stage_names.items():
         content = (
