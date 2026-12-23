@@ -354,5 +354,6 @@ def test_research_fallback_uses_the_fixed_five_section_travel_report_contract():
     ]
     positions = [report.index(section) for section in expected]
     assert positions == sorted(positions)
-    assert "planning target" in report.lower()\n    assert "targets only, NOT provider quotes" in report
+    assert "planning target" in report.lower()
+    assert "targets only, NOT provider quotes" in report
     assert "does not book, hold seats or take payments" in report

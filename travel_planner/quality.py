@@ -340,6 +340,9 @@ def build_research_fallback(state: dict) -> str:
                           "Photo: " + (source_line(photos[(day - 1) % len(photos)]) if photos else "Photo not provided by source.")])
     else:
         lines.append("A dated day-by-day schedule cannot be created until trip duration is confirmed.")
+    raw_sights = state.get("sightseeing_results")
+    if not sights and isinstance(raw_sights, str) and raw_sights.strip() and not raw_sights.lstrip().startswith(("{", "[")):
+        lines.append(compact_writer_input(raw_sights, 700))
     lines.append("Estimated day spend excluding hotel: not found - check sourced transport, menu and entry-price pages.")
     if context.get("duration_warning"):
         lines.extend(["", "**Date/duration validation:** " + str(context["duration_warning"])])
@@ -378,7 +381,7 @@ def build_research_fallback(state: dict) -> str:
         except (ImportError, ValueError, TypeError):
             pass
     lines.extend(["", "**Important:** Prices may rise during festivals and peak season. Listings are planning evidence, not confirmed inventory.",
-                  "No booking, holding or payment is made. No ticket or hotel has been booked."])
+                  "This planner does not book, hold seats or take payments. No ticket or hotel has been booked."])
     if not context.get("departure_date") or not context.get("return_date"):
         lines.append("\nWhat dates are you planning to travel?")
     else:
