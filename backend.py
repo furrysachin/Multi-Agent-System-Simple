@@ -200,7 +200,7 @@ def free_provider_agent(state: TravelState):
         "booking_rapidapi_hotel_agent": provider_status(result.get("booking_rapidapi_hotels"), {"booking_hotel_results"}),
         "tripadvisor_rapidapi_hotel_agent": provider_status(result.get("tripadvisor_rapidapi_hotels"), {"tripadvisor_hotel_results"}),
         "train_api_agent": provider_status(result.get("indian_trains"), {"schedule_results"}),
-        "return_train_api_agent": provider_status(result.get("indian_return_trains"), {"schedule_results"}) if return_date else {"status": "not_needed", "provider_status": "one-way / no return date"},
+        "return_train_api_agent": provider_status(result.get("indian_return_trains"), {"schedule_results"}) if checkout_date else {"status": "not_needed", "provider_status": "one-way / no checkout date"},
         "bus_api_agent": {"status": bus_status, "provider_status": [x["provider_status"] for x in bus_statuses]},
         "bus_outbound_agent": provider_status(result.get("busplease_buses"), {"bus_results"}),
         "bus_return_agent": provider_status(result.get("busplease_return_buses"), {"bus_results"}) if checkout_date else {"status": "not_needed", "provider_status": "one-way / no return date"},
