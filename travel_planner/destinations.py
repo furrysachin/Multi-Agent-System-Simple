@@ -82,6 +82,25 @@ def _identity_values(value: Any, parent_key: str = "") -> list[str]:
     return values
 
 
+def _has_india_evidence(value: Any, parent_key: str = "") -> bool:
+    if isinstance(value, dict):
+        for key, child in value.items():
+            key_norm = str(key).casefold()
+            if key_norm in {"country", "country_name", "country_code", "countrycode"}:
+                if isinstance(child, str) and _norm(child) in {"india", "in", "ind"}:
+                    return True
+            if key_norm in {"url", "link", "website"} and isinstance(child, str):
+                if re.search(r"https?://[^/]+\.in(?:/|$)", child, re.I):
+                    return True
+            if _has_india_evidence(child, key_norm):
+                return True
+    elif isinstance(value, list):
+        return any(_has_india_evidence(item, parent_key) for item in value)
+    elif isinstance(value, str):
+        return bool(re.search(r"\bindia\b", value, re.I))
+    return False
+
+
 def destination_identity_matches(record: Any, destination: str | None) -> bool:
     """Reject records explicitly tied to another city/country; unknown identity is not proof."""
     if not destination:
@@ -91,7 +110,7 @@ def destination_identity_matches(record: Any, destination: str | None) -> bool:
     identity = _norm(" ".join(values))
     if not identity:
         return False
-    if "india" in target and "india" not in identity:
+    if "india" in target and not _has_india_evidence(record):
         return False
 
     if "goa" in target or target in {"panaji", "panjim"}:
