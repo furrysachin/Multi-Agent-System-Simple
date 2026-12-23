@@ -774,6 +774,11 @@ async function sendMessage(message) {
         });
         if (links.childElementCount) card.append(links);
         progressPanel.append(card);
+      } else if (event.type === 'replace') {
+        answer = event.content || '';
+        assistant.content.classList.remove('stream-status');
+        renderAssistantMarkdown(assistant.content, answer);
+        if (activeChat === chat) messageList.scrollTo({ top: messageList.scrollHeight, behavior: 'auto' });
       } else if (event.type === 'token') {
         answer += event.content;
         assistant.content.classList.remove('stream-status');
