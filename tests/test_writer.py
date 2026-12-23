@@ -185,3 +185,19 @@ def test_writer_streams_sse_deltas_incrementally():
     assert fallback is False and attempts == 1
     assert calls[0]["json"]["stream"] is True
     assert calls[0]["stream"] is True
+
+
+def test_writer_passes_json_mode_response_format_to_freemodel():
+    calls = []
+    def fake_post(url, **kwargs):
+        calls.append(kwargs["json"])
+        return FakeResponse({"choices": [{"message": {"content": '{"items":[]}'}}]})
+    response, fallback, attempts = invoke_freemodel_writer(
+        [HumanMessage(content="Extract JSON")],
+        api_key="fm-test-key", base_url="https://freemodel.in/v1",
+        models=["deepseek-v4.1-flash-1017"], http_post=fake_post,
+        sleep=lambda _: None, response_format={"type": "json_object"},
+    )
+    assert response.content == '{"items":[]}'
+    assert calls[0]["response_format"] == {"type": "json_object"}
+    assert fallback is False and attempts == 1
