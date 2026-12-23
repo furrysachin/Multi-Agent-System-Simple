@@ -1,0 +1,92 @@
+"""Keyless Keenable Search + Fetch adapter for evidence-only travel research.
+
+Search results from this module are web research, never live inventory or verified prices.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any
+from urllib.parse import urlparse
+
+
+def _as_result_list(value: Any) -> list[dict[str, Any]]:
+    if isinstance(value, list):
+        return [item for item in value if isinstance(item, dict)]
+    if isinstance(value, dict):
+        for key in ("results", "items", "data"):
+            rows = value.get(key)
+            if isinstance(rows, list):
+                return [item for item in rows if isinstance(item, dict)]
+        return [value] if value.get("url") else []
+    return []
+
+
+def _page_text(value: Any) -> str:
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, dict):
+        for key in ("content", "text", "markdown", "page_content", "body"):
+            item = value.get(key)
+            if isinstance(item, str) and item.strip():
+                return item.strip()
+    return str(value).strip() if value is not None else ""
+
+
+def keenable_search_fetch(query: str, max_results: int = 3, fetch_limit: int = 2) -> dict[str, Any]:
+    """Search and fetch a small number of pages; fail closed without breaking trip planning."""
+    try:
+        from langchain_keenable import KeenableFetch, KeenableSearch
+    except ImportError:
+        return {
+            "status": "not_installed",
+            "provider": "Keenable Search + Fetch",
+            "reason": "Install the langchain-keenable package to enable keyless web fallback.",
+            "results": [],
+        }
+
+    try:
+        search = KeenableSearch()
+        fetch = KeenableFetch()
+        raw = search.invoke({"query": query})
+        rows = _as_result_list(raw)
+        results: list[dict[str, Any]] = []
+        seen: set[str] = set()
+
+        for item in rows[: max(1, min(max_results, 5))]:
+            url = str(item.get("url") or "").strip()
+            parsed = urlparse(url)
+            if parsed.scheme not in {"http", "https"} or not parsed.netloc or url in seen:
+                continue
+            seen.add(url)
+            title = str(item.get("title") or item.get("name") or "Web result").strip()
+            snippet = str(item.get("content") or item.get("snippet") or item.get("description") or "").strip()
+            page_content = ""
+            if len(results) < max(0, min(fetch_limit, 3)):
+                try:
+                    page_content = _page_text(fetch.invoke({"url": url}))
+                except Exception as exc:
+                    page_content = f"Page fetch unavailable ({type(exc).__name__}); search snippet retained."
+            results.append({
+                "title": title[:300],
+                "url": url,
+                "snippet": snippet[:1200],
+                "page_content": page_content[:5000],
+                "evidence_type": "web_research",
+                "provider": "Keenable Search + Fetch",
+            })
+
+        return {
+            "status": "web_results" if results else "no_results",
+            "provider": "Keenable Search + Fetch",
+            "query": query,
+            "retrieved_at": datetime.now(timezone.utc).isoformat(),
+            "results": results,
+            "note": "Web research only. Not live inventory, confirmed prices, schedules, availability or bookings.",
+        }
+    except Exception as exc:
+        return {
+            "status": "provider_error",
+            "provider": "Keenable Search + Fetch",
+            "reason": f"{type(exc).__name__}: {str(exc)[:200]}",
+            "results": [],
+        }
