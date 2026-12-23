@@ -205,7 +205,10 @@ def free_provider_agent(state: TravelState):
         "booking_rapidapi_hotel_agent": provider_status(result.get("booking_rapidapi_hotels"), {"booking_hotel_results"}),
         "tripadvisor_rapidapi_hotel_agent": provider_status(result.get("tripadvisor_rapidapi_hotels"), {"tripadvisor_hotel_results"}),
         "train_api_agent": provider_status(result.get("indian_trains"), {"schedule_results"}),
+        "return_train_api_agent": provider_status(result.get("indian_return_trains"), {"schedule_results"}),
         "bus_api_agent": {"status": bus_status, "provider_status": [x["provider_status"] for x in bus_statuses]},
+        "bus_outbound_agent": provider_status(result.get("busplease_buses"), {"bus_results"}),
+        "bus_return_agent": provider_status(result.get("busplease_return_buses"), {"bus_results"}),
         "food_places_agent": {"status": food_status, "provider_status": [x["provider_status"] for x in food_statuses]},
         "sightseeing_places_agent": provider_status(result.get("attractions"), {"place_results"}),
         "weather_agent": provider_status(result.get("weather"), {"forecast"}),
@@ -304,10 +307,13 @@ def _research_agent(name: str):
             if not usable("public_flight_fares", {"public_fare_results"}):
                 missing.append("India-market flight fares")
             if not usable("indian_trains", {"schedule_results"}):
-                missing.append("Indian Railways schedules and indicative fares")
-            bus_rows = [provider.get("busplease_buses") or {}, provider.get("busplease_return_buses") or {}]
-            if not any(isinstance(item, dict) and item.get("status") == "bus_results" for item in bus_rows):
-                missing.append("intercity bus schedules and provider-listed fares")
+                missing.append("outbound Indian Railways schedules and indicative fares")
+            if context.get("return_date") and not usable("indian_return_trains", {"schedule_results"}):
+                missing.append("return Indian Railways schedules and indicative fares")
+            if not usable("busplease_buses", {"bus_results"}):
+                missing.append("outbound intercity bus schedules and provider-listed fares")
+            if context.get("return_date") and not usable("busplease_return_buses", {"bus_results"}):
+                missing.append("return intercity bus schedules and provider-listed fares")
             if not missing:
                 result = "Flight, train and bus APIs returned usable results; web fallback skipped to avoid duplicate searches."
                 return {"transport_results": result, "web_research_statuses": {name: {"status": "skipped", "provider": "transport APIs"}}}
@@ -363,6 +369,7 @@ def evidence_analyzer(state: TravelState):
         "trains_buses": {
             "api": {
                 "trains": (provider.get("indian_trains") or {}).get("status"),
+                "return_trains": (provider.get("indian_return_trains") or {}).get("status"),
                 "outbound_bus": (provider.get("busplease_buses") or {}).get("status"),
                 "return_bus": (provider.get("busplease_return_buses") or {}).get("status"),
             },
@@ -879,8 +886,11 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "hotel_api_agent": "Hotel offers API",
         "booking_rapidapi_hotel_agent": "Booking RapidAPI hotel API",
         "tripadvisor_rapidapi_hotel_agent": "Tripadvisor RapidAPI hotel API",
-        "train_api_agent": "Indian train API",
+        "train_api_agent": "Indian outbound train API",
+        "return_train_api_agent": "Indian return train API",
         "bus_api_agent": "BusPlease API",
+        "bus_outbound_agent": "Outbound BusPlease API",
+        "bus_return_agent": "Return BusPlease API",
         "food_places_agent": "Restaurant and cafe places API",
         "sightseeing_places_agent": "Sightseeing places API",
         "weather_agent": "Weather API",
