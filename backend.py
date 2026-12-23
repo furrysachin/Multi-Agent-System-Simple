@@ -975,9 +975,12 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                         attempted = sorted({provider for diagnostic in diagnostics
                                              for provider in diagnostic.get("providers_attempted", [])})
                         statuses = sorted({str(diagnostic.get("status")) for diagnostic in diagnostics if diagnostic.get("status")})
-                        errors = sorted({str(provider.get("error_class")) for diagnostic in diagnostics
-                                         for provider in diagnostic.get("provider_diagnostics", [])
-                                         if provider.get("error_class")})
+                        errors = sorted(
+                            {str(diagnostic.get("error_class")) for diagnostic in diagnostics if diagnostic.get("error_class")}
+                            | {str(provider.get("error_class")) + (f" HTTP {provider.get('http_status')}" if provider.get("http_status") else "")
+                               for diagnostic in diagnostics for provider in diagnostic.get("provider_diagnostics", [])
+                               if provider.get("error_class")}
+                        )
                         detail = (f" Providers tried: {', '.join(attempted) or 'none'}. "
                                   f"Search statuses: {', '.join(statuses) or 'not reported'}. "
                                   f"Provider errors: {', '.join(errors) or 'none reported'}.")

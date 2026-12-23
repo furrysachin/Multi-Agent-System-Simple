@@ -131,6 +131,8 @@ def _mcp_call(tool_name: str, arguments: dict) -> str | None:
     headers = {"Accept": "application/json, text/event-stream", "User-Agent": USER_AGENT}
     def payload(response):
         if response.status_code >= 400:
+            _PROVIDER_STATE.error_class = "HTTPStatusError"
+            _PROVIDER_STATE.http_status = response.status_code
             return None
         if "text/event-stream" in response.headers.get("content-type", ""):
             data = next((line[6:] for line in response.text.splitlines() if line.startswith("data: ")), "")
@@ -167,7 +169,9 @@ def _mcp_call(tool_name: str, arguments: dict) -> str | None:
                 return None
             content = (result.get("result") or {}).get("content") or []
             return "\n".join(str(block.get("text", "")) for block in content if isinstance(block, dict))
-    except httpx.HTTPError:
+    except httpx.HTTPError as exc:
+        _PROVIDER_STATE.error_class = type(exc).__name__
+        _PROVIDER_STATE.http_status = getattr(getattr(exc, "response", None), "status_code", None)
         return None
 
 def _mcp_search(query: str, max_results: int):
