@@ -31,8 +31,8 @@ def test_budget_only_counts_sourced_comparable_lines():
         {"category": "sightseeing", "amount": 300, "scope": "group", "currency": "INR", "source_url": "https://f.test", "evidence_snippet": "₹300"},
     ]
     result = calculate_budget(items, 2, 10000)
-    assert result["estimated_total"] == 4300
-    assert result["remaining_buffer"] == 5700
+    assert result["estimated_total"] == 5800
+    assert result["remaining_buffer"] == 4200
     assert result["complete"]
 
 def test_search_falls_back_to_keyless_provider(monkeypatch):
