@@ -411,11 +411,10 @@ def _extract_structured_entities(agent_name: str, source_items: list[dict]) -> d
             # A restaurant's per-meal price is not a full-trip food budget.
             if scope in {"group", "total"}:
                 category, amount = "food", entity.get("price_amount")
-        elif agent_name in {"sightseeing", "itinerary"}:
+        elif agent_name == "sightseeing":
             # A single ticket price is not a trip-wide sightseeing total.
             if scope in {"group", "total"}:
-                category = "sightseeing"
-                amount = entity.get("estimated_spend") or entity.get("price_amount")
+                category, amount = "sightseeing", entity.get("price_amount")
         if category and amount is not None and scope in {"per_person", "group", "per_night", "total"}:
             item.update({
                 "category": category, "amount": amount, "scope": scope,
