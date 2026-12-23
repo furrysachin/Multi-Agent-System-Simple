@@ -54,3 +54,26 @@ def test_safe_node_returns_fallback_and_status():
     result = node({})
     assert result["places_results"] == {"status": "unavailable"}
     assert result["agent_statuses"]["places"]["status"] == "error"
+
+
+
+def test_safe_mapping_node_preserves_partial_state_and_status():
+    from travel_planner.agent_runtime import safe_mapping_agent_node
+    node = safe_mapping_agent_node(
+        "mapping", lambda _state: {"partial": "available"},
+        fallback={"partial": "fallback"}, timeout_seconds=1,
+    )
+    result = node({})
+    assert result["partial"] == "available"
+    assert result["agent_statuses"]["mapping"]["status"] == "success"
+
+
+def test_safe_mapping_node_returns_fallback_after_failure():
+    from travel_planner.agent_runtime import safe_mapping_agent_node
+    node = safe_mapping_agent_node(
+        "mapping", lambda _state: (_ for _ in ()).throw(ValueError("failed")),
+        fallback={"partial": "fallback"}, timeout_seconds=1,
+    )
+    result = node({})
+    assert result["partial"] == "fallback"
+    assert result["agent_statuses"]["mapping"]["status"] == "error"

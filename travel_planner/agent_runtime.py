@@ -92,3 +92,34 @@ def safe_agent_node(
             "agent_statuses": {agent_name: status},
         }
     return node
+
+
+def safe_mapping_agent_node(
+    agent_name: str,
+    worker: Callable[[dict], Any],
+    *,
+    fallback: dict | None = None,
+    timeout_seconds: float = 35,
+    max_attempts: int = 1,
+):
+    """Execute a state-mapping node safely and always return a valid partial mapping."""
+    def node(state: dict) -> dict:
+        try:
+            get_stream_writer()({"type": "agent_status", "agent": agent_name, "status": "running"})
+        except RuntimeError:
+            pass
+        result, status = run_agent_safely(
+            agent_name, worker, state,
+            timeout_seconds=timeout_seconds,
+            max_attempts=max_attempts,
+        )
+        update = dict(result) if isinstance(result, dict) else dict(fallback or {})
+        update["agent_statuses"] = {agent_name: status}
+        try:
+            get_stream_writer()({"type": "agent_status", "agent": agent_name,
+                                 "status": status.get("status", "error"),
+                                 "duration_ms": status.get("duration_ms")})
+        except RuntimeError:
+            pass
+        return update
+    return node

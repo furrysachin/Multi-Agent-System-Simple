@@ -36,7 +36,7 @@ from travel_planner.providers import collect_free_travel_context
 from travel_planner.busplease import search_buses
 from travel_planner.date_parser import extract_trip_dates, extract_city_route, extract_trip_days
 from travel_planner.observability import summarize_provider_usage, normalize_llm_usage
-from travel_planner.agent_runtime import run_agent_safely, safe_agent_node
+from travel_planner.agent_runtime import run_agent_safely, safe_agent_node, safe_mapping_agent_node
 from travel_planner.writer import invoke_freemodel_writer
 
 AIRPORTS_BY_IATA = airportsdata.load("IATA")
@@ -302,10 +302,6 @@ def _research_agent(name: str):
 
 def grounding_validator(state: TravelState):
     """Run a deterministic pre-synthesis gate; ungrounded source cards are excluded."""
-    try:
-        get_stream_writer()({"type": "agent_status", "agent": "grounding_validator", "status": "running"})
-    except RuntimeError:
-        pass
     import json as _json
     validated = {}
     for key in ("transport_results", "accommodation_results", "food_results", "sightseeing_results", "photo_results"):
@@ -318,10 +314,6 @@ def grounding_validator(state: TravelState):
             validated[key] = validate_research_payload(payload)
         else:
             validated[key] = {"items": [], "rejected_items": [], "grounding_validated": True}
-    try:
-        get_stream_writer()({"type": "agent_status", "agent": "grounding_validator", "status": "success"})
-    except RuntimeError:
-        pass
     return {"validated_research": validated}
 
 def budget_agent(state: TravelState):
@@ -460,7 +452,10 @@ def verification_agent(state: TravelState):
     return {"verification_warnings": warnings, "final_answer": final_answer}
 
 workflow = StateGraph(TravelState)
-workflow.add_node("request_analyzer", request_analyzer)
+workflow.add_node("request_analyzer", safe_mapping_agent_node(
+    "request_analyzer", request_analyzer, fallback={"request_context": {}},
+    timeout_seconds=8, max_attempts=1,
+))
 # Independent research workers run concurrently with bounded retries and deadlines.
 workflow.add_node("flight_agent", safe_agent_node(
     "flight_agent", flight_agent, "flight_results", timeout_seconds=25, max_attempts=2,
@@ -490,7 +485,10 @@ workflow.add_node("photo_agent", safe_agent_node(
     "photo_agent", _research_agent("photos"), "photo_results", timeout_seconds=30, max_attempts=1,
     fallback='{"items":[],"rejected_items":[],"grounding_validated":true}',
 ))
-workflow.add_node("grounding_validator", grounding_validator)
+workflow.add_node("grounding_validator", safe_mapping_agent_node(
+    "grounding_validator", grounding_validator, fallback={"validated_research": {}},
+    timeout_seconds=8, max_attempts=1,
+))
 workflow.add_node("budget_agent", safe_agent_node(
     "budget_agent", budget_agent, "budget_results", timeout_seconds=5, max_attempts=1,
     fallback="Budget validation unavailable; do not calculate a total or remaining balance.",
@@ -498,7 +496,11 @@ workflow.add_node("budget_agent", safe_agent_node(
 # Keep the final LLM call in the LangGraph execution context so token events
 # are captured by stream_mode="messages". The final_agent handles model errors.
 workflow.add_node("final_agent", final_agent)
-workflow.add_node("verification_agent", verification_agent)
+workflow.add_node("verification_agent", safe_mapping_agent_node(
+    "verification_agent", verification_agent,
+    fallback={"verification_warnings": ["Final verification unavailable; treat displayed prices as unverified."]},
+    timeout_seconds=8, max_attempts=1,
+))
 workflow.add_edge(START, "request_analyzer")
 # Fan out from the analyzer to all specialist agents in parallel.
 for specialist in [
