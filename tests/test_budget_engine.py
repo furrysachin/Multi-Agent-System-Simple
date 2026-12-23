@@ -35,3 +35,34 @@ def test_extract_sourced_cost_items_only_keeps_explicit_attributed_rows():
     result = extract_sourced_cost_items(payload)
     assert len(result) == 2
     assert {item["category"] for item in result} == {"outbound_transport", "stay"}
+
+
+
+def test_budget_uses_cheapest_grounded_option_per_category():
+    required = [
+        ("outbound_transport", 1000),
+        ("return_transport", 1000),
+        ("stay", 7000),
+        ("stay", 5000),
+        ("food", 3000),
+        ("local_transport", 1000),
+        ("sightseeing", 500),
+    ]
+    rows = [
+        {"category": category, "amount": amount, "scope": "group",
+         "source_url": f"https://prices.example/{category}/{index}",
+         "evidence_snippet": f"Listed group amount INR {amount}", "currency": "INR"}
+        for index, (category, amount) in enumerate(required)
+    ]
+    result = calculate_budget(rows, travelers=2, budget=25000)
+    assert result["categories"]["stay"] == 5000
+    assert result["estimated_total"] == 11500
+
+
+def test_budget_multiplies_per_night_cost_by_inclusive_night_count():
+    row = {"category": "stay", "amount": 1500, "scope": "per_night",
+           "source_url": "https://stay.example/rate",
+           "evidence_snippet": "Room rate INR 1500 per night", "currency": "INR"}
+    result = calculate_budget([row], travelers=2, budget=10000, nights=4)
+    assert result["categories"]["stay"] == 6000
+    assert result["remaining_buffer"] is None
