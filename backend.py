@@ -331,7 +331,9 @@ Rules:
 - For an explicit inclusive date range, create one complete itinerary section for every calendar date, including both arrival and departure days.
 - Produce a day-by-day itinerary with sensible nearby-area grouping, transfer time considerations, food/cafe suggestions, check-in/check-out timing guidance, and a return journey plan.
 - Clearly distinguish flight status from airfare. AviationStack is NOT a ticket-pricing or seat-availability API.
-- Tavily snippets are web research, NOT live hotel rooms, restaurant availability, train seats or confirmed prices.
+- Tavily and Keenable results are web research, NOT live hotel rooms, restaurant availability, train seats or confirmed prices.
+- Keenable Search + Fetch is a fallback only when the corresponding structured API has no usable result. Prefer successful provider API records; do not replace them with web snippets.
+- Treat every Keenable result as unverified web evidence. Never turn its snippets/pages into hotel cards, numeric budget inputs, live fares, confirmed schedules, availability or booking claims. Cite only returned URLs and distinguish search snippets from fetched page text.
 - Open-Meteo weather is a forecast with a limited horizon; do not present it as certainty.
 - OSRM is a driving estimate between city-centre coordinates, NOT public transport or a guaranteed ETA.
 - OpenTripMap results are POI discovery only; no live opening hours, admission prices or booking availability.
@@ -712,6 +714,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "sightseeing_places_agent": "Sightseeing places API",
         "weather_agent": "Weather API",
         "route_api_agent": "Maps and route API",
+        "keenable_web_fallback_agent": "Keenable web fallback",
     }
     for agent, label in stage_names.items():
         content = (
