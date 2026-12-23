@@ -925,6 +925,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
     completed = set()
     agent_statuses: dict = {}
     stage_names = {
+        "request_analyzer": "Request analyzer",
         "flight_agent": "Flight status research",
         "free_provider_agent": "API provider coordinator",
         "accommodation_agent": "Accommodation research",
@@ -960,19 +961,45 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
             label + " will run after evidence analysis." if agent == "budget_agent" else
             label + " will run after budget validation." if agent == "final_agent" else
             label + " will run after itinerary planning." if agent == "verification_agent" else
-            label + " started in parallel."
+            label + " waiting for its workflow task to start."
         )
         yield {
             "type": "status", "stage": "research", "agent": agent,
-            "status": "running", "content": content,
+            "status": "queued", "content": content,
         }
     for agent, label in provider_stage_names.items():
         yield {
             "type": "status", "stage": "research", "agent": agent,
-            "status": "running", "content": label + " lookup started.",
+            "status": "queued", "content": label + " waiting for provider lookup.",
         }
-    for mode, chunk in travel_graph.stream(_initial_state(user_input), config=config, stream_mode=["messages", "updates"]):
-        if mode == "updates" and isinstance(chunk, dict):
+    for mode, chunk in travel_graph.stream(_initial_state(user_input), config=config, stream_mode=["messages", "updates", "tasks"]):
+        if mode == "tasks" and isinstance(chunk, dict):
+            task_name = chunk.get("name")
+            if task_name in stage_names:
+                # Task payloads without result/error represent task starts.
+                task_finished = (
+                    "result" in chunk
+                    or "error" in chunk
+                    or "interrupts" in chunk
+                )
+                if not task_finished:
+                    yield {
+                        "type": "status",
+                        "stage": "research",
+                        "agent": task_name,
+                        "status": "running",
+                        "content": stage_names[task_name] + " is now running.",
+                    }
+                elif chunk.get("error"):
+                    yield {
+                        "type": "status",
+                        "stage": "research",
+                        "agent": task_name,
+                        "status": "failed",
+                        "content": stage_names[task_name] + " failed.",
+                    }
+
+        elif mode == "updates" and isinstance(chunk, dict):
             completed.update(chunk.keys())
             for node, node_update in chunk.items():
                 if node == "request_analyzer":

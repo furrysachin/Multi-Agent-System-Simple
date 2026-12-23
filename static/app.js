@@ -114,11 +114,19 @@ function renderBudgetCard(container, budget) {
 
 function renderAgentStatusCard(container, statuses) {
   if (!statuses || typeof statuses !== 'object' || !Object.keys(statuses).length) return;
-  const section = document.createElement('section');
-  section.className = 'agent-status-results';
-  const heading = document.createElement('h3');
-  heading.textContent = 'Agent execution';
-  section.append(heading);
+
+  let section = container.querySelector('.agent-status-results');
+  if (!section) {
+    section = document.createElement('section');
+    section.className = 'agent-status-results';
+    const heading = document.createElement('h3');
+    heading.textContent = 'Agent execution';
+    section.append(heading);
+    const list = document.createElement('ul');
+    list.className = 'agent-status-list';
+    section.append(list);
+    container.append(section);
+  }
 
   const labels = {
     request_analyzer: 'Request analyzer',
@@ -126,9 +134,13 @@ function renderAgentStatusCard(container, statuses) {
     flight_fares_agent: 'Flight fares API',
     hotel_api_agent: 'Skyscanner hotel API',
     booking_rapidapi_hotel_agent: 'Booking.com hotel API',
+    tripadvisor_rapidapi_hotel_agent: 'Tripadvisor hotel API',
     accommodation_agent: 'Hotel research',
     train_api_agent: 'Indian train API',
+    return_train_api_agent: 'Indian return train API',
     bus_api_agent: 'BusPlease API',
+    bus_outbound_agent: 'Outbound BusPlease API',
+    bus_return_agent: 'Return BusPlease API',
     transport_agent: 'Transport research',
     food_places_agent: 'Restaurants and cafes API',
     food_agent: 'Food research',
@@ -139,23 +151,27 @@ function renderAgentStatusCard(container, statuses) {
     budget_agent: 'Budget agent',
     final_agent: 'FreeModel itinerary writer',
     verification_agent: 'Price verification',
+    evidence_analyzer: 'Evidence analyzer',
     free_provider_agent: 'Provider API coordinator'
   };
-  const list = document.createElement('ul');
-  list.className = 'agent-status-list';
+
+  const list = section.querySelector('.agent-status-list');
+  list.replaceChildren();
+
   Object.entries(statuses).forEach(([name, detail]) => {
     const item = document.createElement('li');
     const label = document.createElement('span');
     label.textContent = labels[name] || name.replaceAll('_', ' ');
     const status = document.createElement('strong');
-    const value = detail && typeof detail === 'object' ? (detail.status || 'unknown') : 'unknown';
+    const value = detail && typeof detail === 'object'
+      ? (detail.status || 'unknown')
+      : 'unknown';
     status.textContent = value;
-    status.className = 'agent-status-value status-' + String(value).replace(/[^a-z-]/gi, '');
+    status.className = 'agent-status-value status-' +
+      String(value).replace(/[^a-z-]/gi, '');
     item.append(label, status);
     list.append(item);
   });
-  section.append(list);
-  container.append(section);
 }
 
 
@@ -466,14 +482,24 @@ async function sendMessage(message) {
       if (!line) return;
       const event = JSON.parse(line.slice(6));
       if (event.type === 'status') {
-        if (!answer) {
-          assistant.content.textContent = event.content;
+        if (event.agent) {
+          agentStatuses[event.agent] = {
+            ...(agentStatuses[event.agent] || {}),
+            status: event.status || 'unknown',
+            message: event.content || ''
+          };
+          renderAgentStatusCard(assistant.content, agentStatuses);
+        } else if (!answer && !Object.keys(agentStatuses).length) {
+          assistant.content.textContent = event.content || 'Travel research in progress...';
           assistant.content.classList.add('stream-status');
         }
       } else if (event.type === 'token') {
         answer += event.content;
         assistant.content.classList.remove('stream-status');
         renderAssistantMarkdown(assistant.content, answer);
+        if (Object.keys(agentStatuses).length) {
+          renderAgentStatusCard(assistant.content, agentStatuses);
+        }
         if (activeChat === chat) messageList.scrollTo({ top: messageList.scrollHeight, behavior: 'auto' });
       } else if (event.type === 'error') {
         throw new Error(event.content);
@@ -509,7 +535,7 @@ async function sendMessage(message) {
     const finalText = answer ? answer + '\n\n' + errorText : errorText;
     assistant.content.classList.remove('stream-status');
     renderAssistantMarkdown(assistant.content, finalText);
-    chat.messages.push({ role: 'assistant', text: finalText, hotels: hotelCards, places: placeCards, route: roadRoute, budget: budgetSnapshot });
+    chat.messages.push({ role: 'assistant', text: finalText, hotels: hotelCards, places: placeCards, route: roadRoute, budget: budgetSnapshot, agentStatuses });
   } finally {
     assistant.row.classList.remove('streaming');
     sendButton.disabled = false;
