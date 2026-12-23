@@ -32,7 +32,7 @@ CITY_COUNTRIES = {
 _GOAN_CITIES = ("goa", "panaji", "panjim", "margao", "madgaon", "vasco da gama",
                 "calangute", "candolim", "mapusa", "ponda", "north goa", "south goa")
 _IDENTITY_KEYS = {
-    "city", "city_name", "destination", "destination_name", "destination_city",
+    "name", "title", "hotel_name", "city", "city_name", "destination", "destination_name", "destination_city",
     "location", "address", "formatted_address", "full_address", "vicinity",
     "country", "country_name", "airport", "airport_name", "arrival",
     "arrival_airport", "arrival_city", "destination_iata", "arrival_iata",
