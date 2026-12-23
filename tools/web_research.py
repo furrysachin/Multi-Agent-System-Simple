@@ -10,6 +10,7 @@ import hashlib
 import os
 import re
 import time
+import threading
 from datetime import datetime, timezone
 from functools import lru_cache
 from urllib.parse import urlparse
@@ -18,6 +19,8 @@ import httpx
 
 _CACHE: dict[str, tuple[float, object]] = {}
 _TRIP_SEARCHES = contextvars.ContextVar("trip_web_searches", default=0)
+_TRIP_COUNTS: dict[str, int] = {}
+_COUNT_LOCK = threading.Lock()
 DEFAULT_TTL = max(6, min(24, int(os.getenv("WEB_RESEARCH_CACHE_TTL_HOURS", "12")))) * 3600
 MAX_SEARCHES = max(4, min(30, int(os.getenv("WEB_RESEARCH_MAX_SEARCHES", "16"))))
 TIMEOUT = httpx.Timeout(18.0, connect=6.0)
@@ -110,7 +113,7 @@ def _ddg_search(query: str, max_results: int):
              "provider": "DuckDuckGo", "fetched_at": _now()}
             for row in results if row.get("href")]
 
-def search(query: str, max_results: int = 5, include_domains: list[str] | None = None) -> dict:
+def search(query: str, max_results: int = 5, include_domains: list[str] | None = None, trip_id: str | None = None) -> dict:
     """Search the web, with cache and a hard per-trip request cap."""
     query = re.sub(r"\s+", " ", str(query)).strip()
     if not query:
@@ -119,16 +122,23 @@ def search(query: str, max_results: int = 5, include_domains: list[str] | None =
     cached = _cached(cache_key)
     if cached is not None:
         return {**cached, "cached": True}
-    count = _TRIP_SEARCHES.get()
-    if count >= MAX_SEARCHES:
-        return {"query": query, "results": [], "status": "search_cap_reached",
-                "searches_used": count, "fetched_at": _now()}
-    _TRIP_SEARCHES.set(count + 1)
+    with _COUNT_LOCK:
+        count = _TRIP_COUNTS.get(trip_id, 0) if trip_id else _TRIP_SEARCHES.get()
+        if count >= MAX_SEARCHES:
+            return {"query": query, "results": [], "status": "search_cap_reached",
+                    "searches_used": count, "fetched_at": _now()}
+        count += 1
+        if trip_id:
+            _TRIP_COUNTS[trip_id] = count
+            if len(_TRIP_COUNTS) > 500:
+                for stale in list(_TRIP_COUNTS)[:100]: _TRIP_COUNTS.pop(stale, None)
+        else:
+            _TRIP_SEARCHES.set(count)
     rows = _tavily_search(query, max(1, min(int(max_results), 8)), include_domains)
     if rows is None:
         rows = _ddg_search(query, max(1, min(int(max_results), 8)))
     result = {"query": query, "results": rows, "status": "ok" if rows else "unavailable",
-              "searches_used": _TRIP_SEARCHES.get(), "fetched_at": _now(), "cached": False}
+              "searches_used": count, "fetched_at": _now(), "cached": False}
     return _store(cache_key, result)
 
 def _tavily_extract(url: str) -> str | None:
