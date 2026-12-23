@@ -724,3 +724,32 @@ def test_research_agent_parallel_fetch_deadline_cancels_pending_pages(monkeypatc
     })
     assert len(pool.futures) == 3
     assert all(future.cancelled() for future in pool.futures)
+
+
+def test_empty_final_writer_output_uses_five_section_deterministic_fallback(monkeypatch):
+    from langchain_core.messages import AIMessage
+    import backend
+    monkeypatch.setattr(
+        backend, "_invoke_writer",
+        lambda *args, **kwargs: (AIMessage(content=""), False, 1),
+    )
+    result = backend.final_agent({
+        "user_query": "Plan a 5-day trip from Pune to Goa for 2 people with budget INR 25000",
+        "request_context": {
+            "origin_city": "Pune", "destination_city": "Goa", "days": 5,
+            "travelers": 2, "budget_amount": 25000, "budget_currency": "INR",
+            "dates": "not supplied",
+        },
+        "validated_research": {},
+        "budget_results": "",
+        "budget_summary": {"complete": False, "missing_categories": ["transport", "stay", "food"]},
+        "messages": [],
+        "research_llm_calls": 0,
+    })
+    answer = result["final_answer"]
+    for section in (
+        "## 1. Transport", "## 2. Where to stay", "## 3. Day-wise itinerary",
+        "## 4. Restaurant recommendations", "## 5. Complete budget",
+    ):
+        assert section in answer
+    assert result["writer_fallback"] is True
