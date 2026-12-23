@@ -314,7 +314,7 @@ def build_research_fallback(state: dict) -> str:
     lines.append("My recommendation: choose only a dated, source-listed option after rechecking the provider; no seat is confirmed.")
 
     lines.extend(["", "## 2. Where to stay",
-                  ("For Goa, North Goa areas such as Baga and Calangute should be checked separately from South Goa." if "goa" in destination.casefold() else "Choose an area close to the verified sights and departure point; exact area guidance was not found.")])
+                  ("Baga and Calangute are in North Goa; keep them separate from South Goa." if "goa" in destination.casefold() else "Choose an area close to the verified sights and departure point; exact area guidance was not found.")])
     lines.extend(source_line(item) for item in stays[:3])
     raw_stay = state.get("accommodation_results")
     if not stays and isinstance(raw_stay, str) and raw_stay.strip() and not raw_stay.lstrip().startswith(("{", "[")):
