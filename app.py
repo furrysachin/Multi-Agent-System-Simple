@@ -1,4 +1,5 @@
 from pathlib import Path
+from contextlib import asynccontextmanager
 import logging
 import json
 
@@ -10,10 +11,19 @@ from starlette.concurrency import run_in_threadpool
 
 BASE_DIR = Path(__file__).resolve().parent
 
+@asynccontextmanager
+async def lifespan(_app):
+    # Configuration-only diagnostics; never prints secrets or contacts paid APIs.
+    from backend import log_provider_configuration
+    log_provider_configuration()
+    yield
+
+
 app = FastAPI(
     title="Travel AI Assistant",
     description="Research and itinerary planning assistant. It does not book travel.",
     version="1.2.0",
+    lifespan=lifespan,
 )
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
@@ -27,13 +37,6 @@ class BusSearchRequest(BaseModel):
     source_city: str = Field(min_length=1, max_length=100)
     destination_city: str = Field(min_length=1, max_length=100)
     journey_date: str = Field(min_length=10, max_length=10)
-
-
-@app.on_event("startup")
-async def startup_provider_diagnostics():
-    # Configuration-only validation; never prints credentials or makes paid API calls.
-    from backend import log_provider_configuration
-    log_provider_configuration()
 
 
 @app.get("/", include_in_schema=False)
