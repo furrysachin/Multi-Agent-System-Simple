@@ -696,6 +696,25 @@ async function sendMessage(message) {
           assistant.content.textContent = event.content;
           assistant.content.classList.add('stream-status');
         }
+      } else if (event.type === 'section') {
+        const card = document.createElement('section');
+        card.className = 'live-source-section';
+        const heading = document.createElement('strong');
+        heading.textContent = (event.section || 'research').replace('_results', '').replaceAll('_', ' ') + ' · ' + (event.items || []).length + ' grounded sources';
+        card.append(heading);
+        const links = document.createElement('div');
+        links.className = 'source-chip-row';
+        (event.sources || []).slice(0, 6).forEach((url) => {
+          if (!/^https?:\/\//i.test(url)) return;
+          const link = document.createElement('a');
+          link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+          try { link.textContent = new URL(url).hostname; } catch { link.textContent = 'Source'; }
+          links.append(link);
+        });
+        if (!links.childElementCount) {
+          const empty = document.createElement('span'); empty.textContent = 'No verified pages returned'; links.append(empty);
+        }
+        card.append(links); progressPanel.append(card);
       } else if (event.type === 'token') {
         answer += event.content;
         assistant.content.classList.remove('stream-status');

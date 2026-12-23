@@ -182,7 +182,7 @@ def fetch(url: str) -> dict:
                             text = re.sub(r"<[^>]+>", " ", html)
         except (httpx.HTTPError, ValueError):
             text = ""
-    result = {"url": url, "text": (text or "")[:50000],
+    result = {"url": url, "text": (text or "")[:50000], "html": html,
               "source_domain": urlparse(url).netloc, "provider": provider,
               "status": "ok" if text else "unavailable", "fetched_at": _now(),
               "evidence_snippet": re.sub(r"\s+", " ", text or "")[:1200], "cached": False}
@@ -219,7 +219,7 @@ def extract_images(url: str, html: str | None = None, search_images: list | None
                 response = client.get(image_url, headers={"Range": "bytes=0-2047"})
                 content_type = response.headers.get("content-type", "").lower()
                 size = int(response.headers.get("content-length") or 0)
-                if response.status_code in {200, 206} and content_type.startswith("image/") and (not size or size < 15_000_000):
+                if response.status_code == 200 and content_type.startswith("image/") and (not size or size < 15_000_000):
                     output.append({"image_url": str(response.url), "source_url": credit,
                                    "source_domain": urlparse(credit).netloc, "fetched_at": _now()})
         except (httpx.HTTPError, ValueError):

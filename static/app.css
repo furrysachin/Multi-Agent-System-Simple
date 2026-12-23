@@ -514,3 +514,11 @@ textarea { font-size: 13px; }
 @media (max-width: 560px) {
   .itinerary-day-card { padding: 13px; }
 }
+
+/* Progressive evidence cards emitted by the research fan-out. */
+.live-research-progress { display: grid; gap: 8px; width: 100%; margin: 12px 0 0 44px; max-width: min(760px, calc(100% - 44px)); }
+.live-source-section { padding: 12px 14px; border: 1px solid var(--border, #dfe5e1); border-radius: 14px; background: var(--surface, #fff); }
+.live-source-section strong { display: block; margin-bottom: 8px; text-transform: capitalize; font-size: 12px; }
+.source-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.source-chip-row a, .source-chip-row span { border: 1px solid var(--border, #dfe5e1); border-radius: 999px; padding: 4px 9px; font-size: 11px; color: inherit; text-decoration: none; }
+.source-chip-row a:hover { text-decoration: underline; }

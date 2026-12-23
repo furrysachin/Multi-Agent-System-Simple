@@ -164,6 +164,8 @@ def request_analyzer(state: TravelState):
     return {"request_context": context}
 
 def flight_agent(state: TravelState):
+    if os.getenv("ENABLE_AVIATIONSTACK", "false").lower() != "true":
+        return {"flight_results": "Flight status provider disabled by default; web search covers ticket options."}
     if state.get("request_context", {}).get("date_range_valid") is False:
         return {"flight_results": "Flight search skipped: invalid departure/return date range."}
     return {"flight_results": search_flights(state["user_query"])}
@@ -462,13 +464,16 @@ workflow.add_edge(START, "request_analyzer")
 # Fan out from the analyzer to all specialist agents in parallel.
 for specialist in [
     "flight_agent", "free_provider_agent", "accommodation_agent", "transport_agent",
-    "food_agent", "sightseeing_agent", "budget_agent"
+    "flight_agent", "free_provider_agent", "accommodation_agent", "transport_agent",
+    "food_agent", "sightseeing_agent"
 ]:
     workflow.add_edge("request_analyzer", specialist)
 workflow.add_edge([
     "flight_agent", "free_provider_agent", "accommodation_agent", "transport_agent",
-    "food_agent", "sightseeing_agent", "budget_agent"
-], "final_agent")
+    "food_agent", "sightseeing_agent"
+], "grounding_validator")
+workflow.add_edge("grounding_validator", "budget_agent")
+workflow.add_edge("budget_agent", "final_agent")
 workflow.add_edge("final_agent", "verification_agent")
 workflow.add_edge("verification_agent", END)
 
