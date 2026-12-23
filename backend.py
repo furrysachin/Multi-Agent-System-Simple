@@ -734,7 +734,38 @@ Rules:
 
 def verification_agent(state: TravelState):
     context = state.get("request_context") or {}
-    evidence = evidence_to_text(state.get("validated_research", {}))
+    validated = state.get("validated_research", {}) or {}
+    evidence = evidence_to_text(validated)
+    travelers = int(context.get("travelers") or 1)
+    nights = context.get("nights")
+    for payload in validated.values():
+        if not isinstance(payload, dict):
+            continue
+        for item in payload.get("items", []):
+            if not isinstance(item, dict):
+                continue
+            currency = item.get("currency") or context.get("budget_currency") or "INR"
+            if item.get("scope") == "per_person":
+                for field in ("price_amount", "price_per_person", "entry_price"):
+                    value = item.get(field)
+                    if isinstance(value, (int, float)):
+                        evidence += f"\nCalculated group total: {currency} {value * travelers:,.2f}"
+            if (
+                item.get("scope") == "per_night" and nights
+                and str(travelers) in str(item.get("occupancy") or "")
+                and isinstance(item.get("price_per_night"), (int, float))
+            ):
+                evidence += f"\nCalculated stay total: {currency} {item['price_per_night'] * int(nights):,.2f}"
+    budget_summary = state.get("budget_summary") or {}
+    budget_engine = budget_summary.get("budget_engine") or {}
+    if budget_engine.get("complete"):
+        for amount in [
+            *budget_engine.get("categories", {}).values(),
+            budget_engine.get("estimated_total"),
+            budget_engine.get("remaining_buffer"),
+        ]:
+            if isinstance(amount, (int, float)):
+                evidence += f"\nCalculated budget amount: {context.get('budget_currency') or 'INR'} {amount:,.2f}"
     if context.get("budget_amount") is not None:
         evidence += f"\nUser-stated budget: {context.get('budget_currency') or 'INR'} {context['budget_amount']}"
     warnings = find_unsupported_prices(state.get("final_answer", ""), evidence)
