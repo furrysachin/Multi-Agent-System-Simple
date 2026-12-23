@@ -210,7 +210,9 @@ def safe_mapping_agent_node(
             )
             status["grounded_items"] = grounded
             if grounded == 0:
+                status["status"] = "degraded/no_evidence"
                 status["research_status"] = "degraded/no_evidence"
+                status["message"] = "Grounding validator accepted zero source-backed items."
         update["agent_statuses"] = {agent_name: status}
         try:
             get_stream_writer()({"type": "agent_status", "agent": agent_name,
