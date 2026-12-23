@@ -47,6 +47,11 @@ def validate_research_item(item: dict, fetched_text: str = "") -> tuple[bool, li
         value = item.get(field)
         if value and str(value).casefold() not in evidence.casefold():
             errors.append(field + "_not_in_evidence")
+    currency = str(item.get("currency") or "").upper()
+    currency_symbols = {"INR": "₹", "USD": "$", "EUR": "€", "GBP": "£", "JPY": "¥"}
+    if item.get("price_amount") is not None or item.get("price_amounts"):
+        if currency and currency not in evidence.upper() and currency_symbols.get(currency) not in evidence:
+            errors.append("currency_not_in_evidence")
     scope = str(item.get("scope") or "unknown").casefold()
     scope_evidence = evidence.casefold()
     scope_terms = {
