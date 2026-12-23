@@ -1354,19 +1354,14 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                 for item in payload.get("items", []) if item.get("images")
             ),
         },
-        "hotel_cards": _hotel_cards_from_provider_context(provider_context),
-        "transport_cards": _transport_cards_from_provider_context(provider_context),
-        "place_cards": _place_cards_from_provider_context(provider_context),
-        "map_points": [
-            {"name": p["name"], "latitude": p["latitude"], "longitude": p["longitude"],
-             "category": p.get("category", "place"), "directions_url": p.get("directions_url")}
-            for p in (
-                _place_cards_from_provider_context(provider_context)
-                + _hotel_cards_from_provider_context(provider_context)
-            )
-            if p.get("latitude") is not None and p.get("longitude") is not None
-        ],
-        "road_route": provider_context.get("road_route", {}),
+        "hotel_cards": (state.get("validated_research", {}).get("accommodation_results", {}) or {}).get("items", []),
+        "transport_cards": (state.get("validated_research", {}).get("transport_results", {}) or {}).get("items", []),
+        "place_cards": (
+            (state.get("validated_research", {}).get("food_results", {}) or {}).get("items", [])
+            + (state.get("validated_research", {}).get("attraction_results", {}) or {}).get("items", [])
+        ),
+        "map_points": [],
+        "road_route": {},
         "budget_summary": budget_summary,
         "agent_statuses": agent_statuses,
         "metrics": {
