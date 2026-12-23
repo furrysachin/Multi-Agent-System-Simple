@@ -6,6 +6,7 @@ within its deadline so unrelated agents and final synthesis can continue.
 from __future__ import annotations
 
 import time
+from langgraph.config import get_stream_writer
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from typing import Any, Callable
 
@@ -72,11 +73,20 @@ def safe_agent_node(
 ):
     """Build a LangGraph node that always returns a result and agent status."""
     def node(state: dict) -> dict:
+        try:
+            get_stream_writer()({"type": "agent_status", "agent": agent_name, "status": "running"})
+        except RuntimeError:
+            pass
         result, status = run_agent_safely(
             agent_name, worker, state,
             timeout_seconds=timeout_seconds,
             max_attempts=max_attempts,
         )
+        try:
+            get_stream_writer()({"type": "agent_status", "agent": agent_name, "status": status.get("status", "error"),
+                                 "duration_ms": status.get("duration_ms")})
+        except RuntimeError:
+            pass
         return {
             result_key: result if result is not None else fallback,
             "agent_statuses": {agent_name: status},

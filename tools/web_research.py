@@ -25,6 +25,7 @@ _COUNT_LOCK = threading.Lock()
 DEFAULT_TTL = max(6, min(24, int(os.getenv("WEB_RESEARCH_CACHE_TTL_HOURS", "12")))) * 3600
 MAX_SEARCHES = max(4, min(30, int(os.getenv("WEB_RESEARCH_MAX_SEARCHES", "16"))))
 TIMEOUT = httpx.Timeout(18.0, connect=6.0)
+_PROVIDER_STATE = threading.local()
 USER_AGENT = os.getenv("TRAVEL_ASSISTANT_USER_AGENT", "WaypointResearch/1.0")
 
 def begin_trip_search_budget() -> None:
@@ -57,6 +58,7 @@ def _store(key: str, value):
 def _tavily_search(query: str, max_results: int, include_domains: list[str] | None):
     key = os.getenv("TAVILY_API_KEY")
     if not key:
+        _PROVIDER_STATE.error_class = "MissingAPIKey"
         return None
     payload = {"api_key": key, "query": query, "search_depth": "advanced",
                "max_results": max_results, "include_images": True,
@@ -90,6 +92,7 @@ def _tavily_search(query: str, max_results: int, include_domains: list[str] | No
                         "fetched_at": _now()})
             return rows
         except (httpx.HTTPError, ValueError, KeyError) as exc:
+            _PROVIDER_STATE.error_class = type(exc).__name__
             logging.warning("Tavily search failed (%s)", type(exc).__name__)
             if attempt == 2:
                 return None
@@ -103,12 +106,14 @@ def _ddg_search(query: str, max_results: int):
         try:
             from duckduckgo_search import DDGS
         except ImportError:
+            _PROVIDER_STATE.error_class = "ImportError"
             logging.warning("DuckDuckGo search unavailable: install the ddgs package")
             return []
     try:
         with DDGS() as ddgs:
             results = list(ddgs.text(query, max_results=max_results))
     except Exception as exc:
+        _PROVIDER_STATE.error_class = type(exc).__name__
         logging.warning("DuckDuckGo search failed (%s)", type(exc).__name__)
         return []
     return [{"title": row.get("title") or row.get("href"), "url": row.get("href"),
@@ -199,22 +204,39 @@ def search(query: str, max_results: int = 5, include_domains: list[str] | None =
             _TRIP_SEARCHES.set(count)
     limit = max(1, min(int(max_results), 8))
     providers_attempted = []
-    rows = _tavily_search(query, limit, include_domains)
+    diagnostics = []
+    def attempt(provider, operation):
+        _PROVIDER_STATE.error_class = None
+        started = time.perf_counter()
+        try:
+            found = operation() or []
+            error_class = getattr(_PROVIDER_STATE, "error_class", None)
+            status = "ok" if found else ("error" if error_class else "empty")
+            return found, {"provider": provider, "query": query, "status": status,
+                           "error_class": error_class, "result_count": len(found),
+                           "latency_ms": round((time.perf_counter() - started) * 1000, 1)}
+        except Exception as exc:
+            return [], {"provider": provider, "query": query, "status": "error",
+                        "error_class": type(exc).__name__, "result_count": 0,
+                        "latency_ms": round((time.perf_counter() - started) * 1000, 1)}
+    rows, diagnostic = attempt("Tavily (restricted)", lambda: _tavily_search(query, limit, include_domains))
     providers_attempted.append("Tavily")
-    # A valid Tavily response can still contain zero matches, especially with
-    # restrictive preferred-domain filters. Retry broad Tavily before keyless providers.
+    diagnostics.append(diagnostic)
     if not rows and include_domains:
-        rows = _tavily_search(query, limit, None)
+        rows, diagnostic = attempt("Tavily (unrestricted)", lambda: _tavily_search(query, limit, None))
         providers_attempted.append("Tavily (unrestricted)")
+        diagnostics.append(diagnostic)
     if not rows:
-        rows = _ddg_search(query, limit)
+        rows, diagnostic = attempt("DuckDuckGo", lambda: _ddg_search(query, limit))
         providers_attempted.append("DuckDuckGo")
-    if not rows:
-        rows = _mcp_search(query, limit)
+        diagnostics.append(diagnostic)
+    if not rows and os.getenv("WEB_MCP_URL", "").strip():
+        rows, diagnostic = attempt("DuckDuckGo MCP", lambda: _mcp_search(query, limit))
         providers_attempted.append("DuckDuckGo MCP")
+        diagnostics.append(diagnostic)
     result = {"query": query, "results": rows, "status": "ok" if rows else "unavailable",
               "provider_used": rows[0].get("provider") if rows else None,
-              "providers_attempted": providers_attempted,
+              "providers_attempted": providers_attempted, "diagnostics": diagnostics,
               "searches_used": count, "fetched_at": _now(), "cached": False}
     return _store(cache_key, result)
 

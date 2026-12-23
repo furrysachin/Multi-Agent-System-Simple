@@ -239,13 +239,22 @@ def _research_agent(name: str):
                 "providers_attempted": result.get("providers_attempted", []),
                 "results_count": len(result.get("results", [])),
                 "searches_used": result.get("searches_used", 0),
+                "provider_diagnostics": result.get("diagnostics", []),
             })
             for hit in result.get("results", []):
                 url = hit.get("url")
                 if not url or url in seen or hit.get("image_url"):
                     continue
                 seen.add(url)
+                fetch_started = time.perf_counter()
                 page = web_fetch(url)
+                search_diagnostics.append({
+                    "query": url, "provider": "HTTPX/page extraction",
+                    "status": page.get("status", "unavailable"),
+                    "error_class": page.get("error_class"),
+                    "results_count": 1 if page.get("text") else 0,
+                    "latency_ms": round((time.perf_counter() - fetch_started) * 1000, 1),
+                })
                 text = page.get("text") or hit.get("content") or ""
                 title = hit.get("title") or url
                 evidence = (title + " " + (hit.get("content") or "") + " " + text[:1000]).strip()
@@ -271,6 +280,10 @@ def _research_agent(name: str):
 
 def grounding_validator(state: TravelState):
     """Run a deterministic pre-synthesis gate; ungrounded source cards are excluded."""
+    try:
+        get_stream_writer()({"type": "agent_status", "agent": "grounding_validator", "status": "running"})
+    except RuntimeError:
+        pass
     import json as _json
     validated = {}
     for key in ("transport_results", "accommodation_results", "food_results", "sightseeing_results", "photo_results"):
@@ -283,6 +296,10 @@ def grounding_validator(state: TravelState):
             validated[key] = validate_research_payload(payload)
         else:
             validated[key] = {"items": [], "rejected_items": [], "grounding_validated": True}
+    try:
+        get_stream_writer()({"type": "agent_status", "agent": "grounding_validator", "status": "success"})
+    except RuntimeError:
+        pass
     return {"validated_research": validated}
 
 def budget_agent(state: TravelState):
@@ -884,15 +901,19 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "grounding_validator": "Evidence and grounding validation",
         "budget_agent": "Budget validation",
     }
-    for agent, label in stage_names.items():
-        yield {
-            "type": "status", "stage": "research", "agent": agent,
-            "status": "running", "content": label + " started in parallel.",
-        }
     for mode, chunk in get_travel_graph().stream(_initial_state(user_input), config=config, stream_mode=["messages", "updates", "custom"]):
         if mode == "custom" and isinstance(chunk, dict):
             if chunk.get("type") == "token" and chunk.get("content"):
                 yield chunk
+            elif chunk.get("type") == "agent_status":
+                agent = chunk.get("agent")
+                label = stage_names.get(agent, agent or "Agent")
+                outcome = chunk.get("status", "unknown")
+                content = label + (" started." if outcome == "running" else
+                                   " completed." if outcome == "success" else
+                                   f" ended with {outcome}; continuing with available results.")
+                yield {"type": "status", "stage": "research", "agent": agent,
+                       "status": outcome, "content": content}
         elif mode == "updates" and isinstance(chunk, dict):
             completed.update(chunk.keys())
             for node, node_update in chunk.items():
@@ -929,7 +950,12 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                         attempted = sorted({provider for diagnostic in diagnostics
                                              for provider in diagnostic.get("providers_attempted", [])})
                         statuses = sorted({str(diagnostic.get("status")) for diagnostic in diagnostics if diagnostic.get("status")})
-                        detail = f" Providers tried: {', '.join(attempted) or 'none'}. Search statuses: {', '.join(statuses) or 'not reported'}."
+                        errors = sorted({str(provider.get("error_class")) for diagnostic in diagnostics
+                                         for provider in diagnostic.get("provider_diagnostics", [])
+                                         if provider.get("error_class")})
+                        detail = (f" Providers tried: {', '.join(attempted) or 'none'}. "
+                                  f"Search statuses: {', '.join(statuses) or 'not reported'}. "
+                                  f"Provider errors: {', '.join(errors) or 'none reported'}.")
                         yield {"type": "warning", "section": research_keys[node],
                                "content": research_keys[node].replace("_results", "").replace("_", " ") + ": not found in returned web sources." + detail}
                 agent_statuses.update(node_update.get("agent_statuses") or {})
@@ -939,13 +965,6 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     final_status = (node_update.get("agent_statuses") or {}).get("final_agent", {}).get("status")
                     if node_update.get("final_answer") and (node_update.get("writer_fallback") or final_status == "error"):
                         yield {"type": "token", "content": node_update["final_answer"]}
-                if node in stage_names:
-                    agent_status = agent_statuses.get(node, {})
-                    outcome = agent_status.get("status", "completed" if has_node_update else "no_update")
-                    message = (stage_names[node] + " completed.") if outcome == "success" else (
-                        stage_names[node] + f" ended with {outcome}; continuing with available results."
-                    )
-                    yield {"type": "status", "stage": "research", "agent": node, "status": outcome, "content": message}
                 if node == "verification_agent" and node_update.get("verification_warnings"):
                     warnings = ", ".join(node_update["verification_warnings"])
                     yield {"type": "warning", "content": "Some displayed prices could not be matched to retrieved research and remain unverified: " + warnings + "."}
