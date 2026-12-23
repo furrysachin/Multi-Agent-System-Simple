@@ -699,6 +699,11 @@ async function sendMessage(message) {
           assistant.content.textContent = event.content;
           assistant.content.classList.add('stream-status');
         }
+      } else if (event.type === 'warning') {
+        const warning = document.createElement('div');
+        warning.className = 'live-research-warning';
+        warning.textContent = event.content || 'Some research details were not found.';
+        progressPanel.append(warning);
       } else if (event.type === 'section') {
         const card = document.createElement('section');
         card.className = 'live-source-section';
@@ -714,10 +719,26 @@ async function sendMessage(message) {
           try { link.textContent = new URL(url).hostname; } catch { link.textContent = 'Source'; }
           links.append(link);
         });
-        if (!links.childElementCount) {
-          const empty = document.createElement('span'); empty.textContent = 'No verified pages returned'; links.append(empty);
-        }
-        card.append(links); progressPanel.append(card);
+        (event.items || []).slice(0, 3).forEach((item) => {
+          const itemCard = document.createElement('article');
+          itemCard.className = 'live-evidence-card';
+          const imageUrl = item.images && item.images[0] && item.images[0].image_url;
+          if (imageUrl && /^https?:\/\//i.test(imageUrl)) {
+            const image = document.createElement('img'); image.src = imageUrl; image.alt = item.name || 'Source photo';
+            image.loading = 'lazy'; image.referrerPolicy = 'no-referrer';
+            image.onerror = () => image.remove(); itemCard.append(image);
+          }
+          const title = document.createElement('strong'); title.textContent = item.name || item.title || 'Source result';
+          const snippet = document.createElement('p'); snippet.textContent = item.evidence_snippet || '';
+          itemCard.append(title, snippet);
+          if (item.source_url && /^https?:\/\//i.test(item.source_url)) {
+            const link = document.createElement('a'); link.href = item.source_url; link.target = '_blank';
+            link.rel = 'noopener noreferrer'; link.textContent = 'Open source'; itemCard.append(link);
+          }
+          card.append(itemCard);
+        });
+        if (links.childElementCount) card.append(links);
+        progressPanel.append(card);
       } else if (event.type === 'token') {
         answer += event.content;
         assistant.content.classList.remove('stream-status');

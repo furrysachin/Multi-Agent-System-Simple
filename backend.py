@@ -849,6 +849,9 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     yield {"type": "section", "section": research_keys[node],
                            "items": items,
                            "sources": [item.get("source_url") for item in items if item.get("source_url")]}
+                    if not items:
+                        yield {"type": "warning", "section": research_keys[node],
+                               "content": research_keys[node].replace("_results", "").replace("_", " ") + ": not found in returned web sources."}
                 agent_statuses.update(node_update.get("agent_statuses") or {})
                 if node == "final_agent":
                     llm_usage = node_update.get("llm_usage", {})
@@ -865,7 +868,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     yield {"type": "status", "stage": "research", "agent": node, "status": outcome, "content": message}
                 if node == "verification_agent" and node_update.get("verification_warnings"):
                     warnings = ", ".join(node_update["verification_warnings"])
-                    yield {"type": "token", "content": "\n\n**Verification note:** Some displayed prices could not be matched to retrieved research and remain unverified: " + warnings + "."}
+                    yield {"type": "warning", "content": "Some displayed prices could not be matched to retrieved research and remain unverified: " + warnings + "."}
             required = set(stage_names)
             if required.issubset(completed):
                 yield {"type": "status", "stage": "writing", "content": "Research complete. Writing and verifying your trip plan…"}
@@ -881,6 +884,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         "thread_id": thread_id,
         "fetched_at": datetime.now().astimezone().isoformat(),
         "searches_used": searches_used,
+        "latency_ms": round((time.perf_counter() - started_at) * 1000, 1),
         "sources": sorted(set(web_sources)),
         "hotel_cards": _hotel_cards_from_provider_context(provider_context),
         "transport_cards": _transport_cards_from_provider_context(provider_context),
