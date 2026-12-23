@@ -296,6 +296,7 @@ def fetch(url: str) -> dict:
             "provider": provider_name,
             "status": "ok" if value else ("not_configured" if not configured else ("error" if failure else "empty")),
             "error_class": failure,
+            "http_status": getattr(_PROVIDER_STATE, "http_status", None),
             "result_count": 1 if value else 0,
             "latency_ms": round((time.perf_counter() - started) * 1000, 1),
             "cache_hit": False,

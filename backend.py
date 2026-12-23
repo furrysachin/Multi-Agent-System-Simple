@@ -1447,7 +1447,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
             ] + [
                 {key: diagnostic.get(key) for key in
                  ("provider", "status", "error_class", "results_count", "latency_ms", "cached")}
-                for diagnostic in research_diagnostics if diagnostic.get("provider")
+                for diagnostic in research_diagnostics
+                if diagnostic.get("provider") and not diagnostic.get("provider_diagnostics")
             ],
             "latency_ms": round((time.perf_counter() - started_at) * 1000, 1),
             "llm_calls": llm_calls,
