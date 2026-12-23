@@ -235,14 +235,31 @@ def free_provider_agent(state: TravelState):
         fallback_jobs.append(("sightseeing_places_agent", f"Tourist attractions sightseeing in {destination}, India official tourism websites opening days entry fees"))
 
     keenable_results = {}
-    for agent_name, search_query in fallback_jobs:
-        keenable_results[agent_name] = keenable_search_fetch(search_query, max_results=3, fetch_limit=2)
-        if keenable_results[agent_name].get("status") == "web_results":
-            provider_statuses[agent_name] = {
-                "status": "fallback",
-                "provider_status": "Keenable web research",
-                "fallback_provider": "Keenable Search + Fetch",
+    if fallback_jobs:
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
+        with ThreadPoolExecutor(max_workers=min(3, len(fallback_jobs))) as pool:
+            futures = {
+                pool.submit(keenable_search_fetch, query, 3, 2): agent_name
+                for agent_name, query in fallback_jobs
             }
+            for future in as_completed(futures):
+                agent_name = futures[future]
+                try:
+                    keenable_results[agent_name] = future.result()
+                except Exception as exc:
+                    keenable_results[agent_name] = {
+                        "status": "provider_error",
+                        "provider": "Keenable Search + Fetch",
+                        "reason": f"{type(exc).__name__}: {str(exc)[:200]}",
+                        "results": [],
+                    }
+                if keenable_results[agent_name].get("status") == "web_results":
+                    provider_statuses[agent_name] = {
+                        "status": "fallback",
+                        "provider_status": "Keenable web research",
+                        "fallback_provider": "Keenable Search + Fetch",
+                    }
     result["keenable_web_fallback"] = keenable_results
     provider_statuses["keenable_web_fallback_agent"] = {
         "status": "success" if any(v.get("status") == "web_results" for v in keenable_results.values()) else
