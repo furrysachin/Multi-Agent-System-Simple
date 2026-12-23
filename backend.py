@@ -1303,8 +1303,8 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     llm_usage = node_update.get("llm_usage", {})
                     llm_calls = node_update.get("llm_calls", 0)
                     final_status = (node_update.get("agent_statuses") or {}).get("final_agent", {}).get("status")
-                    if node_update.get("final_answer") and (node_update.get("writer_fallback") or final_status == "error"):
-                        yield {"type": "token", "content": node_update["final_answer"]}
+                    if node_update.get("final_answer") and (node_update.get("writer_fallback") or final_status in {"error", "degraded"}):
+                        yield {"type": "replace", "content": node_update["final_answer"]}
                 if node == "verification_agent" and node_update.get("verification_warnings"):
                     warnings = ", ".join(node_update["verification_warnings"])
                     yield {"type": "warning", "content": "The draft contained prices not supported by validated sources; it was replaced with the deterministic source-only report. Unmatched: " + warnings + "."}
