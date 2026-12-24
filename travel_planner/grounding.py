@@ -133,6 +133,13 @@ def validate_stay_option(item: dict) -> tuple[bool, list[str]]:
                 errors.append(field + "_not_in_page")
     if item.get("total_price_basis") == "source_listed" and item.get("total_price") is not None:
         number = f"{float(item['total_price']):g}"
+        total_quote = str(item.get("total_price_text") or "").strip()
+        if not total_quote:
+            errors.append("total_price_text_missing")
+        elif re.sub(r"\s+", " ", total_quote).casefold() not in re.sub(r"\s+", " ", page).casefold():
+            errors.append("total_price_text_not_in_page")
+        if total_quote and not re.search(r"(?i)total|entire stay|full stay", total_quote):
+            errors.append("total_price_context_missing")
         if not re.search(r"(?<!\d)" + re.escape(number) + r"(?!\d)", page.replace(",", "")):
             errors.append("total_price_not_in_page")
     rating = item.get("rating")
