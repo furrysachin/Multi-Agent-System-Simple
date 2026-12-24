@@ -360,8 +360,9 @@ def _extract_structured_entities(agent_name: str, source_items: list[dict]) -> d
         images = page.get("images") or []
         image = images[0] if images else {}
         price_evidence = entity.get("price_evidence") or []
-        if entity.get("price_text") and entity["price_text"] not in price_evidence:
-            price_evidence = [*price_evidence, entity["price_text"]]
+        for quoted_price in (entity.get("price_text"), entity.get("total_price_text")):
+            if quoted_price and quoted_price not in price_evidence:
+                price_evidence = [*price_evidence, quoted_price]
         price_amounts = []
         for price_quote in price_evidence:
             if not isinstance(price_quote, str):
