@@ -393,18 +393,26 @@ def extract_images(url: str, html: str | None = None, search_images: list | None
     """Return validated images from this exact source page, not unrelated search hits."""
     candidates: list[tuple[str, str]] = []
     if html:
+        # Use the standard library so OG images are still discoverable when
+        # BeautifulSoup is not installed in a minimal production environment.
+        from html.parser import HTMLParser
+
+        class _ImageTagParser(HTMLParser):
+            def handle_starttag(self, tag, attrs):
+                attrs = dict(attrs)
+                if tag == "meta" and attrs.get("property") in {"og:image", "og:image:url"}:
+                    image = attrs.get("content")
+                    if image:
+                        candidates.append((image, url))
+                elif tag == "img":
+                    image = attrs.get("src") or attrs.get("data-src")
+                    if image and image.startswith(("https://", "http://")):
+                        candidates.append((image, url))
+
         try:
-            from bs4 import BeautifulSoup
-            soup = BeautifulSoup(html, "html.parser")
-            for tag in soup.find_all("meta"):
-                if tag.get("property") in {"og:image", "og:image:url"} and tag.get("content"):
-                    candidates.append((tag["content"], url))
-            for tag in soup.find_all("img"):
-                src = tag.get("src") or tag.get("data-src")
-                if src and src.startswith(("https://", "http://")):
-                    candidates.append((src, url))
-        except ImportError:
-            pass
+            _ImageTagParser(convert_charrefs=True).feed(html)
+        except (ValueError, TypeError):
+            logging.debug("Could not parse image metadata for %s", urlparse(url).netloc)
     for item in search_images or []:
         image_url = item.get("image_url") or item.get("url") if isinstance(item, dict) else None
         source_url = (item.get("source_url") or item.get("page_url")) if isinstance(item, dict) else None
