@@ -167,7 +167,16 @@ def _literal_candidate(candidate: dict, page: dict, guests: int, nights: int | N
     # Source image candidates are not trusted until HTTP/content-type/size validation.
     merged["images"] = []
     if merged.get("total_price") is not None:
-        merged["total_price_basis"] = "source_listed"
+        total_quote = str(merged.get("total_price_text") or "").strip()
+        if (
+            total_quote
+            and re.sub(r"\s+", " ", total_quote).casefold() in re.sub(r"\s+", " ", text).casefold()
+            and re.search(r"(?i)total|entire stay|full stay", total_quote)
+        ):
+            merged["total_price_basis"] = "source_listed"
+        else:
+            merged["total_price"] = None
+            merged["total_price_basis"] = "unknown"
     elif merged.get("price_per_night") is not None and nights is not None:
         basis = merged.get("price_basis")
         unit_count = None
