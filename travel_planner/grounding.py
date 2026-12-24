@@ -119,11 +119,11 @@ def validate_stay_option(item: dict) -> tuple[bool, list[str]]:
     price_text = str(item.get("price_text") or "").strip()
     if price_fields_present and not price_text:
         errors.append("price_text_missing")
-    if price_text and re.sub(r"\\s+", " ", price_text).casefold() not in re.sub(r"\\s+", " ", page).casefold():
+    if price_text and re.sub(r"\s+", " ", price_text).casefold() not in re.sub(r"\s+", " ", page).casefold():
         errors.append("price_text_not_in_page")
     for quote in item.get("price_evidence") or []:
-        normalized_quote = re.sub(r"\\s+", " ", str(quote)).strip().casefold()
-        if normalized_quote and normalized_quote not in re.sub(r"\\s+", " ", page).casefold():
+        normalized_quote = re.sub(r"\s+", " ", str(quote)).strip().casefold()
+        if normalized_quote and normalized_quote not in re.sub(r"\s+", " ", page).casefold():
             errors.append("price_evidence_not_in_page")
     for field in ("price_per_night", "price_amount"):
         value = item.get(field)
@@ -139,8 +139,8 @@ def validate_stay_option(item: dict) -> tuple[bool, list[str]]:
     if rating is not None:
         rating_text = re.escape(f"{float(rating):g}")
         if not (
-            re.search(r"(?i)(?:rating|rated)\\s*[:：]?\\s*" + rating_text + r"(?!\\d)", page)
-            or re.search(r"(?<!\\d)" + rating_text + r"\\s*/\\s*5", page)
+            re.search(r"(?i)(?:rating|rated)\s*[:：]?\s*" + rating_text + r"(?!\d)", page)
+            or re.search(r"(?<!\d)" + rating_text + r"\s*/\s*5", page)
         ):
             errors.append("rating_not_in_page")
     review_count = item.get("review_count")
