@@ -167,8 +167,10 @@ def _literal_candidate(candidate: dict, page: dict, guests: int, nights: int | N
     if merged.get("total_price") is not None:
         merged["total_price_basis"] = "source_listed"
     elif merged.get("price_per_night") is not None and nights is not None:
-        merged["total_price"] = round(float(merged["price_per_night"]) * nights, 2)
+        unit_count = guests if merged.get("price_basis") == "per_bed" else 1
+        merged["total_price"] = round(float(merged["price_per_night"]) * nights * unit_count, 2)
         merged["total_price_basis"] = "calculated"
+        merged["total_price_units"] = unit_count
     else:
         merged["total_price"] = None
         merged["total_price_basis"] = "unknown"
@@ -199,7 +201,7 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
     destination = str(context.get("destination_city") or "").strip()
     guests = max(1, min(20, int(context.get("travelers") or 1)))
     guest_match = re.search(r"\b([1-9][0-9]?)\s*(?:people|persons|travellers|travelers|guests|log|लोग)\b", user_query, re.I)
-    if guest_match and int(context.get("travelers") or 1) == 1:
+    if guest_match:
         guests = max(1, min(20, int(guest_match.group(1))))
     nights = stay_nights(context)
     currency = str(context.get("budget_currency") or "INR")
@@ -254,6 +256,7 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
                                 "error_class": type(exc).__name__})
     # Fetch no more than three unique property pages per query.
     pages_by_url: dict[str, dict] = {}
+    seen_urls: set[str] = set()
     fetch_jobs = []
     for label, result in search_results:
         count = 0
@@ -261,8 +264,9 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
             if not isinstance(hit, dict) or hit.get("image_url"):
                 continue
             url = hit.get("url")
-            if not _safe_url(url) or url in pages_by_url or count >= 3:
+            if not _safe_url(url) or url in seen_urls or count >= 3:
                 continue
+            seen_urls.add(url)
             count += 1
             raw = str(hit.get("raw_content") or "").strip()
             if raw:
