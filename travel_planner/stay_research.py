@@ -23,6 +23,7 @@ PREFERRED_DOMAINS = [
 _SEARCH_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="stay-search")
 _FETCH_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=6, thread_name_prefix="stay-fetch")
 _IMAGE_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=6, thread_name_prefix="stay-image")
+_EXTRACT_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="stay-extract")
 MAX_AGENT_SECONDS = 25.0
 MAX_PAGE_BYTES = 1_500_000
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
@@ -197,6 +198,9 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
     deadline = started + MAX_AGENT_SECONDS
     destination = str(context.get("destination_city") or "").strip()
     guests = max(1, min(20, int(context.get("travelers") or 1)))
+    guest_match = re.search(r"\\b([1-9][0-9]?)\\s*(?:people|persons|travellers|travelers|guests|log|लोग)\\b", user_query, re.I)
+    if guest_match and not context.get("travelers"):
+        guests = max(1, min(20, int(guest_match.group(1))))
     nights = stay_nights(context)
     currency = str(context.get("budget_currency") or "INR")
     budget = context.get("budget_amount")
@@ -206,14 +210,18 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
                 "extraction_status": "destination_missing", "diagnostics": _empty_diagnostics(started)}
     if context.get("date_range_valid") is False:
         nights = None
+    hostel_only = bool(re.search(r"\\bhostel\\s+only\\b|\\bonly\\s+hostel\\b", user_query, re.I))
+    family_request = bool(re.search(r"\\bfamily\\b|\\bwith\\s+kids\\b", user_query, re.I))
+    preference = " hostel-only listings" if hostel_only else (" family accommodation listings" if family_request else "")
     query_specs = [
-        ("budget", f"budget hotels and guesthouses in {destination}; nightly price per room for {guests} guests; dates {dates}"),
-        ("midrange", f"mid-range hotels in {destination}; guest reviews ratings and nightly prices; {guests} guests; {dates}"),
-        ("hostel", f"hostels and guesthouses in {destination}; per bed or room nightly rates; {guests} guests; {dates}"),
-        ("area", f"best areas to stay in {destination}; hotels homestays resorts nightly rates; {guests} guests; {dates}"),
+        ("budget", f"budget hotels and guesthouses{preference} in {destination}; nightly price per room for {guests} guests; dates {dates}"),
+        ("midrange", f"mid-range hotels{preference} in {destination}; guest reviews ratings and nightly prices; {guests} guests; {dates}"),
+        ("hostel", f"hostels and guesthouses{preference} in {destination}; per bed or room nightly rates; {guests} guests; {dates}"),
+        ("area", f"best areas to stay{preference} in {destination}; hotels homestays resorts nightly rates; {guests} guests; {dates}"),
     ]
     if status_fn:
-        status_fn("Searching budget hotels and guesthouses...")
+        for label, _query in query_specs:
+            status_fn("Searching " + label + " accommodation options...")
     search_futures = {
         _SEARCH_POOL.submit(search_fn, query, max_results=3,
                             include_domains=PREFERRED_DOMAINS, trip_id=context.get("research_id")): (label, query)
@@ -302,14 +310,19 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
     pages = list(pages_by_url.values())[:12]
     if status_fn:
         status_fn("Extracting and verifying hotel details...")
-    candidates, extraction_status, llm_calls = [], "regex_fallback", 0
-    if pages:
+    candidates, extraction_status, llm_calls, extraction_retries = [], "regex_fallback", 0, 0
+    if pages and time.perf_counter() < deadline:
+        future = _EXTRACT_POOL.submit(extract_fn, pages)
         try:
-            parsed = extract_fn(pages)
+            parsed = future.result(timeout=max(0.1, deadline - time.perf_counter()))
             if isinstance(parsed, dict):
                 candidates = parsed.get("items") or []
                 extraction_status = parsed.get("extraction_status", "freemodel")
                 llm_calls = int(parsed.get("extraction_llm_calls") or 0)
+                extraction_retries = 1 if parsed.get("extraction_errors") else 0
+        except concurrent.futures.TimeoutError:
+            future.cancel()
+            extraction_status = "regex_fallback:ExtractionDeadlineExceeded"
         except Exception as exc:
             extraction_status = "regex_fallback:" + type(exc).__name__
     if not candidates:
@@ -328,6 +341,9 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
             rejected.append({**candidate, "rejection_reasons": ["source_url_not_in_fetched_pages"]})
             continue
         item, reasons = _literal_candidate(candidate, page, guests, nights, budget, currency)
+        if item is not None and hostel_only and item.get("property_type") != "hostel":
+            item = None
+            reasons = ["hostel_only_preference_not_matched"]
         if item is None:
             rejected.append({**candidate, "rejection_reasons": reasons})
             continue
@@ -381,7 +397,10 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
             "items_found": len(candidates), "items_grounded": len(accepted),
             "items_rejected": len(rejected), "images_valid": image_valid,
             "images_rejected": image_rejected, "duration_ms": duration,
-            "retries": 0, "timed_out": any(row.get("status") == "timeout" for row in diagnostics),
+            "retries": extraction_retries, "timed_out": (
+                any(row.get("status") == "timeout" for row in diagnostics)
+                or extraction_status.endswith("ExtractionDeadlineExceeded")
+            ),
             "extraction_llm_calls": llm_calls,
         },
     }
