@@ -96,6 +96,7 @@ class StayOption(GroundedEntity):
     address: str | None = None
     price_per_night: float | None = None
     total_price: float | None = None
+    total_price_text: str | None = None
     nights: int | None = Field(default=None, ge=1, le=60)
     occupancy: str | None = None
     price_basis: Literal["per_room", "per_bed", "per_night", "unknown"] = "unknown"
