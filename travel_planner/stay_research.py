@@ -95,8 +95,8 @@ def _extract_regex_candidate(page: dict, guests: int, nights: int | None) -> dic
         "currency": "INR", "scope": "unknown", "price_evidence": [],
     }
     price = re.search(
-        r"(₹|INR\\s?|Rs\\.?\\s?)([0-9][0-9,]*(?:\\.\\d{1,2})?)"
-        r"([^\\n.]{0,55})", text, re.I,
+        r"(₹|INR\s?|Rs\.?\s?)([0-9][0-9,]*(?:\.\d{1,2})?)"
+        r"([^\n.]{0,55})", text, re.I,
     )
     if price:
         amount = float(price.group(2).replace(",", ""))
@@ -111,16 +111,16 @@ def _extract_regex_candidate(page: dict, guests: int, nights: int | None) -> dic
                 candidate["price_basis"] = "per_room"
             else:
                 candidate["price_basis"] = "per_night"
-    rating = re.search(r"(?:rating|rated)\\s*[:：]?\\s*([0-5](?:\\.\\d{1,2})?)\\s*(?:/\\s*5)?", text, re.I)
+    rating = re.search(r"(?:rating|rated)\s*[:：]?\s*([0-5](?:\.\d{1,2})?)\s*(?:/\s*5)?", text, re.I)
     if not rating:
-        rating = re.search(r"\\b([0-5]\\.\\d{1,2})\\s*/\\s*5\\b", text)
+        rating = re.search(r"\b([0-5]\.\d{1,2})\s*/\s*5\b", text)
     if rating:
         candidate["rating"] = float(rating.group(1))
-    reviews = re.search(r"([0-9][0-9,]*)\\s+(?:reviews|ratings)", text, re.I)
+    reviews = re.search(r"([0-9][0-9,]*)\s+(?:reviews|ratings)", text, re.I)
     if reviews:
         candidate["review_count"] = int(reviews.group(1).replace(",", ""))
     for kind in ("hotel", "guesthouse", "hostel", "resort", "homestay"):
-        if re.search(r"\\b" + kind + r"\\b", text, re.I):
+        if re.search(r"\b" + kind + r"\b", text, re.I):
             candidate["property_type"] = kind
             break
     return candidate
@@ -161,6 +161,8 @@ def _literal_candidate(candidate: dict, page: dict, guests: int, nights: int | N
                 "per_room" if re.search(r"per room|/room", quote, re.I) else "per_night"
             )
     merged["nights"] = nights
+    # Source image candidates are not trusted until HTTP/content-type/size validation.
+    merged["images"] = []
     if merged.get("total_price") is not None:
         merged["total_price_basis"] = "source_listed"
     elif merged.get("price_per_night") is not None and nights is not None:
