@@ -141,7 +141,7 @@ def validate_stay_option(item: dict) -> tuple[bool, list[str]]:
         errors.append("invalid_night_count")
     if item.get("images") is not None:
         for image in item["images"]:
-            if not isinstance(image, dict) or not str(image.get("image_url") or "").startswith("https://"):
+            if not isinstance(image, dict) or not str(image.get("image_url") or "").startswith(("http://", "https://")):
                 errors.append("invalid_image_record")
                 break
             if not image.get("image_credit"):
