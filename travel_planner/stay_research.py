@@ -210,10 +210,13 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
     budget = context.get("budget_amount")
     dates = str(context.get("dates") or "not supplied")
     if not destination:
+        status = _empty_diagnostics(started)
         return {"items": [], "rejected_items": [], "agent": "accommodation",
-                "extraction_status": "destination_missing", "diagnostics": _empty_diagnostics(started)}
+                "extraction_status": "destination_missing", "search_diagnostics": [],
+                "searches_used": 0, "agent_status": status}
     if context.get("date_range_valid") is False:
         nights = None
+        dates = "not supplied"
     hostel_only = bool(re.search(r"\bhostel\s+only\b|\bonly\s+hostel\b", user_query, re.I))
     family_request = bool(re.search(r"\bfamily\b|\bwith\s+kids\b", user_query, re.I))
     preference = " hostel-only listings" if hostel_only else (" family accommodation listings" if family_request else "")
@@ -272,12 +275,16 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
             count += 1
             raw = str(hit.get("raw_content") or "").strip()
             if raw:
+                try:
+                    page_images = extract_images_fn(url, html=None, search_images=result.get("results", []))[:3]
+                except Exception:
+                    page_images = []
                 pages_by_url[url] = {
                     "name": hit.get("title") or url, "source_url": url,
                     "source_domain": hit.get("source_domain") or urlparse(url).netloc,
                     "page_text": raw[:MAX_PAGE_BYTES], "fetched_at": hit.get("fetched_at"),
                     "provider": hit.get("provider") or "Tavily Search raw_content",
-                    "images": extract_images_fn(url, html=None, search_images=result.get("results", []))[:3],
+                    "images": page_images,
                 }
             else:
                 fetch_jobs.append((label, hit, result))
@@ -287,7 +294,8 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
         _FETCH_POOL.submit(fetch_fn, hit["url"]): (label, hit, result)
         for label, hit, result in fetch_jobs[:3]
     }
-    fetch_failures = max(0, len(fetch_jobs) - 3)
+    pages_skipped_fetch_cap = max(0, len(fetch_jobs) - 3)
+    fetch_failures = 0
     done, pending = concurrent.futures.wait(
         fetch_futures, timeout=max(0.1, min(7.5, deadline - time.perf_counter()))
     )
@@ -303,13 +311,17 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
                 fetch_failures += 1
                 continue
             url = hit["url"]
+            try:
+                page_images = extract_images_fn(url, html=fetched.get("html"), search_images=result.get("results", []))[:3]
+            except Exception:
+                page_images = []
             pages_by_url[url] = {
                 "name": hit.get("title") or url, "source_url": url,
                 "source_domain": urlparse(url).netloc,
                 "page_text": page_text[:MAX_PAGE_BYTES],
                 "fetched_at": fetched.get("fetched_at") or datetime.now().astimezone().isoformat(),
                 "provider": fetched.get("provider") or "HTTP page fetch",
-                "images": extract_images_fn(url, html=fetched.get("html"), search_images=result.get("results", []))[:3],
+                "images": page_images,
             }
         except Exception:
             fetch_failures += 1
@@ -389,7 +401,7 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
     if len(accepted) > 3:
         selected = [accepted[0], accepted[len(accepted) // 2], accepted[-1]]
         accepted = list({(row["name"], row["source_url"]): row for row in selected}.values())
-    searches_used = max((int(row.get("searches_used") or 0) for row in diagnostics), default=0)
+    searches_used = len(search_futures)
     image_valid = sum(len(row.get("images") or []) for row in accepted)
     image_rejected = max(0, image_candidates_seen - image_valid)
     duration = round((time.perf_counter() - started) * 1000, 1)
@@ -411,6 +423,7 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
             "images_rejected": image_rejected, "duration_ms": duration,
             "retries": extraction_retries, "timed_out": (
                 any(row.get("status") == "timeout" for row in diagnostics)
+                or fetch_timed_out
                 or extraction_status.endswith("ExtractionDeadlineExceeded")
             ),
             "extraction_llm_calls": llm_calls,
@@ -421,7 +434,7 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
 def _empty_diagnostics(started: float) -> dict:
     return {"execution_status": "failed", "research_status": "degraded/no_evidence",
             "searches_used": 0, "cache_hits": 0, "pages_fetched": 0,
-            "fetch_failures": 0, "items_found": 0, "items_grounded": 0,
+            "fetch_failures": 0, "pages_skipped_fetch_cap": 0, "items_found": 0, "items_grounded": 0,
             "items_rejected": 0, "images_valid": 0, "images_rejected": 0,
             "duration_ms": round((time.perf_counter() - started) * 1000, 1),
             "retries": 0, "timed_out": False}
