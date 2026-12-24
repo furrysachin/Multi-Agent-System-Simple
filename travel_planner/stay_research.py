@@ -285,12 +285,12 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
         status_fn("Fetching accommodation source pages...")
     fetch_futures = {
         _FETCH_POOL.submit(fetch_fn, hit["url"]): (label, hit, result)
-        for label, hit, result in fetch_jobs[:12]
+        for label, hit, result in fetch_jobs[:3]
     }
+    fetch_failures = max(0, len(fetch_jobs) - 3)
     done, pending = concurrent.futures.wait(
         fetch_futures, timeout=max(0.1, min(7.5, deadline - time.perf_counter()))
     )
-    fetch_failures = 0
     for future in pending:
         future.cancel()
         fetch_failures += 1
