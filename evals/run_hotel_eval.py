@@ -141,8 +141,9 @@ def evaluate_fixture(path: Path) -> dict:
         "image_validity_rate": rate([
             bool(image.get("image_url") and image.get("image_credit")
                  and str(image.get("image_url")).startswith(("http://", "https://"))
+                 and image.get("http_status") == 200
                  and str(image.get("content_type", "")).startswith("image/")
-                 and int(image.get("size_bytes") or 0) <= 15 * 1024 * 1024)
+                 and 0 < int(image.get("size_bytes") or 0) <= 15 * 1024 * 1024)
             for image in all_images
         ]),
         "card_completeness_rate": rate(complete),
