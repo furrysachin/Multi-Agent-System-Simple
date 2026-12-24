@@ -337,22 +337,29 @@ function renderHotelCards(container, hotels) {
   const section = document.createElement('section');
   section.className = 'hotel-results';
   const heading = document.createElement('h3');
-  heading.textContent = 'Hotel options';
+  heading.textContent = 'Stay options · source-verified';
   section.append(heading);
   const grid = document.createElement('div');
   grid.className = 'hotel-card-grid';
-  hotels.forEach((hotel) => {
+  hotels.slice(0, 3).forEach((hotel) => {
     const card = document.createElement('article');
     card.className = 'hotel-card';
-    if (hotel.image_url && /^https?:\/\//i.test(hotel.image_url)) {
-      const image = document.createElement('img');
-      image.className = 'hotel-card-image';
-      image.src = hotel.image_url;
-      image.alt = hotel.name ? `Photo of ${hotel.name}` : 'Hotel photo';
-      image.loading = 'lazy';
-      image.referrerPolicy = 'no-referrer';
-      image.onerror = () => image.remove();
-      card.append(image);
+    const images = Array.isArray(hotel.images) ? hotel.images.slice(0, 3) : [];
+    const validImages = images.filter((image) => image && /^https?:\/\//i.test(image.image_url || ''));
+    if (validImages.length) {
+      const gallery = document.createElement('div');
+      gallery.className = 'hotel-card-gallery';
+      validImages.forEach((entry) => {
+        const image = document.createElement('img');
+        image.className = 'hotel-card-image';
+        image.src = entry.image_url;
+        image.alt = hotel.name ? 'Photo of ' + hotel.name : 'Hotel photo';
+        image.loading = 'lazy';
+        image.referrerPolicy = 'no-referrer';
+        image.onerror = () => image.remove();
+        gallery.append(image);
+      });
+      card.append(gallery);
     } else {
       const placeholder = document.createElement('div');
       placeholder.className = 'hotel-card-no-image';
@@ -362,42 +369,97 @@ function renderHotelCards(container, hotels) {
     const body = document.createElement('div');
     body.className = 'hotel-card-body';
     const name = document.createElement('h4');
-    name.textContent = hotel.name || 'Hotel listing';
+    name.textContent = hotel.name || 'Stay option';
     body.append(name);
-    if (hotel.booking_url && /^https?:\/\//i.test(hotel.booking_url)) {
+
+    const facts = document.createElement('div');
+    facts.className = 'hotel-card-facts';
+    const addFact = (label, value) => {
+      if (value === null || value === undefined || String(value).trim() === '') return;
+      const fact = document.createElement('p');
+      const strong = document.createElement('strong');
+      strong.textContent = label + ': ';
+      fact.append(strong, document.createTextNode(String(value)));
+      facts.append(fact);
+    };
+    addFact('Type', hotel.property_type);
+    addFact('Area', hotel.area);
+    addFact('Address', hotel.address);
+    addFact('Guests', hotel.guests || hotel.occupancy);
+    addFact('Nightly price', hotel.price_per_night !== null && hotel.price_per_night !== undefined
+      ? (hotel.currency || 'INR') + ' ' + Number(hotel.price_per_night).toLocaleString('en-IN') +
+        (hotel.price_basis === 'per_room' ? ' / room / night' :
+          hotel.price_basis === 'per_bed' ? ' / bed / night' : ' / night')
+      : 'Not found - check source link');
+    if (hotel.total_price !== null && hotel.total_price !== undefined) {
+      addFact('Stay total', (hotel.currency || 'INR') + ' ' +
+        Number(hotel.total_price).toLocaleString('en-IN') +
+        (hotel.total_price_basis === 'calculated' ? ' (calculated from nightly price × ' + hotel.nights + ' nights)' : ' (listed by source)'));
+    }
+    addFact('Nights', hotel.nights);
+    addFact('Rating', hotel.rating !== null && hotel.rating !== undefined
+      ? hotel.rating + (hotel.review_count !== null && hotel.review_count !== undefined
+        ? ' · ' + Number(hotel.review_count).toLocaleString('en-IN') + ' reviews' : '') : null);
+    addFact('Taxes', hotel.taxes_note);
+    addFact('Cancellation', hotel.cancellation);
+    addFact('Amenities', Array.isArray(hotel.amenities) ? hotel.amenities.join(', ') : null);
+    if (hotel.budget_share_percent !== null && hotel.budget_share_percent !== undefined) {
+      addFact('Stay share of trip budget', hotel.budget_share_percent + '% · ' + (hotel.budget_fit || 'not assessed'));
+    }
+    body.append(facts);
+
+    const links = document.createElement('div');
+    links.className = 'hotel-card-links';
+    const sourceUrl = hotel.source_url || hotel.booking_url;
+    if (sourceUrl && /^https?:\/\//i.test(sourceUrl)) {
       const link = document.createElement('a');
       link.className = 'hotel-booking-link';
-      link.href = hotel.booking_url;
+      link.href = sourceUrl;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
-      link.textContent = 'View hotel / booking site ↗';
-      body.append(link);
+      let domain = hotel.source_domain || '';
+      if (!domain) { try { domain = new URL(sourceUrl).hostname; } catch { domain = 'source'; } }
+      link.textContent = 'Check on ' + domain + ' ↗';
+      links.append(link);
     } else {
       const noLink = document.createElement('span');
       noLink.className = 'hotel-no-link';
-      noLink.textContent = 'Booking link not provided';
-      body.append(noLink);
+      noLink.textContent = 'Source link not provided';
+      links.append(noLink);
     }
-    const details = [
-      hotel.area,
-      hotel.price ? ((hotel.price_basis || 'Provider displayed price') + ': ' + hotel.price) : 'Stay price not verified',
-      hotel.occupancy,
-      hotel.check_in && hotel.check_out ? ('Stay: ' + hotel.check_in + ' to ' + hotel.check_out) : null,
-      hotel.rating
-    ].filter(Boolean);
-    if (details.length) {
-      const meta = document.createElement('p');
-      meta.className = 'hotel-card-meta';
-      meta.textContent = details.join(' · ');
-      body.append(meta);
+    if (hotel.map_link && /^https?:\/\//i.test(hotel.map_link)) {
+      const map = document.createElement('a');
+      map.href = hotel.map_link;
+      map.target = '_blank';
+      map.rel = 'noopener noreferrer';
+      map.textContent = 'Map ↗';
+      links.append(map);
     }
+    body.append(links);
+    if (hotel.source_domain || hotel.retrieved_at) {
+      const source = document.createElement('small');
+      source.className = 'hotel-card-source';
+      source.textContent = 'Listed on ' + (hotel.source_domain || 'source') +
+        (hotel.retrieved_at ? ' · retrieved ' + hotel.retrieved_at : '');
+      body.append(source);
+    }
+    const note = document.createElement('p');
+    note.className = 'hotel-card-note';
+    note.textContent = 'Research only. Price and terms are source-listed; no availability or booking is confirmed.';
+    body.append(note);
     card.append(body);
     grid.append(card);
   });
-  section.append(grid);
-  insertReportSection(container, section, /^4\./);
+  if (!hotels.length) {
+    const empty = document.createElement('p');
+    empty.className = 'hotel-card-meta';
+    empty.textContent = 'No grounded stay options found - check the research links and try another date or area.';
+    section.append(empty);
+  } else {
+    section.append(grid);
+  }
+  insertReportSection(container, section, /^3\\./);
 }
-
 
 function createPlaceCard(place) {
   const card = document.createElement('article');
