@@ -397,16 +397,19 @@ function renderHotelCards(container, hotels) {
     addFact('Type', hotel.property_type);
     addFact('Area', hotel.area);
     addFact('Address', hotel.address);
-    addFact('Guests', hotel.guests || hotel.occupancy);
+    addFact('Guests searched', hotel.guests || hotel.occupancy);
     addFact('Nightly price', hotel.price_per_night !== null && hotel.price_per_night !== undefined
       ? (hotel.currency || 'INR') + ' ' + Number(hotel.price_per_night).toLocaleString('en-IN') +
         (hotel.price_basis === 'per_room' ? ' / room / night' :
           hotel.price_basis === 'per_bed' ? ' / bed / night' : ' / night')
       : 'Not found - check source link');
     if (hotel.total_price !== null && hotel.total_price !== undefined) {
+      const calculationBasis = hotel.price_basis === 'per_bed'
+        ? ' (calculated: per-bed price × ' + hotel.guests + ' guests × ' + hotel.nights + ' nights)'
+        : ' (calculated: per-room price × ' + hotel.nights + ' nights)';
       addFact('Stay total', (hotel.currency || 'INR') + ' ' +
         Number(hotel.total_price).toLocaleString('en-IN') +
-        (hotel.total_price_basis === 'calculated' ? ' (calculated from nightly price × ' + hotel.nights + ' nights)' : ' (listed by source)'));
+        (hotel.total_price_basis === 'calculated' ? calculationBasis : ' (listed by source)'));
     }
     addFact('Nights', hotel.nights);
     addFact('Rating', hotel.rating !== null && hotel.rating !== undefined
