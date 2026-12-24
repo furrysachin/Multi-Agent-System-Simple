@@ -113,8 +113,18 @@ def validate_stay_option(item: dict) -> tuple[bool, list[str]]:
     property_type = item.get("property_type")
     if property_type and str(property_type).casefold() not in folded:
         errors.append("property_type_not_in_page")
-    # Only source-listed numeric claims must occur literally. Calculated totals are
-    # explicitly tagged and are recomputed by Python, never accepted from the model.
+    # The quoted price phrase, not merely a coincidental number, must be present.
+    # Calculated totals are explicitly tagged and recomputed by Python.
+    price_fields_present = any(item.get(field) is not None for field in ("price_per_night", "price_amount"))
+    price_text = str(item.get("price_text") or "").strip()
+    if price_fields_present and not price_text:
+        errors.append("price_text_missing")
+    if price_text and re.sub(r"\\s+", " ", price_text).casefold() not in re.sub(r"\\s+", " ", page).casefold():
+        errors.append("price_text_not_in_page")
+    for quote in item.get("price_evidence") or []:
+        normalized_quote = re.sub(r"\\s+", " ", str(quote)).strip().casefold()
+        if normalized_quote and normalized_quote not in re.sub(r"\\s+", " ", page).casefold():
+            errors.append("price_evidence_not_in_page")
     for field in ("price_per_night", "price_amount"):
         value = item.get(field)
         if value is not None:
@@ -127,8 +137,11 @@ def validate_stay_option(item: dict) -> tuple[bool, list[str]]:
             errors.append("total_price_not_in_page")
     rating = item.get("rating")
     if rating is not None:
-        rating_text = f"{float(rating):g}"
-        if not re.search(r"(?<!\d)" + re.escape(rating_text) + r"(?!\d)", page):
+        rating_text = re.escape(f"{float(rating):g}")
+        if not (
+            re.search(r"(?i)(?:rating|rated)\\s*[:：]?\\s*" + rating_text + r"(?!\\d)", page)
+            or re.search(r"(?<!\\d)" + rating_text + r"\\s*/\\s*5", page)
+        ):
             errors.append("rating_not_in_page")
     review_count = item.get("review_count")
     if review_count is not None and not re.search(
