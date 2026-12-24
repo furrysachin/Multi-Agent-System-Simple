@@ -330,12 +330,14 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
     if status_fn:
         status_fn("Extracting and verifying hotel details...")
     candidates, extraction_status, llm_calls, extraction_retries = [], "regex_fallback", 0, 0
+    extraction_rejected = []
     if pages and time.perf_counter() < deadline:
         future = _EXTRACT_POOL.submit(extract_fn, pages)
         try:
             parsed = future.result(timeout=max(0.1, deadline - time.perf_counter()))
             if isinstance(parsed, dict):
                 candidates = parsed.get("items") or []
+                extraction_rejected = parsed.get("rejected_items") or []
                 extraction_status = parsed.get("extraction_status", "freemodel")
                 llm_calls = int(parsed.get("extraction_llm_calls") or 0)
                 extraction_retries = 1 if parsed.get("extraction_errors") else 0
@@ -348,7 +350,12 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
         candidates = [candidate for page in pages
                       if (candidate := _extract_regex_candidate(page, guests, nights))]
     page_lookup = {page["source_url"]: page for page in pages}
-    accepted, rejected = [], []
+    candidate_urls = {candidate.get("source_url") for candidate in candidates if isinstance(candidate, dict)}
+    rejected = [
+        row for row in extraction_rejected
+        if not isinstance(row, dict) or row.get("source_url") not in candidate_urls
+    ]
+    accepted = []
     image_futures = []
     image_candidates_seen = 0
     for candidate in candidates:
@@ -419,6 +426,7 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
             "execution_status": "success", "research_status": status,
             "searches_used": searches_used, "cache_hits": sum(1 for row in diagnostics if row.get("cached")),
             "pages_fetched": len(pages), "fetch_failures": fetch_failures,
+            "pages_skipped_fetch_cap": pages_skipped_fetch_cap,
             "items_found": len(candidates), "items_grounded": len(accepted),
             "items_rejected": len(rejected), "images_valid": image_valid,
             "images_rejected": image_rejected, "duration_ms": duration,
