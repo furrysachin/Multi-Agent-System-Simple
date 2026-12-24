@@ -23,7 +23,7 @@ PREFERRED_DOMAINS = [
 _SEARCH_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="stay-search")
 _FETCH_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=6, thread_name_prefix="stay-fetch")
 _IMAGE_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=6, thread_name_prefix="stay-image")
-_EXTRACT_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="stay-extract")
+_EXTRACT_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="stay-extract")
 MAX_AGENT_SECONDS = 25.0
 MAX_PAGE_BYTES = 1_500_000
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
@@ -363,6 +363,8 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
             image_futures.append((_IMAGE_POOL.submit(_validate_image, url, credit), item))
         accepted.append(item)
     for future, item in image_futures:
+        if time.perf_counter() >= deadline:
+            break
         try:
             image = future.result(timeout=max(0.1, deadline - time.perf_counter()))
             if image:
