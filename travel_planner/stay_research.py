@@ -176,7 +176,7 @@ def _literal_candidate(candidate: dict, page: dict, guests: int, nights: int | N
         elif basis == "per_room":
             occupancy = str(merged.get("occupancy") or "")
             capacity_match = re.search(
-                r"(?:up to|sleeps?|for)?\\s*(\\d{1,2})\\s*(?:guests?|people|persons?|adults?)",
+                r"(?:up to|sleeps?|for)?\s*(\d{1,2})\s*(?:guests?|people|persons?|adults?)",
                 occupancy, re.I,
             )
             capacity = int(capacity_match.group(1)) if capacity_match else None
