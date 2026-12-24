@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import time
-
 import pytest
 
 from travel_planner.grounding import validate_stay_option
@@ -255,7 +253,6 @@ def test_images_are_never_accepted_without_verified_image_records():
 ])
 def test_image_validator_checks_status_type_and_size(monkeypatch, content_type, status, body_size, expected):
     from contextlib import contextmanager
-    from types import SimpleNamespace
     from travel_planner import stay_research
 
     class FakeResponse:
