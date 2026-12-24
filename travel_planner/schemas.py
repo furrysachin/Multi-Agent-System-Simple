@@ -90,11 +90,26 @@ class TransportOption(GroundedEntity):
 
 
 class StayOption(GroundedEntity):
-    property_type: str | None = None
+    """Accommodation option; every source-stated field is independently grounded."""
+    property_type: Literal["hotel", "guesthouse", "hostel", "resort", "homestay", "other"] | None = None
+    area: str | None = None
+    address: str | None = None
     price_per_night: float | None = None
     total_price: float | None = None
-    nights: int | None = None
+    nights: int | None = Field(default=None, ge=1, le=60)
     occupancy: str | None = None
+    price_basis: Literal["per_room", "per_bed", "per_night", "unknown"] = "unknown"
+    guests: int | None = Field(default=None, ge=1, le=20)
+    taxes_note: str | None = None
+    rating: float | None = Field(default=None, ge=0, le=10)
+    review_count: int | None = Field(default=None, ge=0)
+    cancellation: str | None = None
+    amenities: list[str] = Field(default_factory=list)
+    images: list[dict] = Field(default_factory=list)
+    map_link: str | None = None
+    total_price_basis: Literal["source_listed", "calculated", "unknown"] = "unknown"
+    budget_share_percent: float | None = None
+    budget_fit: Literal["budget", "mid-range", "comfort", "not_assessed"] = "not_assessed"
 
 
 class Restaurant(GroundedEntity):
