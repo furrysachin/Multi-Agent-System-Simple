@@ -1366,6 +1366,7 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                 # LangGraph may emit a node key with None when that node returns
                 # no state update. Treat it as an empty update, never as a mapping.
                 node_update = normalize_graph_node_update(node_update)
+                agent_statuses.update(node_update.get("agent_statuses") or {})
                 if node == "free_provider_agent":
                     provider_context = node_update.get("live_provider_context", {})
                 if node == "budget_agent":
@@ -1394,17 +1395,17 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                     research_payloads[node] = {
                         "items": items, "diagnostics": diagnostics,
                         "rejected_items": payload.get("rejected_items", []) if isinstance(payload, dict) else [],
+                        "source_pages": payload.get("source_pages", []) if isinstance(payload, dict) else [],
                     }
                     research_diagnostics.extend(diagnostics)
-                    if not items:
+                    if not items and node != "stay_agent":
                         attempted = sorted({provider for diagnostic in diagnostics
                                              for provider in diagnostic.get("providers_attempted", [])})
                         statuses = sorted({str(diagnostic.get("status")) for diagnostic in diagnostics if diagnostic.get("status")})
                         errors = sorted(
-                            {str(diagnostic.get("error_class")) for diagnostic in diagnostics if diagnostic.get("error_class")}
-                            | {str(provider.get("error_class")) + (f" HTTP {provider.get('http_status')}" if provider.get("http_status") else "")
-                               for diagnostic in diagnostics for provider in diagnostic.get("provider_diagnostics", [])
-                               if provider.get("error_class")}
+                            {str(diagnostic.get("error_class")) + (f" HTTP {diagnostic.get('http_status')}" if diagnostic.get("http_status") else "")
+                             for diagnostic in diagnostics for provider in diagnostic.get("provider_diagnostics", [])
+                             if diagnostic.get("error_class")}
                         )
                         detail = (f" Providers tried: {', '.join(attempted) or 'none'}. "
                                   f"Search statuses: {', '.join(statuses) or 'not reported'}. "
@@ -1428,12 +1429,20 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                             attraction_items = attraction_payload.get("items", []) if isinstance(attraction_payload, dict) else []
                             items = [*items, *attraction_items]
                             diagnostics = diagnostics + research_payloads.get("sightseeing_agent", {}).get("diagnostics", [])
-                        web_sources.extend(item.get("source_url") for item in items if item.get("source_url"))
+                        page_sources = research_payloads.get(agent, {}).get("source_pages", []) if section_name == "stay" else []
+                        section_sources = [item.get("source_url") for item in items if item.get("source_url")]
+                        if section_name == "stay" and not section_sources:
+                            section_sources = [page.get("source_url") for page in page_sources if page.get("source_url")]
+                        web_sources.extend(section_sources)
                         yield {"type": "section", "section": section_name, "items": items,
-                               "sources": [item.get("source_url") for item in items if item.get("source_url")],
+                               "sources": section_sources,
                                "search_diagnostics": diagnostics,
                                "rejected_items": payload.get("rejected_items", []) if isinstance(payload, dict) else []}
                         if section_name == "stay":
+                            if not items:
+                                link_text = ", ".join(section_sources[:3]) if section_sources else "no source page returned"
+                                yield {"type": "warning", "section": "stay",
+                                       "content": "Stay options not found - check " + link_text + ". No hotel details were inferred."}
                             stay_status = (agent_statuses.get("stay_agent") or {})
                             yield {"type": "status", "stage": "stay_research",
                                    "agent": "stay_agent",
@@ -1449,7 +1458,6 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                         yield {"type": "photos", "items": photo_payload["items"],
                                "sources": [item.get("source_url") for item in photo_payload["items"] if item.get("source_url")],
                                "rejected_items": photo_payload.get("rejected_items", [])}
-                agent_statuses.update(node_update.get("agent_statuses") or {})
                 if node == "final_agent":
                     llm_usage = node_update.get("llm_usage", {})
                     llm_calls = node_update.get("llm_calls", 0)
