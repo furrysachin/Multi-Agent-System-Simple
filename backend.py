@@ -26,7 +26,8 @@ from langgraph.config import get_stream_writer
 from langgraph.checkpoint.postgres import PostgresSaver
 
 from tools.web_research import search as web_search, fetch as web_fetch, extract_images
-from travel_planner.grounding import validate_research_payload
+from travel_planner.grounding import validate_research_payload, validate_stay_option
+from travel_planner.stay_research import run_stay_research
 from tools.flight_tool import search_flights, parse_route
 from travel_planner.research import build_research_queries
 from travel_planner.budget import planning_envelopes
@@ -595,6 +596,65 @@ def _research_agent(name: str):
     return run
 
 
+def stay_agent(state: TravelState):
+    """Dedicated hotel-only research node; it does not call any other specialist."""
+    try:
+        writer = get_stream_writer()
+        writer({"type": "agent_status", "agent": "stay_agent", "status": "running"})
+        progress = lambda message: writer({"type": "stay_progress", "content": message})
+    except RuntimeError:
+        progress = lambda _message: None
+
+    started = time.perf_counter()
+    try:
+        def extract_stays(pages):
+            if not os.getenv("FREEMODEL_API_KEY"):
+                return {"items": [], "rejected_items": [
+                    {**page, "rejection_reasons": ["freemodel_extraction_not_configured"]}
+                    for page in pages
+                ], "extraction_status": "freemodel_not_configured"}
+            return _extract_structured_entities("accommodation", pages)
+
+        result = run_stay_research(
+            context=state.get("request_context", {}),
+            user_query=state.get("user_query", ""),
+            search_fn=web_search,
+            fetch_fn=web_fetch,
+            extract_images_fn=extract_images,
+            extract_fn=extract_stays,
+            status_fn=progress,
+        )
+        status = result.pop("agent_status", {})
+        status.setdefault("duration_ms", round((time.perf_counter() - started) * 1000, 1))
+        status.setdefault("execution_status", "success")
+        status.setdefault("research_status", "success" if result.get("items") else "degraded/no_evidence")
+        llm_calls = int(status.pop("extraction_llm_calls", 0) or 0)
+        update = {
+            "accommodation_results": result,
+            "agent_statuses": {"stay_agent": status},
+        }
+        if llm_calls:
+            update["research_llm_calls"] = llm_calls
+        return update
+    except Exception as exc:
+        safe_type = type(exc).__name__
+        status = {
+            "execution_status": "failed", "research_status": "degraded/no_evidence",
+            "searches_used": 0, "cache_hits": 0, "pages_fetched": 0,
+            "fetch_failures": 0, "items_found": 0, "items_grounded": 0,
+            "items_rejected": 0, "images_valid": 0, "images_rejected": 0,
+            "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+            "retries": 0, "timed_out": safe_type in {"TimeoutError", "ReadTimeout"},
+            "error_type": safe_type, "message": "Stay research failed; no hotel facts were accepted.",
+        }
+        return {
+            "accommodation_results": {"items": [], "rejected_items": [],
+                                      "agent": "accommodation", "search_diagnostics": [],
+                                      "searches_used": 0, "grounding_validated": True},
+            "agent_statuses": {"stay_agent": status},
+        }
+
+
 def grounding_validator(state: TravelState):
     """Run a deterministic pre-synthesis gate; ungrounded source cards are excluded."""
     import json as _json
@@ -606,7 +666,18 @@ def grounding_validator(state: TravelState):
         except (TypeError, ValueError):
             payload = {"items": []}
         if isinstance(payload, dict) and payload.get("items") is not None:
-            validated[key] = validate_research_payload(payload)
+            result = validate_research_payload(payload)
+            if key == "accommodation_results":
+                accepted, rejected = [], list(result.get("rejected_items") or [])
+                for item in result.get("items", []):
+                    ok, reasons = validate_stay_option(item)
+                    if ok:
+                        accepted.append(item)
+                    else:
+                        rejected.append({**item, "rejection_reasons": reasons})
+                result = {**result, "items": accepted, "rejected_items": rejected,
+                          "grounding_validated": True}
+            validated[key] = result
         else:
             validated[key] = {"items": [], "rejected_items": [], "grounding_validated": True}
     return {"validated_research": validated}
@@ -806,10 +877,7 @@ workflow.add_node("free_provider_agent", safe_agent_node(
     "free_provider_agent", free_provider_agent, "live_provider_context", timeout_seconds=65, max_attempts=2,
     fallback={"status": "unavailable", "reason": "Provider research timed out or failed."},
 ))
-workflow.add_node("stay_agent", safe_agent_node(
-    "stay_agent", _research_agent("accommodation"), "accommodation_results", timeout_seconds=45, max_attempts=2,
-    fallback={"items": [], "rejected_items": [], "grounding_validated": True},
-))
+workflow.add_node("stay_agent", stay_agent)
 workflow.add_node("transport_agent", safe_agent_node(
     "transport_agent", _research_agent("transport"), "transport_results", timeout_seconds=45, max_attempts=2,
     fallback={"items": [], "rejected_items": [], "grounding_validated": True},
@@ -1280,6 +1348,9 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
         if mode == "custom" and isinstance(chunk, dict):
             if chunk.get("type") == "token" and chunk.get("content"):
                 yield chunk
+            elif chunk.get("type") == "stay_progress":
+                yield {"type": "status", "stage": "stay_research", "agent": "stay_agent",
+                       "content": chunk.get("content", "Stay research in progress...")}
             elif chunk.get("type") == "agent_status":
                 agent = chunk.get("agent")
                 label = stage_names.get(agent, agent or "Agent")
@@ -1362,6 +1433,16 @@ def stream_travel_agent(user_input: str, thread_id: str | None = None):
                                "sources": [item.get("source_url") for item in items if item.get("source_url")],
                                "search_diagnostics": diagnostics,
                                "rejected_items": payload.get("rejected_items", []) if isinstance(payload, dict) else []}
+                        if section_name == "stay":
+                            stay_status = (agent_statuses.get("stay_agent") or {})
+                            yield {"type": "status", "stage": "stay_research",
+                                   "agent": "stay_agent",
+                                   "status": stay_status.get("research_status", "degraded/no_evidence"),
+                                   "content": (
+                                       f"Stay Agent finished: {stay_status.get('items_grounded', len(items))} grounded, "
+                                       f"{stay_status.get('items_rejected', len(payload.get('rejected_items', [])) if isinstance(payload, dict) else 0)} rejected; "
+                                       f"{stay_status.get('pages_fetched', 0)} pages fetched."
+                                   )}
                     photo_payload = validated.get("photo_results") or {}
                     if photo_payload.get("items"):
                         web_sources.extend(item.get("source_url") for item in photo_payload["items"] if item.get("source_url"))
