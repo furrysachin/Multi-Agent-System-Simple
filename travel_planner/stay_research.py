@@ -312,6 +312,7 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
                     "source_domain": hit.get("source_domain") or urlparse(url).netloc,
                     "page_text": raw[:MAX_PAGE_BYTES], "fetched_at": hit.get("fetched_at"),
                     "provider": hit.get("provider") or "Tavily Search raw_content",
+                    "search_result": {key: hit.get(key) for key in ("title", "url", "content", "score", "provider", "fetched_at")},
                     "images": page_images,
                 }
             else:
@@ -350,6 +351,7 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
                 "page_text": page_text[:MAX_PAGE_BYTES],
                 "fetched_at": fetched.get("fetched_at") or datetime.now().astimezone().isoformat(),
                 "provider": fetched.get("provider") or "HTTP page fetch",
+                "search_result": {key: hit.get(key) for key in ("title", "url", "content", "score", "provider", "fetched_at")},
                 "images": page_images,
             }
         except Exception:
@@ -446,7 +448,7 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
         "items": accepted, "rejected_items": rejected, "agent": "accommodation",
         "grounding_validated": True, "extraction_status": extraction_status,
         "source_pages": [
-            {key: page.get(key) for key in ("name", "source_url", "source_domain", "page_text", "fetched_at", "provider")}
+            {key: page.get(key) for key in ("name", "source_url", "source_domain", "page_text", "fetched_at", "provider", "search_result")}
             for page in pages
         ],
         "search_diagnostics": diagnostics, "searches_used": searches_used,
