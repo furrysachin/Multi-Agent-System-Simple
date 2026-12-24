@@ -59,19 +59,24 @@ def _validate_image(url: str, credit: str) -> dict | None:
         return None
     try:
         with httpx.Client(timeout=httpx.Timeout(3.0, connect=2.0), follow_redirects=True) as client:
-            response = client.get(url, headers={"Range": "bytes=0-1024"})
-            if response.status_code not in {200, 206}:
-                return None
-            content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
-            if not content_type.startswith("image/"):
-                return None
-            length = response.headers.get("content-length")
-            if length and int(length) > MAX_IMAGE_BYTES:
-                return None
-            if len(response.content) > MAX_IMAGE_BYTES:
-                return None
-            return {"image_url": str(response.url), "image_credit": credit,
-                    "content_type": content_type, "size_bytes": len(response.content)}
+            with client.stream("GET", url) as response:
+                if response.status_code != 200:
+                    return None
+                content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
+                if not content_type.startswith("image/"):
+                    return None
+                length = response.headers.get("content-length")
+                if length and int(length) > MAX_IMAGE_BYTES:
+                    return None
+                size = 0
+                for chunk in response.iter_bytes():
+                    size += len(chunk)
+                    if size > MAX_IMAGE_BYTES:
+                        return None
+                if size == 0:
+                    return None
+                return {"image_url": str(response.url), "image_credit": credit,
+                        "content_type": content_type, "size_bytes": size}
     except (httpx.HTTPError, ValueError, TypeError):
         return None
 
@@ -311,6 +316,7 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
     page_lookup = {page["source_url"]: page for page in pages}
     accepted, rejected = [], []
     image_futures = []
+    image_candidates_seen = 0
     for candidate in candidates:
         if not isinstance(candidate, dict):
             rejected.append({"rejection_reasons": ["invalid_entity_shape"]})
@@ -331,6 +337,7 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
                     image_urls.append(url)
         for url in image_urls[:3]:
             credit = page["source_url"]
+            image_candidates_seen += 1
             image_futures.append((_IMAGE_POOL.submit(_validate_image, url, credit), item))
         accepted.append(item)
     for future, item in image_futures:
@@ -356,9 +363,9 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
     if len(accepted) > 3:
         selected = [accepted[0], accepted[len(accepted) // 2], accepted[-1]]
         accepted = list({(row["name"], row["source_url"]): row for row in selected}.values())
-    searches_used = sum(int(row.get("searches_used") or 0) for row in diagnostics)
+    searches_used = max((int(row.get("searches_used") or 0) for row in diagnostics), default=0)
     image_valid = sum(len(row.get("images") or []) for row in accepted)
-    image_rejected = max(0, sum(len(page.get("images") or []) for page in pages) - image_valid)
+    image_rejected = max(0, image_candidates_seen - image_valid)
     duration = round((time.perf_counter() - started) * 1000, 1)
     status = "success" if accepted else "degraded/no_evidence"
     return {
