@@ -299,6 +299,7 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
     done, pending = concurrent.futures.wait(
         fetch_futures, timeout=max(0.1, min(7.5, deadline - time.perf_counter()))
     )
+    fetch_timed_out = bool(pending)
     for future in pending:
         future.cancel()
         fetch_failures += 1
