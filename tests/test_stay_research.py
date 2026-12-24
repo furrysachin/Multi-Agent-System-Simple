@@ -15,8 +15,9 @@ def _candidate(page, *, price=2000, rating=4.5):
         "area": "Calangute" if "Calangute" in text else None,
         "price_amount": price,
         "price_per_night": price,
-        "price_text": f"INR {price} per night",
-        "price_evidence": [f"INR {price} per night"],
+        "price_text": f"INR {price} per room per night",
+        "price_evidence": [f"INR {price} per room per night"],
+        "price_basis": "per_room", "occupancy": "2 guests per room",
         "scope": "per_night",
         "currency": "INR",
         "rating": rating,
@@ -44,7 +45,7 @@ def _fake_search(query, **kwargs):
         "results": [{
             "title": "Sea View Hotel", "url": "https://stay.example/sea-view",
             "source_domain": "stay.example",
-            "raw_content": "Sea View Hotel is a hotel in Calangute. INR 2000 per night. Rating 4.5.",
+            "raw_content": "Sea View Hotel is a hotel in Calangute for 2 guests per room. INR 2000 per room per night. Rating 4.5.",
             "fetched_at": "2027-01-01T00:00:00+00:00", "provider": "Tavily",
         }],
     }
@@ -82,7 +83,7 @@ def test_literal_candidate_calculates_full_stay_total_deterministically():
     page = {
         "name": "Sea View Hotel", "source_url": "https://stay.example/sea-view",
         "source_domain": "stay.example", "fetched_at": "2027-01-01T00:00:00Z",
-        "page_text": "Sea View Hotel hotel in Calangute. INR 2000 per night.",
+        "page_text": "Sea View Hotel hotel in Calangute for 2 guests per room. INR 2000 per room per night.",
     }
     item, errors = _literal_candidate(_candidate(page, rating=None), page, 2, 5, 25000, "INR")
     assert not errors
@@ -96,7 +97,7 @@ def test_missing_dates_do_not_invent_total_price():
     page = {
         "name": "Sea View Hotel", "source_url": "https://stay.example/sea-view",
         "source_domain": "stay.example", "fetched_at": "2027-01-01T00:00:00Z",
-        "page_text": "Sea View Hotel hotel. INR 2000 per night.",
+        "page_text": "Sea View Hotel hotel for 2 guests per room. INR 2000 per room per night.",
     }
     item, errors = _literal_candidate(_candidate(page, rating=None), page, 2, None, 25000, "INR")
     assert not errors
@@ -128,7 +129,7 @@ def test_grounding_rejects_price_not_literal_in_page():
 def test_grounding_rejects_unverified_rating():
     item = {
         "name": "Sea View Hotel", "source_url": "https://stay.example/listing",
-        "page_text": "Sea View Hotel hotel. INR 2000 per night.",
+        "page_text": "Sea View Hotel hotel for 2 guests per room. INR 2000 per room per night.",
         "rating": 4.9,
     }
     ok, errors = validate_stay_option(item)
@@ -296,7 +297,7 @@ def test_source_page_name_must_match_exact_fetched_text():
 def test_source_listed_total_must_be_literal():
     item = {
         "name": "Sea View Hotel", "source_url": "https://stay.example/listing",
-        "page_text": "Sea View Hotel hotel. INR 2000 per night.",
+        "page_text": "Sea View Hotel hotel for 2 guests per room. INR 2000 per room per night.",
         "total_price": 10000, "total_price_basis": "source_listed",
     }
     ok, errors = validate_stay_option(item)
@@ -307,9 +308,9 @@ def test_source_listed_total_must_be_literal():
 def test_calculated_total_does_not_need_to_appear_in_source():
     item = {
         "name": "Sea View Hotel", "source_url": "https://stay.example/listing",
-        "page_text": "Sea View Hotel hotel. INR 2000 per night.",
-        "price_per_night": 2000, "price_text": "INR 2000 per night",
-        "price_basis": "per_night", "total_price": 10000,
+        "page_text": "Sea View Hotel hotel for 2 guests per room. INR 2000 per room per night.",
+        "price_per_night": 2000, "price_text": "INR 2000 per room per night",
+        "price_basis": "per_room", "occupancy": "2 guests per room", "total_price": 10000,
         "total_price_basis": "calculated", "nights": 5,
     }
     ok, errors = validate_stay_option(item)
