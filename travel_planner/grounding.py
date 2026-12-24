@@ -87,3 +87,65 @@ def validate_research_payload(payload: dict) -> dict:
         (accepted if ok else rejected).append(item if ok else {**item, "rejection_reasons": reasons})
     return {**payload, "items": accepted, "rejected_items": rejected,
             "grounding_validated": True}
+
+def validate_stay_option(item: dict) -> tuple[bool, list[str]]:
+    """Strict accommodation-specific grounding against the fetched page text."""
+    errors: list[str] = []
+    page = str(item.get("page_text") or "")
+    folded = page.casefold()
+    if not page.strip():
+        return False, ["fetched_page_text_missing"]
+    name = str(item.get("name") or "").strip()
+    if not name or name.casefold() not in folded:
+        errors.append("hotel_name_not_in_page")
+    from urllib.parse import urlparse as _urlparse
+    url = str(item.get("source_url") or "")
+    if _urlparse(url).scheme not in {"http", "https"} or not _urlparse(url).netloc:
+        errors.append("source_url_invalid")
+    for field in ("area", "address", "cancellation", "taxes_note"):
+        value = item.get(field)
+        if value and str(value).casefold() not in folded:
+            errors.append(field + "_not_in_page")
+    for amenity in item.get("amenities") or []:
+        if str(amenity).casefold() not in folded:
+            errors.append("amenity_not_in_page")
+            break
+    property_type = item.get("property_type")
+    if property_type and str(property_type).casefold() not in folded:
+        errors.append("property_type_not_in_page")
+    # Only source-listed numeric claims must occur literally. Calculated totals are
+    # explicitly tagged and are recomputed by Python, never accepted from the model.
+    for field in ("price_per_night", "price_amount"):
+        value = item.get(field)
+        if value is not None:
+            number = f"{float(value):g}"
+            if not re.search(r"(?<!\\d)" + re.escape(number) + r"(?!\\d)", page.replace(",", "")):
+                errors.append(field + "_not_in_page")
+    if item.get("total_price_basis") == "source_listed" and item.get("total_price") is not None:
+        number = f"{float(item['total_price']):g}"
+        if not re.search(r"(?<!\\d)" + re.escape(number) + r"(?!\\d)", page.replace(",", "")):
+            errors.append("total_price_not_in_page")
+    rating = item.get("rating")
+    if rating is not None:
+        rating_text = f"{float(rating):g}"
+        if not re.search(r"(?<!\\d)" + re.escape(rating_text) + r"(?!\\d)", page):
+            errors.append("rating_not_in_page")
+    review_count = item.get("review_count")
+    if review_count is not None and not re.search(
+        r"(?<!\\d)" + re.escape(str(int(review_count))) + r"(?!\\d)", page
+    ):
+        errors.append("review_count_not_in_page")
+    if item.get("guests") is not None and int(item["guests"]) < 1:
+        errors.append("invalid_guest_count")
+    if item.get("nights") is not None and int(item["nights"]) < 1:
+        errors.append("invalid_night_count")
+    if item.get("images") is not None:
+        for image in item["images"]:
+            if not isinstance(image, dict) or not str(image.get("image_url") or "").startswith("https://"):
+                errors.append("invalid_image_record")
+                break
+            if not image.get("image_credit"):
+                errors.append("image_credit_missing")
+                break
+    return not errors, errors
+
