@@ -34,3 +34,5 @@ jobs:
         run: python -m pytest -q
       - name: Run deterministic golden evaluation
         run: python -m evals.run_evaluation
+      - name: Run hotel and Stay Agent evaluation
+        run: python -m evals.run_hotel_eval
