@@ -112,12 +112,17 @@ def evaluate_fixture(path: Path) -> dict:
                 math_rows.append(abs(float(item["total_price"]) - expected) < 0.01)
             else:
                 math_rows.append(False)
+    agent_status = fixture.get("agent_status") or {}
     no_evidence_correct = bool(items) or (
-        (fixture.get("agent_status") or {}).get("research_status") == "degraded/no_evidence"
-        and not items
+        agent_status.get("research_status") == "degraded/no_evidence" and not items
     )
+    diagnostics = fixture.get("search_diagnostics", [])
+    timeout_events = sum(1 for row in diagnostics if row.get("status") == "timeout")
+    if agent_status.get("timed_out") and not timeout_events:
+        timeout_events += 1
+    operation_count = max(1, len(diagnostics) + int(agent_status.get("pages_fetched") or 0))
     latencies = []
-    for row in fixture.get("search_diagnostics", []):
+    for row in diagnostics:
         if isinstance(row.get("latency_ms"), (int, float)):
             latencies.append(float(row["latency_ms"]))
         latencies.extend(
@@ -130,7 +135,10 @@ def evaluate_fixture(path: Path) -> dict:
     return {
         "fixture": path.name,
         "source_pages": len(source_pages),
-        "searches_used": (fixture.get("agent_status") or {}).get("searches_used"),
+        "searches_used": agent_status.get("searches_used"),
+        "pages_fetched": agent_status.get("pages_fetched"),
+        "fetch_failures": agent_status.get("fetch_failures"),
+        "tool_timeout_rate": round(100 * timeout_events / operation_count, 2),
         "grounded_price_rate": rate([
             validate_stay_option(item)[0] for item in displayed_price_items
         ]),
