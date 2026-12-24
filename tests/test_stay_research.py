@@ -220,7 +220,7 @@ def test_page_fetch_uses_snippet_never_as_grounding_evidence():
         }], "searches_used": 1, "diagnostics": []}
     result = _run(search_fn=search, extract_fn=lambda pages: {"items": []})
     assert result["items"] == []
-    assert result["agent_status"]["fetch_failures"] == 4
+    assert result["agent_status"]["fetch_failures"] == 1
 
 
 def test_fetch_failure_is_counted_and_not_fabricated():
@@ -327,3 +327,44 @@ def test_research_deadline_constant_is_bounded():
 def test_provider_search_fanout_is_capped_at_four_workers():
     from travel_planner.stay_research import _SEARCH_POOL
     assert _SEARCH_POOL._max_workers == 4
+
+
+def test_per_bed_total_multiplies_by_guest_count():
+    page = {
+        "name": "Harbour Hostel", "source_url": "https://stay.example/hostel",
+        "source_domain": "stay.example", "fetched_at": "2027-01-01T00:00:00Z",
+        "page_text": "Harbour Hostel hostel dorm bed INR 500 per bed per night.",
+    }
+    candidate = {
+        "name": "Harbour Hostel", "source_url": page["source_url"],
+        "property_type": "hostel", "price_amount": 500, "price_per_night": 500,
+        "price_text": "INR 500 per bed per night", "price_evidence": ["INR 500 per bed per night"],
+        "price_basis": "per_bed", "scope": "per_night", "currency": "INR",
+        "evidence_quote": "Harbour Hostel",
+    }
+    item, errors = _literal_candidate(candidate, page, 3, 2, 10000, "INR")
+    assert not errors
+    assert item["total_price"] == 3000
+    assert item["total_price_units"] == 3
+
+
+def test_deduplication_queues_a_source_page_for_fetch_only_once():
+    calls = []
+    def search(query, **kwargs):
+        return {"status": "ok", "results": [{
+            "title": "Sea View Hotel", "url": "https://stay.example/sea-view",
+            "content": "snippet", "raw_content": "",
+        }], "searches_used": 1, "diagnostics": []}
+    def fetch(url):
+        calls.append(url)
+        return {"text": "Sea View Hotel hotel. INR 2000 per night.", "status": "ok"}
+    _run(search_fn=search, fetch_fn=fetch, extract_fn=lambda pages: {"items": []})
+    assert calls == ["https://stay.example/sea-view"]
+
+
+def test_source_page_cassette_is_returned_for_offline_evaluation():
+    result = _run()
+    assert result["source_pages"]
+    assert result["source_pages"][0]["source_url"] == "https://stay.example/sea-view"
+    assert "INR 2000 per night" in result["source_pages"][0]["page_text"]
+
