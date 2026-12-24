@@ -77,6 +77,7 @@ def _validate_image(url: str, credit: str) -> dict | None:
                 if size == 0:
                     return None
                 return {"image_url": str(response.url), "image_credit": credit,
+                        "http_status": response.status_code,
                         "content_type": content_type, "size_bytes": size}
     except (httpx.HTTPError, ValueError, TypeError):
         return None
