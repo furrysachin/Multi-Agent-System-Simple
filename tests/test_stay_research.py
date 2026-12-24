@@ -7,6 +7,7 @@ from travel_planner.stay_research import run_stay_research, stay_nights, _litera
 
 
 def _candidate(page, *, price=2000, rating=4.5):
+    text = page["page_text"]
     return {
         "name": page["name"],
         "source_url": page["source_url"],
@@ -364,5 +365,24 @@ def test_source_page_cassette_is_returned_for_offline_evaluation():
     result = _run()
     assert result["source_pages"]
     assert result["source_pages"][0]["source_url"] == "https://stay.example/sea-view"
-    assert "INR 2000 per night" in result["source_pages"][0]["page_text"]
+    assert "INR 2000 per room per night" in result["source_pages"][0]["page_text"]
+
+
+def test_room_occupancy_below_requested_party_rejects_option():
+    page = {
+        "name": "Compact Hotel", "source_url": "https://stay.example/compact",
+        "source_domain": "stay.example", "fetched_at": "2027-01-01T00:00:00Z",
+        "page_text": "Compact Hotel hotel for 2 guests per room. INR 2000 per room per night.",
+    }
+    candidate = {
+        "name": "Compact Hotel", "source_url": page["source_url"],
+        "property_type": "hotel", "occupancy": "2 guests per room",
+        "price_amount": 2000, "price_per_night": 2000,
+        "price_text": "INR 2000 per room per night",
+        "price_evidence": ["INR 2000 per room per night"],
+        "price_basis": "per_room", "scope": "per_night",
+    }
+    item, reasons = _literal_candidate(candidate, page, 4, 3, 25000, "INR")
+    assert item is None
+    assert "occupancy_below_requested_guests" in reasons
 
