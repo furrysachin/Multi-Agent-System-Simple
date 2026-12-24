@@ -298,7 +298,7 @@ def _extract_structured_entities(agent_name: str, source_items: list[dict]) -> d
     if agent_name == "accommodation":
         instructions += (
             " Accommodation-only fields: extract property_type, area, full address, price_per_night, "
-            "total_price only when the source explicitly lists a full-stay total, price_basis (per_room, "
+            "total_price and total_price_text only when the source explicitly lists a full-stay total, price_basis (per_room, "
             "per_bed, per_night, or unknown), occupancy, taxes_note, rating, review_count, cancellation, "
             "and amenities. Every one of these values must be copied or directly supported by the same "
             "property page. A per-room price does not prove a group total unless the page also states "
