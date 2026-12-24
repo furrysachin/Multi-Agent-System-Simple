@@ -169,10 +169,28 @@ def _literal_candidate(candidate: dict, page: dict, guests: int, nights: int | N
     if merged.get("total_price") is not None:
         merged["total_price_basis"] = "source_listed"
     elif merged.get("price_per_night") is not None and nights is not None:
-        unit_count = guests if merged.get("price_basis") == "per_bed" else 1
-        merged["total_price"] = round(float(merged["price_per_night"]) * nights * unit_count, 2)
-        merged["total_price_basis"] = "calculated"
-        merged["total_price_units"] = unit_count
+        basis = merged.get("price_basis")
+        unit_count = None
+        if basis == "per_bed":
+            unit_count = guests
+        elif basis == "per_room":
+            occupancy = str(merged.get("occupancy") or "")
+            capacity_match = re.search(
+                r"(?:up to|sleeps?|for)?\\s*(\\d{1,2})\\s*(?:guests?|people|persons?|adults?)",
+                occupancy, re.I,
+            )
+            capacity = int(capacity_match.group(1)) if capacity_match else None
+            if capacity is not None and capacity < guests:
+                return None, ["occupancy_below_requested_guests"]
+            if capacity is not None:
+                unit_count = 1
+        if unit_count is not None:
+            merged["total_price"] = round(float(merged["price_per_night"]) * nights * unit_count, 2)
+            merged["total_price_basis"] = "calculated"
+            merged["total_price_units"] = unit_count
+        else:
+            merged["total_price"] = None
+            merged["total_price_basis"] = "unknown"
     else:
         merged["total_price"] = None
         merged["total_price_basis"] = "unknown"
