@@ -145,9 +145,16 @@ def validate_stay_option(item: dict) -> tuple[bool, list[str]]:
             errors.append("rating_not_in_page")
     review_count = item.get("review_count")
     if review_count is not None and not re.search(
-        r"(?<!\d)" + re.escape(str(int(review_count))) + r"(?!\d)", page
+        r"(?i)(?<!\d)" + re.escape(str(int(review_count))) + r"\s+(?:reviews|ratings)\b", page
     ):
         errors.append("review_count_not_in_page")
+    price_basis = str(item.get("price_basis") or "unknown")
+    if price_basis == "per_bed" and not re.search(r"(?i)per bed|/bed", page):
+        errors.append("price_basis_not_in_page")
+    elif price_basis == "per_room" and not re.search(r"(?i)per room|/room", page):
+        errors.append("price_basis_not_in_page")
+    elif price_basis == "per_night" and not re.search(r"(?i)per night|/night|nightly", page):
+        errors.append("price_basis_not_in_page")
     if item.get("guests") is not None and int(item["guests"]) < 1:
         errors.append("invalid_guest_count")
     if item.get("nights") is not None and int(item["nights"]) < 1:
