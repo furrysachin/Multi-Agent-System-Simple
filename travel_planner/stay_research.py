@@ -159,11 +159,15 @@ def _literal_candidate(candidate: dict, page: dict, guests: int, nights: int | N
             merged["price_per_night"] = merged["price_amount"]
     if merged.get("price_per_night") is not None:
         merged["scope"] = "per_night"
-        if merged.get("price_basis") not in {"per_room", "per_bed", "per_night"}:
-            quote = " ".join(str(x) for x in (merged.get("price_text"), merged.get("evidence_quote")) if x)
-            merged["price_basis"] = "per_bed" if re.search(r"per bed|/bed", quote, re.I) else (
-                "per_room" if re.search(r"per room|/room", quote, re.I) else "per_night"
-            )
+        quote = " ".join(str(x) for x in (merged.get("price_text"), merged.get("evidence_quote")) if x)
+        if re.search(r"per bed|/bed", quote, re.I):
+            merged["price_basis"] = "per_bed"
+        elif re.search(r"per room|/room", quote, re.I):
+            merged["price_basis"] = "per_room"
+        elif re.search(r"per night|/night|nightly", quote, re.I):
+            merged["price_basis"] = "per_night"
+        else:
+            merged["price_basis"] = "unknown"
     merged["nights"] = nights
     # Source image candidates are not trusted until HTTP/content-type/size validation.
     merged["images"] = []
