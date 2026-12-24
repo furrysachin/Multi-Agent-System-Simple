@@ -102,7 +102,7 @@ def validate_stay_option(item: dict) -> tuple[bool, list[str]]:
     url = str(item.get("source_url") or "")
     if _urlparse(url).scheme not in {"http", "https"} or not _urlparse(url).netloc:
         errors.append("source_url_invalid")
-    for field in ("area", "address", "cancellation", "taxes_note"):
+    for field in ("area", "address", "occupancy", "cancellation", "taxes_note"):
         value = item.get(field)
         if value and str(value).casefold() not in folded:
             errors.append(field + "_not_in_page")
@@ -145,7 +145,7 @@ def validate_stay_option(item: dict) -> tuple[bool, list[str]]:
             errors.append("rating_not_in_page")
     review_count = item.get("review_count")
     if review_count is not None and not re.search(
-        r"(?i)(?<!\d)" + re.escape(str(int(review_count))) + r"\s+(?:reviews|ratings)\b", page
+        r"(?i)(?<!\d)" + re.escape(str(int(review_count))) + r"\s+(?:reviews|ratings)\b", page.replace(",", "")
     ):
         errors.append("review_count_not_in_page")
     price_basis = str(item.get("price_basis") or "unknown")
@@ -166,6 +166,15 @@ def validate_stay_option(item: dict) -> tuple[bool, list[str]]:
                 break
             if not image.get("image_credit"):
                 errors.append("image_credit_missing")
+                break
+            if str(image.get("image_credit")) != url:
+                errors.append("image_credit_not_source_page")
+                break
+            if not str(image.get("content_type") or "").casefold().startswith("image/"):
+                errors.append("image_content_type_invalid")
+                break
+            if int(image.get("size_bytes") or 0) > 15 * 1024 * 1024:
+                errors.append("image_too_large")
                 break
     return not errors, errors
 
