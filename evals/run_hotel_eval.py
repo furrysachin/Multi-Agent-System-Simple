@@ -104,7 +104,8 @@ def evaluate_fixture(path: Path) -> dict:
     ]
     math_rows = []
     for item in items:
-        if item.get("total_price_basis") == "calculated":
+        if (item.get("total_price_basis") == "calculated"
+                and item.get("price_per_night") is not None and item.get("nights") is not None):
             units = int(item.get("total_price_units") or 1)
             expected = round(float(item["price_per_night"]) * int(item["nights"]) * units, 2)
             math_rows.append(abs(float(item["total_price"]) - expected) < 0.01)
@@ -112,10 +113,15 @@ def evaluate_fixture(path: Path) -> dict:
         (fixture.get("agent_status") or {}).get("research_status") == "degraded/no_evidence"
         and not items
     )
-    latencies = [
-        float(row.get("latency_ms")) for row in fixture.get("search_diagnostics", [])
-        if isinstance(row.get("latency_ms"), (int, float))
-    ]
+    latencies = []
+    for row in fixture.get("search_diagnostics", []):
+        if isinstance(row.get("latency_ms"), (int, float)):
+            latencies.append(float(row["latency_ms"]))
+        latencies.extend(
+            float(provider["latency_ms"])
+            for provider in row.get("provider_diagnostics", [])
+            if isinstance(provider.get("latency_ms"), (int, float))
+        )
     def rate(values):
         return round(100 * sum(bool(value) for value in values) / len(values), 2) if values else None
     return {
@@ -131,7 +137,9 @@ def evaluate_fixture(path: Path) -> dict:
         ]),
         "image_validity_rate": rate([
             bool(image.get("image_url") and image.get("image_credit")
-                 and str(image.get("image_url")).startswith(("http://", "https://")))
+                 and str(image.get("image_url")).startswith(("http://", "https://"))
+                 and str(image.get("content_type", "")).startswith("image/")
+                 and int(image.get("size_bytes") or 0) <= 15 * 1024 * 1024)
             for image in all_images
         ]),
         "card_completeness_rate": rate(complete),
