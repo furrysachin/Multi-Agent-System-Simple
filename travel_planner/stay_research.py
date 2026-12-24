@@ -150,6 +150,8 @@ def _literal_candidate(candidate: dict, page: dict, guests: int, nights: int | N
     # Property type and ratings are not inferred. A literal page match is required.
     if merged.get("property_type") and str(merged["property_type"]).casefold() not in text.casefold():
         merged["property_type"] = None
+    if not merged.get("price_text") and merged.get("price_evidence"):
+        merged["price_text"] = str(merged["price_evidence"][0])
     if merged.get("price_per_night") is None and merged.get("price_amount") is not None:
         quote = str(merged.get("price_text") or "")
         if re.search(r"per night|/night|nightly", quote, re.I):
