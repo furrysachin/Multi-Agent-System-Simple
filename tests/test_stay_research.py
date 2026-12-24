@@ -7,7 +7,6 @@ from travel_planner.stay_research import run_stay_research, stay_nights, _litera
 
 
 def _candidate(page, *, price=2000, rating=4.5):
-    text = page["page_text"]
     return {
         "name": page["name"],
         "source_url": page["source_url"],
