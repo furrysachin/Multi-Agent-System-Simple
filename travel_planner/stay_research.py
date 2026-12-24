@@ -198,8 +198,8 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
     deadline = started + MAX_AGENT_SECONDS
     destination = str(context.get("destination_city") or "").strip()
     guests = max(1, min(20, int(context.get("travelers") or 1)))
-    guest_match = re.search(r"\\b([1-9][0-9]?)\\s*(?:people|persons|travellers|travelers|guests|log|लोग)\\b", user_query, re.I)
-    if guest_match and not context.get("travelers"):
+    guest_match = re.search(r"\b([1-9][0-9]?)\s*(?:people|persons|travellers|travelers|guests|log|लोग)\b", user_query, re.I)
+    if guest_match and int(context.get("travelers") or 1) == 1:
         guests = max(1, min(20, int(guest_match.group(1))))
     nights = stay_nights(context)
     currency = str(context.get("budget_currency") or "INR")
@@ -210,8 +210,8 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
                 "extraction_status": "destination_missing", "diagnostics": _empty_diagnostics(started)}
     if context.get("date_range_valid") is False:
         nights = None
-    hostel_only = bool(re.search(r"\\bhostel\\s+only\\b|\\bonly\\s+hostel\\b", user_query, re.I))
-    family_request = bool(re.search(r"\\bfamily\\b|\\bwith\\s+kids\\b", user_query, re.I))
+    hostel_only = bool(re.search(r"\bhostel\s+only\b|\bonly\s+hostel\b", user_query, re.I))
+    family_request = bool(re.search(r"\bfamily\b|\bwith\s+kids\b", user_query, re.I))
     preference = " hostel-only listings" if hostel_only else (" family accommodation listings" if family_request else "")
     query_specs = [
         ("budget", f"budget hotels and guesthouses{preference} in {destination}; nightly price per room for {guests} guests; dates {dates}"),
