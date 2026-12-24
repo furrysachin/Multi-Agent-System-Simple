@@ -177,6 +177,9 @@ def validate_stay_option(item: dict) -> tuple[bool, list[str]]:
             if str(image.get("image_credit")) != url:
                 errors.append("image_credit_not_source_page")
                 break
+            if image.get("http_status") != 200:
+                errors.append("image_http_status_invalid")
+                break
             if not str(image.get("content_type") or "").casefold().startswith("image/"):
                 errors.append("image_content_type_invalid")
                 break
