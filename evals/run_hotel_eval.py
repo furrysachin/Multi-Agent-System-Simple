@@ -104,11 +104,15 @@ def evaluate_fixture(path: Path) -> dict:
     ]
     math_rows = []
     for item in items:
-        if (item.get("total_price_basis") == "calculated"
-                and item.get("price_per_night") is not None and item.get("nights") is not None):
-            units = int(item.get("total_price_units") or 1)
-            expected = round(float(item["price_per_night"]) * int(item["nights"]) * units, 2)
-            math_rows.append(abs(float(item["total_price"]) - expected) < 0.01)
+        if item.get("price_per_night") is not None and item.get("nights") is not None:
+            if item.get("total_price_basis") == "source_listed":
+                math_rows.append(item.get("total_price") is not None)
+            elif item.get("total_price_basis") == "calculated" and item.get("total_price") is not None:
+                units = int(item.get("total_price_units") or 1)
+                expected = round(float(item["price_per_night"]) * int(item["nights"]) * units, 2)
+                math_rows.append(abs(float(item["total_price"]) - expected) < 0.01)
+            else:
+                math_rows.append(False)
     no_evidence_correct = bool(items) or (
         (fixture.get("agent_status") or {}).get("research_status") == "degraded/no_evidence"
         and not items
