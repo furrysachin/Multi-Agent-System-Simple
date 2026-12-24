@@ -119,20 +119,20 @@ def validate_stay_option(item: dict) -> tuple[bool, list[str]]:
         value = item.get(field)
         if value is not None:
             number = f"{float(value):g}"
-            if not re.search(r"(?<!\\d)" + re.escape(number) + r"(?!\\d)", page.replace(",", "")):
+            if not re.search(r"(?<!\d)" + re.escape(number) + r"(?!\d)", page.replace(",", "")):
                 errors.append(field + "_not_in_page")
     if item.get("total_price_basis") == "source_listed" and item.get("total_price") is not None:
         number = f"{float(item['total_price']):g}"
-        if not re.search(r"(?<!\\d)" + re.escape(number) + r"(?!\\d)", page.replace(",", "")):
+        if not re.search(r"(?<!\d)" + re.escape(number) + r"(?!\d)", page.replace(",", "")):
             errors.append("total_price_not_in_page")
     rating = item.get("rating")
     if rating is not None:
         rating_text = f"{float(rating):g}"
-        if not re.search(r"(?<!\\d)" + re.escape(rating_text) + r"(?!\\d)", page):
+        if not re.search(r"(?<!\d)" + re.escape(rating_text) + r"(?!\d)", page):
             errors.append("rating_not_in_page")
     review_count = item.get("review_count")
     if review_count is not None and not re.search(
-        r"(?<!\\d)" + re.escape(str(int(review_count))) + r"(?!\\d)", page
+        r"(?<!\d)" + re.escape(str(int(review_count))) + r"(?!\d)", page
     ):
         errors.append("review_count_not_in_page")
     if item.get("guests") is not None and int(item["guests"]) < 1:
