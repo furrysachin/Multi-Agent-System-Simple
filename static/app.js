@@ -360,6 +360,18 @@ function renderHotelCards(container, hotels) {
         gallery.append(image);
       });
       card.append(gallery);
+      const credit = validImages[0].image_credit;
+      if (credit && /^https?:\/\//i.test(credit)) {
+        const creditLine = document.createElement('small');
+        creditLine.className = 'hotel-card-source';
+        const creditLink = document.createElement('a');
+        creditLink.href = credit;
+        creditLink.target = '_blank';
+        creditLink.rel = 'noopener noreferrer';
+        creditLink.textContent = 'Photo credit · source page';
+        creditLine.append(creditLink);
+        card.append(creditLine);
+      }
     } else {
       const placeholder = document.createElement('div');
       placeholder.className = 'hotel-card-no-image';
@@ -445,7 +457,7 @@ function renderHotelCards(container, hotels) {
     }
     const note = document.createElement('p');
     note.className = 'hotel-card-note';
-    note.textContent = 'Research only. Price and terms are source-listed; no availability or booking is confirmed.';
+    note.textContent = 'Research only. Nightly prices and terms are source evidence; calculated stay totals are labelled. No availability or booking is confirmed.';
     body.append(note);
     card.append(body);
     grid.append(card);
@@ -458,7 +470,7 @@ function renderHotelCards(container, hotels) {
   } else {
     section.append(grid);
   }
-  insertReportSection(container, section, /^3\\./);
+  insertReportSection(container, section, /^3\./);
 }
 
 function createPlaceCard(place) {
