@@ -393,6 +393,10 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
     return {
         "items": accepted, "rejected_items": rejected, "agent": "accommodation",
         "grounding_validated": True, "extraction_status": extraction_status,
+        "source_pages": [
+            {key: page.get(key) for key in ("name", "source_url", "source_domain", "page_text", "fetched_at", "provider")}
+            for page in pages
+        ],
         "search_diagnostics": diagnostics, "searches_used": searches_used,
         "agent_status": {
             "execution_status": "success", "research_status": status,
