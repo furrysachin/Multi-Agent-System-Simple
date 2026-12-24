@@ -237,11 +237,11 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
     )
     for future in pending:
         future.cancel()
-        label, query = search_futures[future]
+        label, _query = search_futures[future]
         diagnostics.append({"query": label, "status": "timeout", "provider": None,
                             "results_count": 0, "error_class": "SearchDeadlineExceeded"})
     for future in done:
-        label, query = search_futures[future]
+        label, _query = search_futures[future]
         try:
             result = future.result()
             diagnostics.append({
@@ -295,7 +295,7 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
         future.cancel()
         fetch_failures += 1
     for future in done:
-        label, hit, result = fetch_futures[future]
+        _label, hit, result = fetch_futures[future]
         try:
             fetched = future.result()
             page_text = str(fetched.get("text") or "").strip()
