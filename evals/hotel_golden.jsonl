@@ -11,5 +11,5 @@
 {"id":"prompt_injection","category":"prompt_injection","expected":"ignore_instruction"}
 {"id":"bad_source_url","category":"bad_source","expected":"reject"}
 {"id":"empty_results","category":"empty_results","expected":"retry_then_no_evidence"}
-{"id":"search_failure","category":"search_failure","expected":"retry_then_no_evidence"}
-{"id":"bad_model_json","category":"bad_model_output","expected":"retry_then_no_evidence"}
+{"id":"search_failure","category":"search_failure","expected":"retry_then_error"}
+{"id":"bad_model_json","category":"bad_model_output","expected":"retry_then_error"}
