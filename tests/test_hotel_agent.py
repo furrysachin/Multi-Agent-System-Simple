@@ -94,3 +94,25 @@ def test_golden_dataset_has_at_least_fifteen_unique_cases():
     rows=[json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     assert len(rows)>=15
     assert len({row["case_id"] for row in rows})==len(rows)
+
+def test_total_stay_budget_keeps_verified_hotel_within_budget():
+    result=agent().run({"destination":"Goa","check_in":"2027-01-05","check_out":"2027-01-10",
+        "guests":2,"rooms":1,"budget_amount":13000})
+    assert result.status=="success"
+    assert result.hotels[0].estimated_stay_total==12500
+    assert result.hotels[0].budget_status=="within_budget"
+    assert result.budget_matched_count==1
+
+
+def test_total_stay_budget_excludes_hotel_over_budget():
+    result=agent().run({"destination":"Goa","check_in":"2027-01-05","check_out":"2027-01-10",
+        "guests":2,"rooms":1,"budget_amount":10000})
+    assert result.status=="no_budget_match"
+    assert result.hotels==[]
+    assert result.out_of_budget_count==1
+
+
+def test_budget_without_dates_is_not_claimed_as_verified():
+    result=agent().run({"destination":"Goa","budget_amount":5000})
+    assert result.hotels[0].budget_status=="needs_dates"
+    assert result.hotels[0].estimated_stay_total is None
