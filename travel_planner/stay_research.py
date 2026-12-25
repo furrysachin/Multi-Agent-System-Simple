@@ -303,7 +303,7 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
             if not isinstance(hit, dict) or hit.get("image_url"):
                 continue
             url = hit.get("url")
-            if not _safe_url(url) or url in seen_urls or count >= 3:
+            if not _safe_url(url) or url in seen_urls or count >= MAX_PAGES_PER_QUERY:
                 continue
             seen_urls.add(url)
             count += 1
