@@ -37,7 +37,7 @@ def run_agent(page=PAGE, hotels=None, search=None, llm_raw=None):
 
 @pytest.mark.parametrize("case", GOLDENS, ids=lambda x: x["id"])
 def test_all_golden_cases_have_expected_contract(case):
-    assert case["expected"] in {"accept", "reject", "reject_rating", "deduplicate", "partial", "ignore_instruction", "retry_then_no_evidence"}
+    assert case["expected"] in {"accept", "reject", "reject_rating", "deduplicate", "partial", "ignore_instruction", "retry_then_error"}
 
 def test_correct_evidence_is_accepted_and_total_is_calculated():
     result, _, _ = run_agent()
