@@ -63,6 +63,7 @@ class State(TypedDict, total=False):
     query: str
     attempts: int
     pages: list
+    candidates: list
     hotels: list
     status: str
     warnings: list
@@ -213,8 +214,11 @@ PAGE: {text[:14000]}"""
         elif s.get("attempts",0)<2:
             s["query"]=f"official accommodation listing {_destination(HotelRequest.model_validate(s['request']).destination)} India hotel rate reviews address"
             s["status"]="retry"
-        elif s.get("warnings") and all(str(w).startswith(("search_failed:","extract_failed:")) for w in s["warnings"]): s["status"]="error"; s["error"]="search_provider_unavailable"
-        else: s["status"]="no_evidence"
+        elif s.get("pages"):
+            s["status"]="error"
+            s["error"]="hotel_evidence_not_verified"
+        else:
+            s["status"]="no_evidence"
         return s
 
     def run(self,request):
