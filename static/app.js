@@ -418,6 +418,7 @@ function renderHotelCards(container, hotels) {
     addFact('Taxes', hotel.taxes_note);
     addFact('Cancellation', hotel.cancellation);
     addFact('Amenities', Array.isArray(hotel.amenities) ? hotel.amenities.join(', ') : null);
+    addFact('Source evidence', hotel.evidence_quote);
     if (hotel.budget_share_percent !== null && hotel.budget_share_percent !== undefined) {
       addFact('Stay share of trip budget', hotel.budget_share_percent + '% · ' + (hotel.budget_fit || 'not assessed'));
     }
