@@ -99,9 +99,9 @@ class HotelAgent:
             quotes = [q.strip() for q in quotes if isinstance(q, str) and len(q.strip()) >= 8 and q.strip().casefold() in content.casefold()]
             if not quotes: continue
             price, currency = item.get("nightly_price"), item.get("currency")
-            price_ok = isinstance(price, (int, float)) and not isinstance(price, bool) and price > 0 and self._price_supported(quotes, price)
+            price_ok = isinstance(price, (int, float)) and not isinstance(price, bool) and price > 0 and self._price_supported(quotes, price, name)
             rating, scale = item.get("rating"), item.get("rating_scale")
-            rating_ok = isinstance(rating, (int, float)) and isinstance(scale, str) and bool(scale.strip()) and self._rating_supported(quotes, rating, scale)
+            rating_ok = isinstance(rating, (int, float)) and isinstance(scale, str) and bool(scale.strip()) and self._rating_supported(quotes, rating, scale, name)
             area = item.get("area") if isinstance(item.get("area"), str) and item["area"].casefold() in content.casefold() else None
             image = item.get("image_url") if self._valid_url(item.get("image_url")) and item.get("image_url") in content else None
             nightly = float(price) if price_ok else None
@@ -133,14 +133,16 @@ class HotelAgent:
         except Exception: return False
 
     @staticmethod
-    def _price_supported(quotes: list[str], price: float) -> bool:
+    def _price_supported(quotes: list[str], price: float, hotel_name: str) -> bool:
         text = " ".join(quotes).casefold()
+        if hotel_name.casefold() not in text: return False
         amount = str(int(price)) if float(price).is_integer() else str(price)
         compact = re.sub(r"[, ]", "", text)
         return (amount in compact or amount in text) and bool(re.search(r"per\s+night|/\s*night|nightly|each\s+night", text, re.I))
 
     @staticmethod
-    def _rating_supported(quotes: list[str], rating: float, scale: str) -> bool:
+    def _rating_supported(quotes: list[str], rating: float, scale: str, hotel_name: str) -> bool:
         text = " ".join(quotes).casefold()
+        if hotel_name.casefold() not in text: return False
         value = str(int(rating)) if float(rating).is_integer() else str(rating)
         return value in text and scale.casefold() in text
