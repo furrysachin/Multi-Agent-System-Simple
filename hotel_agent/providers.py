@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import importlib
 import os
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, wait
 from typing import Protocol
 
 
@@ -60,39 +60,48 @@ class ProviderRegistry:
 
         results: list[dict] = []
         diagnostics: list[dict] = []
-        with ThreadPoolExecutor(
+        pool = ThreadPoolExecutor(
             max_workers=min(8, len(self.providers)),
             thread_name_prefix="hotel-provider",
-        ) as pool:
-            futures = {
-                pool.submit(provider.search, query): provider
-                for provider in self.providers
-            }
-            for future in as_completed(futures, timeout=self.timeout_seconds):
-                provider = futures[future]
-                try:
-                    rows = future.result()
-                    count = 0
-                    for row in rows or []:
-                        if not isinstance(row, dict):
-                            continue
-                        url = str(row.get("url") or "").strip()
-                        if not url.startswith(("https://", "http://")):
-                            continue
-                        results.append({
-                            **row,
-                            "provider": row.get("provider") or provider.name,
-                        })
-                        count += 1
-                    diagnostics.append({
-                        "provider": provider.name, "status": "success",
-                        "results_count": count,
+        )
+        futures = {
+            pool.submit(provider.search, query): provider
+            for provider in self.providers
+        }
+        done, pending = wait(futures, timeout=self.timeout_seconds)
+        for future in done:
+            provider = futures[future]
+            try:
+                rows = future.result()
+                count = 0
+                for row in rows or []:
+                    if not isinstance(row, dict):
+                        continue
+                    url = str(row.get("url") or "").strip()
+                    if not url.startswith(("https://", "http://")):
+                        continue
+                    results.append({
+                        **row,
+                        "provider": row.get("provider") or provider.name,
                     })
-                except Exception as exc:
-                    diagnostics.append({
-                        "provider": provider.name, "status": "error",
-                        "error_class": type(exc).__name__,
-                    })
+                    count += 1
+                diagnostics.append({
+                    "provider": provider.name, "status": "success",
+                    "results_count": count,
+                })
+            except Exception as exc:
+                diagnostics.append({
+                    "provider": provider.name, "status": "error",
+                    "error_class": type(exc).__name__,
+                })
+        for future in pending:
+            provider = futures[future]
+            future.cancel()
+            diagnostics.append({
+                "provider": provider.name, "status": "timeout",
+                "error_class": "ProviderTimeout",
+            })
+        pool.shutdown(wait=False, cancel_futures=True)
 
         unique: dict[str, dict] = {}
         for row in results:
