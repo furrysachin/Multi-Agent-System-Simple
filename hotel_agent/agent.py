@@ -10,7 +10,6 @@ from dotenv import load_dotenv
 from langchain_openai import ChatOpenAI
 from langgraph.graph import StateGraph, START, END
 from pydantic import BaseModel, Field, ValidationError
-from tavily import TavilyClient
 from .providers import build_provider_registry
 load_dotenv()
 
@@ -66,6 +65,8 @@ class HotelResult(BaseModel):
     budget_currency: str | None = None
     budget_matched_count: int = 0
     out_of_budget_count: int = 0
+    budget_unverifiable_count: int = 0
+    provider_diagnostics: list[dict] = Field(default_factory=list)
 
 class State(TypedDict, total=False):
     request: dict
@@ -78,6 +79,8 @@ class State(TypedDict, total=False):
     warnings: list
     error: str
     out_of_budget_count: int
+    budget_unverifiable_count: int
+    provider_diagnostics: list
 
 def _now():
     return datetime.now(timezone.utc).isoformat()
@@ -180,7 +183,8 @@ PAGE: {text[:14000]}"""
 
     def verify(self,s):
         r=HotelRequest.model_validate(s["request"]); found=[]
-        out_of_budget_count=s.get("out_of_budget_count",0)
+        out_of_budget_count=0
+        budget_unverifiable_count=0
         for c in s.get("candidates",[]):
             p=c["_page"]; text=p["text"]; name=str(c.get("name") or "").strip()
             if not name or name.casefold() not in text.casefold(): continue
@@ -218,6 +222,7 @@ PAGE: {text[:14000]}"""
             if r.budget_amount is not None and r.nights:
                 if total is None:
                     budget_status="unverifiable"
+                    budget_unverifiable_count += 1
                     continue
                 if total > r.budget_amount:
                     out_of_budget_count += 1
@@ -242,7 +247,8 @@ PAGE: {text[:14000]}"""
             ranked.sort(key=lambda h:(h.estimated_stay_total is None,h.estimated_stay_total or float("inf"),-(h.rating or 0)))
         else:
             ranked.sort(key=lambda h:(h.nightly_price is None,h.nightly_price or float("inf"),-(h.rating or 0)))
-        return {**s,"hotels":[h.model_dump(mode="json") for h in ranked[:r.max_results]],"out_of_budget_count":out_of_budget_count}
+        return {**s,"hotels":[h.model_dump(mode="json") for h in ranked[:r.max_results]],
+            "out_of_budget_count":out_of_budget_count,"budget_unverifiable_count":budget_unverifiable_count}
 
     def retry(self,s):
         if s.get("hotels"): s["status"]="success" if all(not h["missing_fields"] for h in s["hotels"]) else "partial"
@@ -268,5 +274,7 @@ PAGE: {text[:14000]}"""
                 warnings=s.get("warnings",[]),error=s.get("error"),
                 budget_amount=payload.get("budget_amount"),budget_currency=payload.get("currency") if payload.get("budget_amount") else None,
                 budget_matched_count=sum(1 for h in s.get("hotels",[]) if h.get("budget_status")=="within_budget"),
-                out_of_budget_count=s.get("out_of_budget_count",0))
+                out_of_budget_count=s.get("out_of_budget_count",0),
+                budget_unverifiable_count=s.get("budget_unverifiable_count",0),
+                provider_diagnostics=s.get("provider_diagnostics",[]))
         except Exception as e: return HotelResult(status="error",destination=str(payload.get("destination","")),error=str(e))
