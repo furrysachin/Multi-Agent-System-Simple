@@ -33,6 +33,10 @@ class Hotel(BaseModel):
     address: str | None = None
     nightly_price: float | None = None
     currency: str = "INR"
+    price_basis: str = "unknown"
+    price_source_quote: str | None = None
+    rating_source_quote: str | None = None
+    address_source_quote: str | None = None
     rating: float | None = None
     rating_scale: str | None = None
     review_count: int | None = None
@@ -69,13 +73,8 @@ def _destination(v):
     return "Goa, India" if v.strip().casefold() in {"goa","goa india"} else v.strip()
 
 def clean_page_text(value: str) -> str:
-    lines = []
-    for line in value.splitlines():
-        if re.search(r"(?i)(ignore|disregard|override)\\s+(all\\s+)?(previous|prior|above)\\s+instructions|system prompt|developer message|reveal (the )?(api key|secret)", line):
-            continue
-        lines.append(line)
-    return re.sub(r"\\s+", " ", " ".join(lines))[:18000]
-
+    pattern = r"(?i)(ignore|disregard|override)\s+(all\s+)?(previous|prior|above)\s+instructions[^.]*\.?|system prompt[^.]*\.?|developer message[^.]*\.?|reveal (the )?(api key|secret)[^.]*\.?"
+    return re.sub(pattern, "", value)[:18000]
 def _fetch(url):
     if not url.startswith(("http://","https://")): raise ValueError("invalid_url")
     with httpx.Client(timeout=12,follow_redirects=True) as c:
@@ -166,18 +165,30 @@ PAGE: {text[:14000]}"""
             if not name or name.casefold() not in text.casefold(): continue
             if _destination(r.destination).casefold() not in text.casefold() and str(c.get("area") or "").casefold() not in text.casefold(): continue
             price=c.get("nightly_price"); pq=str(c.get("price_quote") or "")
-            if price is not None and (pq.casefold() not in text.casefold() or not re.search(r"(₹|INR|Rs\.?)",pq,re.I) or not re.search(r"per night|/night|per room",pq,re.I)):
-                price=None
+            basis=c.get("price_basis") or "unknown"
+            if price is not None:
+                try:
+                    amount=float(price)
+                    numeric=str(amount).rstrip("0").rstrip(".") if "." in str(amount) else str(int(amount))
+                    numeric_ok=bool(re.search(r"(?<!\d)"+re.escape(numeric)+r"(?!\d)",pq.replace(",","")))
+                    if not (amount>0 and pq.casefold() in text.casefold() and numeric_ok
+                            and re.search(r"(₹|\bINR\b|\bRs\.?)",pq,re.I)
+                            and re.search(r"per\s+(room|person|bed)\s+per\s+night|per\s+night|/night",pq,re.I)):
+                        price=None
+                except (ValueError,TypeError):
+                    price=None
             rating=c.get("rating"); rq=str(c.get("rating_quote") or "")
             if rating is not None and (rq.casefold() not in text.casefold() or str(rating) not in rq): rating=None
             address=c.get("address")
             if address and address.casefold() not in text.casefold(): address=None
             image=next((u for u in p.get("images",[]) if self.image_fn(u)),None)
             total=None
-            if price is not None and r.nights: total=float(price)*r.nights*r.rooms
+            if price is not None and r.nights:
+                if basis=="per_room_per_night": total=float(price)*r.nights*r.rooms
+                elif basis=="per_person_per_night": total=float(price)*r.nights*r.guests
             missing=[k for k,v in [("area",c.get("area")),("address",address),("nightly_price",price),("rating",rating),("image_url",image)] if v is None]
             found.append(Hotel(name=name,destination=_destination(r.destination),area=c.get("area"),address=address,
-                nightly_price=price,currency=c.get("currency") or r.currency,rating=rating,
+                nightly_price=price,currency=c.get("currency") or r.currency,price_basis=basis if price is not None else "unknown",\n                price_source_quote=pq if price is not None else None,rating_source_quote=rq if rating is not None else None,\n                address_source_quote=aq if "aq" in locals() else None,rating=rating,
                 rating_scale=c.get("rating_scale") if rating is not None else None,review_count=c.get("review_count"),
                 estimated_stay_total=total,image_url=image,source_url=p["url"],retrieved_at=_now(),
                 map_url="https://www.google.com/maps/search/?api=1&query="+quote_plus(name+" "+str(address or c.get("area") or r.destination)),
