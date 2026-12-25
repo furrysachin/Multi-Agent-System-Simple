@@ -4,7 +4,7 @@ from hotel_agent.agent import HotelAgent, HotelRequest, _destination, clean_page
 
 def facts(**kw):
     x={"name":"Palm Grove Hotel","area":"Calangute","address":"Candolim Road, Calangute",
-       "nightly_price":2500,"currency":"INR","price_quote":"₹2,500 per room per night",
+       "nightly_price":2500,"currency":"INR","price_basis":"per_room_per_night","address_quote":"Candolim Road, Calangute","price_quote":"₹2,500 per room per night",
        "rating":4.4,"rating_scale":"out of 5","rating_quote":"4.4","review_count":125}
     x.update(kw)
     return x
