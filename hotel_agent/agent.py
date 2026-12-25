@@ -32,6 +32,7 @@ class Hotel(BaseModel):
     area: str | None = None
     address: str | None = None
     nightly_price: float | None = None
+    price_label: str = "listed_at_retrieval"
     currency: str = "INR"
     price_basis: str = "unknown"
     price_source_quote: str | None = None
