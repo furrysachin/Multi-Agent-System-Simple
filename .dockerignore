@@ -1,9 +1,0 @@
-.env
-.venv
-venv
-__pycache__
-*.py[cod]
-*.log
-.git
-.gitignore
-Dockerfile
