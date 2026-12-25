@@ -186,7 +186,7 @@ def _literal_candidate(candidate: dict, page: dict, guests: int, nights: int | N
     # the exact amount, and an explicit nightly/list-price context.
     if merged.get("price_amount") is not None or merged.get("price_per_night") is not None:
         quote = str(merged.get("price_text") or "").strip()
-        amount = merged.get("price_amount", merged.get("price_per_night"))
+        amount = merged.get("price_amount") if merged.get("price_amount") is not None else merged.get("price_per_night")
         currency_code = str(merged.get("currency") or currency or "INR").upper()
         currency_pattern = {
             "INR": r"(?:₹|\bINR\s*|\bRs\.?\s*)",
@@ -197,7 +197,8 @@ def _literal_candidate(candidate: dict, page: dict, guests: int, nights: int | N
         valid_price_quote = bool(
             amount is not None and float(amount) > 0 and quote
             and re.search(currency_pattern + r"[0-9][0-9,]*(?:\.[0-9]{1,2})?", quote, re.I)
-            and re.search(r"(?i)per\s*(?:room|bed)?\s*night|/\s*night|nightly|avg\.?\s*price|price\s+from|price\s*/\s*night", quote)
+            and re.search(r"(?i)per\s+night|per\s+(?:room|bed)\s+per\s+night|/\s*night|nightly|avg\.?\s*price|price\s+from|price\s*/\s*night", quote)
+            and re.search(r"(?<!\d)" + re.escape(f"{float(amount):g}") + r"(?!\d)", quote.replace(",", ""))
             and re.sub(r"\s+", " ", quote).casefold() in re.sub(r"\s+", " ", text).casefold()
         )
         if not valid_price_quote:
