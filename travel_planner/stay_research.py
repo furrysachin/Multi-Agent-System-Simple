@@ -27,6 +27,8 @@ _EXTRACT_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name
 MAX_AGENT_SECONDS = 25.0
 MAX_PAGE_BYTES = 1_500_000
 MAX_IMAGE_BYTES = 15 * 1024 * 1024
+MAX_PAGES_PER_QUERY = 3
+MAX_FETCH_PAGES = 12
 
 
 def stay_nights(context: dict) -> int | None:
@@ -323,11 +325,15 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
                 fetch_jobs.append((label, hit, result))
     if status_fn:
         status_fn("Fetching accommodation source pages...")
+    # Each of the four search groups may contribute up to three unique
+    # property pages. Raw Tavily content above avoids a second request; only
+    # pages without raw_content consume this bounded fetch allowance.
+    bounded_fetch_jobs = fetch_jobs[:MAX_FETCH_PAGES]
     fetch_futures = {
         _FETCH_POOL.submit(fetch_fn, hit["url"]): (label, hit, result)
-        for label, hit, result in fetch_jobs[:3]
+        for label, hit, result in bounded_fetch_jobs
     }
-    pages_skipped_fetch_cap = max(0, len(fetch_jobs) - 3)
+    pages_skipped_fetch_cap = max(0, len(fetch_jobs) - MAX_FETCH_PAGES)
     fetch_failures = 0
     done, pending = concurrent.futures.wait(
         fetch_futures, timeout=max(0.1, min(7.5, deadline - time.perf_counter()))
