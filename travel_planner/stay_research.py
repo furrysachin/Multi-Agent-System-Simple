@@ -130,6 +130,31 @@ def _extract_regex_candidate(page: dict, guests: int, nights: int | None) -> dic
     return candidate
 
 
+def _extract_area_from_text(name: str, text: str) -> str | None:
+    """Extract a locality only when it is stated close to this property's name."""
+    if not name or not text:
+        return None
+    escaped = re.escape(name)
+    patterns = (
+        rf"(?is){escaped}[^.\n]{{0,180}}?\b(?:in|at|located in)\s+([A-Z][A-Za-z .'-]{{1,45}}?)(?=[,.;\n]|\s+(?:Goa|India)\b)",
+        rf"(?is)(?:area|locality|location)\s*[:：-]\s*([A-Z][A-Za-z .'-]{{1,45}})",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, text)
+        if match:
+            value = re.sub(r"\s+", " ", match.group(1)).strip(" ,.-")
+            if value and value.casefold() not in {"goa", "india"}:
+                return value
+    return None
+
+
+def _normalized_property_name(value: str) -> str:
+    """Normalize common listing-title noise for duplicate detection."""
+    value = re.sub(r"(?i)\s*\(?(?:updated prices?|202[0-9]).*?\)?$", "", str(value or ""))
+    value = re.sub(r"[^a-z0-9]+", " ", value.casefold())
+    return re.sub(r"\s+", " ", value).strip()
+
+
 def _literal_candidate(candidate: dict, page: dict, guests: int, nights: int | None,
                        budget: float | None, currency: str) -> tuple[dict | None, list[str]]:
     text = str(page.get("page_text") or "")
@@ -141,6 +166,8 @@ def _literal_candidate(candidate: dict, page: dict, guests: int, nights: int | N
     merged["guests"] = guests
     if merged.get("area") and str(merged["area"]).casefold() not in text.casefold():
         merged["area"] = None
+    if not merged.get("area"):
+        merged["area"] = _extract_area_from_text(str(merged.get("name") or ""), text)
     if merged.get("address") and str(merged["address"]).casefold() not in text.casefold():
         merged["address"] = None
     for field in ("cancellation", "taxes_note"):
@@ -155,6 +182,31 @@ def _literal_candidate(candidate: dict, page: dict, guests: int, nights: int | N
         merged["property_type"] = None
     if not merged.get("price_text") and merged.get("price_evidence"):
         merged["price_text"] = str(merged["price_evidence"][0])
+    # A number alone is not a hotel price. Require a literal currency marker,
+    # the exact amount, and an explicit nightly/list-price context.
+    if merged.get("price_amount") is not None or merged.get("price_per_night") is not None:
+        quote = str(merged.get("price_text") or "").strip()
+        amount = merged.get("price_amount", merged.get("price_per_night"))
+        currency_code = str(merged.get("currency") or currency or "INR").upper()
+        currency_pattern = {
+            "INR": r"(?:₹|\bINR\s*|\bRs\.?\s*)",
+            "USD": r"(?:\$|\bUSD\s*)",
+            "EUR": r"(?:€|\bEUR\s*)",
+            "GBP": r"(?:£|\bGBP\s*)",
+        }.get(currency_code, rf"\b{re.escape(currency_code)}\s*")
+        valid_price_quote = bool(
+            amount is not None and float(amount) > 0 and quote
+            and re.search(currency_pattern + r"[0-9][0-9,]*(?:\.[0-9]{1,2})?", quote, re.I)
+            and re.search(r"(?i)per\s*(?:room|bed)?\s*night|/\s*night|nightly|avg\.?\s*price|price\s+from|price\s*/\s*night", quote)
+            and re.sub(r"\s+", " ", quote).casefold() in re.sub(r"\s+", " ", text).casefold()
+        )
+        if not valid_price_quote:
+            merged["price_amount"] = None
+            merged["price_per_night"] = None
+            merged["price_text"] = None
+            merged["price_evidence"] = []
+            merged["price_basis"] = "unknown"
+            merged["scope"] = "unknown"
     if merged.get("price_per_night") is None and merged.get("price_amount") is not None:
         quote = str(merged.get("price_text") or "")
         if re.search(r"per night|/night|nightly", quote, re.I):
@@ -437,10 +489,20 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
         item["images"] = (item.get("images") or [])[:3]
         item["image_url"] = item["images"][0]["image_url"] if item["images"] else None
         item["image_credit"] = item["images"][0]["image_credit"] if item["images"] else None
-    # At most three options; keep distinct properties and make tiers deterministic.
+    # Merge duplicate listing results by normalized property name, retaining
+    # the richest single source-backed record instead of showing the same hotel twice.
     unique = {}
     for item in accepted:
-        unique.setdefault((item["name"].casefold(), item["source_url"]), item)
+        key = _normalized_property_name(item.get("name", "")) or item.get("source_url")
+        current = unique.get(key)
+        def completeness(row):
+            return sum((
+                bool(row.get("area")), row.get("price_per_night") is not None,
+                row.get("rating") is not None, bool(row.get("images")),
+                bool(row.get("address")), bool(row.get("amenities")),
+            ))
+        if current is None or completeness(item) > completeness(current):
+            unique[key] = item
     accepted = list(unique.values())
     accepted.sort(key=lambda row: (
         row.get("price_per_night") is None,
@@ -453,7 +515,12 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
     image_valid = sum(len(row.get("images") or []) for row in accepted)
     image_rejected = max(0, image_candidates_seen - image_valid)
     duration = round((time.perf_counter() - started) * 1000, 1)
-    status = "success" if accepted else "degraded/no_evidence"
+    timed_out = (
+        any(row.get("status") == "timeout" for row in diagnostics)
+        or fetch_timed_out
+        or extraction_status.endswith("ExtractionDeadlineExceeded")
+    )
+    status = "success" if accepted and not timed_out else "partial" if accepted else "degraded/no_evidence"
     return {
         "items": accepted, "rejected_items": rejected, "agent": "accommodation",
         "grounding_validated": True, "extraction_status": extraction_status,
@@ -463,18 +530,14 @@ def run_stay_research(*, context: dict, user_query: str, search_fn, fetch_fn,
         ],
         "search_diagnostics": diagnostics, "searches_used": searches_used,
         "agent_status": {
-            "execution_status": "success", "research_status": status,
+            "execution_status": "partial" if timed_out else "success", "research_status": status,
             "searches_used": searches_used, "cache_hits": sum(1 for row in diagnostics if row.get("cached")),
             "pages_fetched": len(pages), "fetch_failures": fetch_failures,
             "pages_skipped_fetch_cap": pages_skipped_fetch_cap,
             "items_found": len(candidates), "items_grounded": len(accepted),
             "items_rejected": len(rejected), "images_valid": image_valid,
             "images_rejected": image_rejected, "duration_ms": duration,
-            "retries": extraction_retries, "timed_out": (
-                any(row.get("status") == "timeout" for row in diagnostics)
-                or fetch_timed_out
-                or extraction_status.endswith("ExtractionDeadlineExceeded")
-            ),
+            "retries": extraction_retries, "timed_out": timed_out,
             "extraction_llm_calls": llm_calls,
         },
     }
