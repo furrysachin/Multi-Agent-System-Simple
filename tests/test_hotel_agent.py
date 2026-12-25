@@ -116,3 +116,12 @@ def test_budget_without_dates_is_not_claimed_as_verified():
     result=agent().run({"destination":"Goa","budget_amount":5000})
     assert result.hotels[0].budget_status=="needs_dates"
     assert result.hotels[0].estimated_stay_total is None
+
+def test_budget_is_unverifiable_when_total_cannot_be_calculated():
+    result=agent(rows=[facts(nightly_price=None,price_quote=None)]).run({
+        "destination":"Goa","check_in":"2027-01-05","check_out":"2027-01-10",
+        "guests":2,"rooms":1,"budget_amount":10000,
+    })
+    assert result.status=="budget_unverifiable"
+    assert result.hotels==[]
+    assert result.budget_unverifiable_count==1
