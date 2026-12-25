@@ -211,7 +211,7 @@ PAGE: {text[:14000]}"""
         elif s.get("attempts",0)<2:
             s["query"]=f"official accommodation listing {_destination(HotelRequest.model_validate(s['request']).destination)} India hotel rate reviews address"
             s["status"]="retry"
-        elif s.get("warnings") and all(str(w).startswith("search_failed:") for w in s["warnings"]): s["status"]="error"; s["error"]="search_provider_unavailable"
+        elif s.get("warnings") and all(str(w).startswith(("search_failed:","extract_failed:")) for w in s["warnings"]): s["status"]="error"; s["error"]="search_provider_unavailable"
         else: s["status"]="no_evidence"
         return s
 
