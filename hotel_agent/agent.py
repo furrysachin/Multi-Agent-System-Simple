@@ -258,6 +258,9 @@ PAGE: {text[:14000]}"""
         elif s.get("request",{}).get("budget_amount") and s.get("request",{}).get("check_in") and s.get("out_of_budget_count",0):
             s["status"]="no_budget_match"
             s["error"]="No verified hotel total fits the requested budget."
+        elif s.get("request",{}).get("budget_amount") and s.get("request",{}).get("check_in") and s.get("budget_unverifiable_count",0):
+            s["status"]="budget_unverifiable"
+            s["error"]="Hotel evidence was found, but a comparable total-stay price could not be verified."
         elif s.get("pages"):
             s["status"]="error"
             s["error"]="hotel_evidence_not_verified"
