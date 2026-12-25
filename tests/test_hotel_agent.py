@@ -85,3 +85,12 @@ def test_maximum_three_results():
     text="Goa, India Calangute Candolim Road, Calangute ₹2,500 per room per night Rating 4.4"
     r=agent(rows=rows,text=text).run({"destination":"Goa","max_results":3})
     assert len(r.hotels)<=3
+
+
+def test_golden_dataset_has_at_least_fifteen_unique_cases():
+    import json
+    from pathlib import Path
+    path=Path(__file__).resolve().parents[1]/"evals"/"hotel_golden.jsonl"
+    rows=[json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert len(rows)>=15
+    assert len({row["case_id"] for row in rows})==len(rows)
