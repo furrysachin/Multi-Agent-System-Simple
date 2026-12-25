@@ -41,7 +41,7 @@ class HotelAgent:
             state = self.graph.invoke({"request": req.model_dump(mode="json"), "attempts": 0, "warnings": []})
             return HotelSearchResponse.model_validate(state["response"])
         except Exception as exc:
-            return HotelSearchResponse(status="error", warnings=[f"Agent failed: {type(exc).__name__}: {str(exc)[:180]}"], attempts=0)
+            return HotelSearchResponse(status="error", warnings=[f"Agent failed: {type(exc).__name__}"], attempts=0)
 
     def _validate(self, state: AgentState) -> AgentState:
         req = HotelRequest.model_validate(state["request"])
@@ -109,7 +109,7 @@ class HotelAgent:
             accepted.append(Hotel(name=name.strip(), area=area, nightly_price=nightly, currency=str(currency) if nightly is not None and currency and str(currency).casefold() in " ".join(quotes).casefold() else None, estimated_stay_total=round(nightly * nights, 2) if nightly is not None else None, rating=float(rating) if rating_ok else None, rating_scale=str(scale) if rating_ok else None, image_url=image, source_url=url, evidence_quotes=[EvidenceQuote(text=q, source_url=url) for q in quotes[:4]], verification="verified" if not missing else "partial", missing_fields=missing))
             seen.add(key)
             if len(accepted) == 3: break
-        status = "success" if accepted and all(h.verification == "verified" for h in accepted) else "partial" if accepted else "no_evidence"
+        status = "success" if accepted and all(h.verification == "verified" for h in accepted) else "partial" if accepted else "error" if any(("Search provider error" in w or "Extraction failed" in w) for w in state.get("warnings", [])) else "no_evidence"
         warnings = list(state.get("warnings", []))
         if accepted: warnings.append("Prices are listed page values, not confirmed availability or quotes for your dates. No booking or payment was performed.")
         return {**state, "response": HotelSearchResponse(status=status, hotels=accepted, warnings=warnings, attempts=state.get("attempts", 0)).model_dump(mode="json")}
