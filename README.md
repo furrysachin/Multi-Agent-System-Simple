@@ -30,7 +30,7 @@ Set FREEMODEL_API_KEY and TAVILY_API_KEY in local .env. Keep base URL https://fr
     python -m pytest -q
     python -m compileall -q hotel_agent tests
 
-Offline tests use fake clients and require no keys or network. Fifteen scenario definitions are in evals/hotel_golden.jsonl.
+Offline tests use fake clients and require no keys or network. Fifteen scenario definitions are in evals/hotel_golden.jsonl. Validate the dataset with python -m evals.run_hotel_eval; run a live smoke test with python -m evals.run_hotel_eval --live --destination "Goa".
 
 ## Reverse API Engineer
 Reverse API Engineer discovers endpoints for a particular website; it is not a universal hotel inventory API. Use it only for a website you are authorized to access. Review generated clients and never commit HAR files, cookies, bearer tokens, CSRF tokens, or session secrets. A generated client can later be injected as search_fn after review. The generic Tavily-powered agent does not require a private endpoint.
