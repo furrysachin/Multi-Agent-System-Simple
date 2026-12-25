@@ -386,3 +386,42 @@ def test_room_occupancy_below_requested_party_rejects_option():
     assert item is None
     assert "occupancy_below_requested_guests" in reasons
 
+def test_fetches_up_to_three_pages_for_each_of_four_search_groups():
+    from threading import Lock
+
+    fetched = []
+    lock = Lock()
+
+    def search(query, **kwargs):
+        group = query.split()[0].replace("-", "")
+        return {
+            "status": "ok", "provider_used": "Tavily",
+            "searches_used": 1, "diagnostics": [],
+            "results": [
+                {
+                    "title": f"{group} listing {index}",
+                    "url": f"https://stay.example/{group}-{index}",
+                    "source_domain": "stay.example",
+                    "raw_content": "",
+                }
+                for index in range(3)
+            ],
+        }
+
+    def fetch(url):
+        with lock:
+            fetched.append(url)
+        return {"text": "Page content without a property title or price.", "status": "ok"}
+
+    result = _run(
+        search_fn=search,
+        fetch_fn=fetch,
+        extract_fn=lambda pages: {"items": [], "extraction_status": "empty"},
+    )
+
+    assert len(fetched) == 12
+    assert len(set(fetched)) == 12
+    assert result["agent_status"]["pages_fetched"] == 12
+    assert result["agent_status"]["pages_skipped_fetch_cap"] == 0
+    assert result["agent_status"]["research_status"] == "degraded/no_evidence"
+
