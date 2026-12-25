@@ -110,13 +110,13 @@ def test_empty_search_retries_once_with_different_query():
 def test_search_failure_is_handled_and_retried():
     search = FakeSearch(fail=True)
     result, search, _ = run_agent(search=search)
-    assert result.status == "no_evidence"
+    assert result.status == "error"
     assert result.attempts == 2
     assert len(search.queries) == 2
 
 def test_bad_model_json_is_handled_and_retried():
     result, search, _ = run_agent(llm_raw="not valid json")
-    assert result.status == "no_evidence"
+    assert result.status == "error"
     assert result.attempts == 2
     assert any("Extraction failed" in warning for warning in result.warnings)
 
