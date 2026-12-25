@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 from langgraph.graph import StateGraph, END
 from langchain_openai import ChatOpenAI
 from .models import HotelRequest, HotelSearchResponse, Hotel, EvidenceQuote
-from .providers import TavilySearchProvider
+from .providers import ReverseApiHotelProvider
 
 class AgentState(TypedDict, total=False):
     request: dict
@@ -52,8 +52,8 @@ class HotelAgent:
 
     def _search(self, state: AgentState) -> AgentState:
         try:
-            client = self.search_client or TavilySearchProvider()
-            rows = client.search(state["query"])
+            client = self.search_client or ReverseApiHotelProvider()
+            rows = client.search(state["query"], request=state["request"])
             pages = []
             for row in rows[:self.max_results]:
                 if not isinstance(row, dict): continue
