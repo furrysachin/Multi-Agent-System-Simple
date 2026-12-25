@@ -18,31 +18,33 @@ Tavily snippets/raw page content and model output are untrusted. The extraction 
 
 ## Setup (Windows PowerShell)
 
+The cleanup phase has already been performed on GitHub: `feat/premium-travel-report-ui` is empty except for `.gitkeep`, and `rebuild/hotel-agent` was created from that clean state. The original feature-branch contents are preserved at `archive/pre-clean-20261225/feat--premium-travel-report-ui`. The current `rebuild/hotel-agent` branch contains only this new hotel-agent implementation.
+
+For a fresh local checkout of the current state:
+
 ```powershell
-# 1. Clone if needed
- git clone https://github.com/furrysachin/Multi-Agent-System-Simple.git
- Set-Location .\Multi-Agent-System-Simple
+git clone https://github.com/furrysachin/Multi-Agent-System-Simple.git
+Set-Location .\Multi-Agent-System-Simple
 
-# 2. Stop before changing branches if there are uncommitted changes
- if ((git status --porcelain).Length -gt 0) { throw "Working tree is not clean. Commit or safely stash your changes first." }
+# Stop if there are uncommitted changes
+if ((git status --porcelain).Length -gt 0) {
+    throw "Working tree is not clean. Commit or safely stash changes first."
+}
 
-# 3. Fetch and inspect the source branch
 git fetch origin
- git switch feat/premium-travel-report-ui
- git pull --ff-only origin feat/premium-travel-report-ui
 
-# 4. Create a backup branch from that branch (choose a unique name)
- git switch -c backup/hotel-agent-before-rebuild
+# Create a dated backup from the requested feature branch
+git switch feat/premium-travel-report-ui
+git pull --ff-only origin feat/premium-travel-report-ui
+$backup = "backup/hotel-agent-before-rebuild-$(Get-Date -Format yyyyMMdd-HHmmss)"
+git switch -c $backup
+git push -u origin $backup
 
-# 5. Create/switch to the dedicated hotel-agent branch
- git switch -c rebuild/hotel-agent
-
-# The new branch should contain no old tracked project files. If it is not empty,
-# stop and inspect before deleting anything. Do not use git clean or reset --hard.
- git ls-files
+# Switch to the already-created clean-start hotel branch
+git switch --track origin/rebuild/hotel-agent
 ```
 
-Repository note: the original `feat/premium-travel-report-ui` was already reset to `.gitkeep` in the earlier cleanup. Its pre-cleanup contents are preserved at `archive/pre-clean-20261225/feat--premium-travel-report-ui`. The current `rebuild/hotel-agent` branch was created from the clean state. Do not create another backup from the now-empty feature branch if you need the original source; use the archive branch.
+Do not run `git rm` now: the old tracked files were already removed from the hotel branch before these new hotel-agent files were added. The commands above do not touch `main`, delete branches, force-push, or remove `.env`.
 
 ## Install and configure
 
