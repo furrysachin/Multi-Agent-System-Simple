@@ -97,16 +97,16 @@ class HotelAgent:
             if key in seen: continue
             quotes = item.get("evidence_quotes") if isinstance(item.get("evidence_quotes"), list) else []
             quotes = [q.strip() for q in quotes if isinstance(q, str) and len(q.strip()) >= 8 and q.strip().casefold() in content.casefold()]
-            if not quotes: continue
+            if not quotes or not any(name.casefold() in q.casefold() for q in quotes): continue
             price, currency = item.get("nightly_price"), item.get("currency")
             price_ok = isinstance(price, (int, float)) and not isinstance(price, bool) and price > 0 and self._price_supported(quotes, price, name)
             rating, scale = item.get("rating"), item.get("rating_scale")
             rating_ok = isinstance(rating, (int, float)) and isinstance(scale, str) and bool(scale.strip()) and self._rating_supported(quotes, rating, scale, name)
-            area = item.get("area") if isinstance(item.get("area"), str) and item["area"].casefold() in content.casefold() else None
-            image = item.get("image_url") if self._valid_url(item.get("image_url")) and item.get("image_url") in content else None
+            area = item.get("area") if isinstance(item.get("area"), str) and any(name.casefold() in q.casefold() and item["area"].casefold() in q.casefold() for q in quotes) else None
+            image = item.get("image_url") if self._valid_url(item.get("image_url")) and any(name.casefold() in q.casefold() and item.get("image_url") in q for q in quotes) else None
             nightly = float(price) if price_ok else None
             missing = [k for k, v in [("area", area), ("nightly_price", nightly), ("rating", rating if rating_ok else None), ("image_url", image)] if v is None]
-            accepted.append(Hotel(name=name.strip(), area=area, nightly_price=nightly, currency=str(currency) if nightly is not None and currency else None, estimated_stay_total=round(nightly * nights, 2) if nightly is not None else None, rating=float(rating) if rating_ok else None, rating_scale=str(scale) if rating_ok else None, image_url=image, source_url=url, evidence_quotes=[EvidenceQuote(text=q, source_url=url) for q in quotes[:4]], verification="verified" if not missing else "partial", missing_fields=missing))
+            accepted.append(Hotel(name=name.strip(), area=area, nightly_price=nightly, currency=str(currency) if nightly is not None and currency and str(currency).casefold() in " ".join(quotes).casefold() else None, estimated_stay_total=round(nightly * nights, 2) if nightly is not None else None, rating=float(rating) if rating_ok else None, rating_scale=str(scale) if rating_ok else None, image_url=image, source_url=url, evidence_quotes=[EvidenceQuote(text=q, source_url=url) for q in quotes[:4]], verification="verified" if not missing else "partial", missing_fields=missing))
             seen.add(key)
             if len(accepted) == 3: break
         status = "success" if accepted and all(h.verification == "verified" for h in accepted) else "partial" if accepted else "no_evidence"
