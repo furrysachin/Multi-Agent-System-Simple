@@ -49,7 +49,7 @@ Do not run `git rm` now: the old tracked files were already removed from the hot
 ## Install and configure
 
 ```powershell
-py -3.11 -m venv .venv
+python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
