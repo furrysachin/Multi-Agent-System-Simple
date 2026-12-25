@@ -115,7 +115,7 @@ class HotelAgent:
         warnings = list(state.get("warnings", []))
         if accepted: warnings.append("Prices are listed page values, not confirmed availability or quotes for your dates. No booking or payment was performed.")
         response = HotelSearchResponse(status=status, hotels=accepted, warnings=warnings, attempts=state.get("attempts", 0)).model_dump(mode="json")
-        if not accepted and state.get("fallback_response"):
+        if not accepted and state.get("fallback_response") and state["fallback_response"].get("hotels"):
             response = dict(state["fallback_response"])
             response["attempts"] = state.get("attempts", 0)
             response["warnings"] = list(response.get("warnings", [])) + ["A second search did not produce stronger evidence; retained the first partial result."]
