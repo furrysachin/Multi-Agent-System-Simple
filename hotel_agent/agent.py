@@ -52,8 +52,10 @@ class HotelAgent:
 
     def _search(self, state: AgentState) -> AgentState:
         try:
-            client = self.search_client or ReverseApiHotelProvider()
-            rows = client.search(state["query"], request=state["request"])
+            if self.search_client is not None:
+                rows = self.search_client.search(state["query"])
+            else:
+                rows = ReverseApiHotelProvider().search(state["query"], request=state["request"])
             pages = []
             for row in rows[:self.max_results]:
                 if not isinstance(row, dict): continue
