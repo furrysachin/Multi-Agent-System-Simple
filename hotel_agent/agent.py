@@ -185,7 +185,7 @@ PAGE: {text[:14000]}"""
             area=c.get("area")
             if area and str(area).casefold() not in text.casefold(): area=None
             review_count=c.get("review_count")
-            if review_count is not None and not re.search(r"(?i)\b+re.escape(str(review_count))+r"\s+(reviews|ratings)\b",text): review_count=None
+            if review_count is not None and not re.search(r"(?i)\b"+re.escape(str(review_count))+r"\s+(reviews|ratings)\b",text): review_count=None
             rating_scale=c.get("rating_scale")
             if rating_scale and not re.search(r"(?i)(out of 5|/5|out of 10|/10)",text): rating_scale=None
             image=next((u for u in p.get("images",[]) if self.image_fn(u)),None)
