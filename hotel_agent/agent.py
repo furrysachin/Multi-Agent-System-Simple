@@ -46,7 +46,7 @@ class HotelAgent:
     def _validate(self, state: AgentState) -> AgentState:
         req = HotelRequest.model_validate(state["request"])
         dest = "Goa, India" if req.destination.casefold().strip() == "goa" and req.country.casefold().strip() == "india" else f"{req.destination}, {req.country}"
-        query = f"hotels accommodation {dest} {req.start_date} to {req.end_date} {req.travelers} travelers official property website nightly rate"
+        query = f"hotels for travel from {req.origin} to {dest} {req.start_date} to {req.end_date} {req.travelers} travelers official property website nightly rate"
         return {**state, "query": query, "request": req.model_dump(mode="json")}
 
     def _search(self, state: AgentState) -> AgentState:
@@ -55,6 +55,7 @@ class HotelAgent:
             rows = client.search(state["query"])
             pages = []
             for row in rows[:self.max_results]:
+                if not isinstance(row, dict): continue
                 url = row.get("url")
                 content = row.get("raw_content") or row.get("content") or row.get("snippet") or ""
                 if self._valid_url(url) and content:
@@ -105,7 +106,7 @@ class HotelAgent:
             area = item.get("area") if isinstance(item.get("area"), str) and any(name.casefold() in q.casefold() and item["area"].casefold() in q.casefold() for q in quotes) else None
             image = item.get("image_url") if self._valid_url(item.get("image_url")) and any(name.casefold() in q.casefold() and item.get("image_url") in q for q in quotes) else None
             nightly = float(price) if price_ok else None
-            missing = [k for k, v in [("area", area), ("nightly_price", nightly), ("rating", rating if rating_ok else None), ("image_url", image)] if v is None]
+            missing = [k for k, v in [("area", area), ("nightly_price", nightly), ("currency", str(currency) if nightly is not None and currency and str(currency).casefold() in " ".join(quotes).casefold() else None), ("rating", rating if rating_ok else None), ("image_url", image)] if v is None]
             accepted.append(Hotel(name=name.strip(), area=area, nightly_price=nightly, currency=str(currency) if nightly is not None and currency and str(currency).casefold() in " ".join(quotes).casefold() else None, estimated_stay_total=round(nightly * nights, 2) if nightly is not None else None, rating=float(rating) if rating_ok else None, rating_scale=str(scale) if rating_ok else None, image_url=image, source_url=url, evidence_quotes=[EvidenceQuote(text=q, source_url=url) for q in quotes[:4]], verification="verified" if not missing else "partial", missing_fields=missing))
             seen.add(key)
             if len(accepted) == 3: break
