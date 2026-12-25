@@ -37,7 +37,7 @@ def run_agent(page=PAGE, hotels=None, search=None, llm_raw=None):
 
 @pytest.mark.parametrize("case", GOLDENS, ids=lambda x: x["id"])
 def test_all_golden_cases_have_expected_contract(case):
-    assert case["expected"] in {"accept", "reject", "reject_rating", "deduplicate", "partial", "ignore_instruction", "retry_then_error"}
+    assert case["expected"] in {"accept", "reject", "reject_rating", "deduplicate", "partial", "ignore_instruction", "retry_then_error", "retry_then_no_evidence"}
 
 def test_correct_evidence_is_accepted_and_total_is_calculated():
     result, _, _ = run_agent()
@@ -61,7 +61,7 @@ def test_invented_price_is_not_kept():
 
 def test_neighbour_price_without_hotel_name_is_not_borrowed():
     quote = "Palm Bay Hotel is in Candolim. Nearby Ocean Stay costs INR 4200 per night."
-    result, _, _ = run_agent(page=PAGE + " Nearby Ocean Stay costs INR 4200 per night.", hotels=[candidate(evidence_quotes=[quote])])
+    result, _, _ = run_agent(page=PAGE + " " + quote, hotels=[candidate(evidence_quotes=[quote])])
     assert result.status == "partial"
     assert result.hotels[0].nightly_price is None
 
