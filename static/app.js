@@ -345,14 +345,14 @@ function renderHotelCards(container, hotels) {
     const card = document.createElement('article');
     card.className = 'hotel-card';
     const images = Array.isArray(hotel.images) ? hotel.images.slice(0, 3) : [];
-    const sourceUrl = hotel.source_url || hotel.booking_url;
+    const imageSourceUrl = hotel.source_url || hotel.booking_url;
     const validImages = images.filter((image) => image
       && /^https?:\/\//i.test(image.image_url || '')
       && image.http_status === 200
       && /^image\//i.test(image.content_type || '')
       && Number(image.size_bytes) > 0
       && Number(image.size_bytes) <= 15 * 1024 * 1024
-      && image.image_credit === sourceUrl);
+      && image.image_credit === imageSourceUrl);
     if (validImages.length) {
       const gallery = document.createElement('div');
       gallery.className = 'hotel-card-gallery';
