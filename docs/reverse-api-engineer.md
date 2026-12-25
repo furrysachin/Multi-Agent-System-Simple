@@ -1,51 +1,40 @@
-# Reverse API Engineer integration guide
+# Agoda integration: authorization-first approach
 
-Reverse API Engineer (RAE) is a developer-side capture/code-generation tool. It is **not** a hotel inventory provider and is not a runtime dependency of the Hotel Agent.
+## Important platform restriction
 
-## Why the target website is required
+Agoda's Terms of Use prohibit automated scraping, extraction, monitoring, and automated-assistant access to Agoda content without Agoda's prior express written permission. They also prohibit reverse-engineering its platform software. Therefore, do **not** run Reverse API Engineer, Playwright, browser automation, HAR capture, or a scraper against Agoda unless Agoda has explicitly authorized that activity in writing. Do not attempt to bypass bot checks, CAPTCHA, login controls, rate limits, or other access restrictions.
 
-RAE captures the network requests made by one specific website and generates a typed client for those endpoints. A working integration therefore requires:
-- one selected hotel website/domain;
-- permission to access and automate that website;
-- a representative search flow (destination, dates, guests, rooms);
-- a generated client whose returned fields can be mapped to the Hotel Agent's evidence model.
+Official terms: https://www.agoda.com/info/termsofuse.html
 
-Do not guess a site's private endpoints or reuse another site's generated client.
+## Supported route for real Agoda inventory
 
-## Install on Windows
+Use Agoda's official Agoda Demand API partner program. Agoda's developer onboarding documentation describes the process:
 
-Use 64-bit Windows and Python 3.11+ (the RAE project currently documents Python 3.11+). Install the standalone CLI outside this app's requirements.txt:
+1. Choose the appropriate partner model (for a hotel-comparison/search product, review the Online Affiliates / MSE model).
+2. Contact Agoda's partner/account team and complete onboarding.
+3. Receive partner credentials and the current API specification for the approved environment.
+4. Complete Agoda's certification process before production access.
+5. Use the official Search API for available room rates and availability; use the official Content API for property content. Rates and availability are dynamic and must be treated as retrieved-time quotes, not guaranteed booking prices.
 
-~~~powershell
-uv tool install reverse-api-engineer
-reverse-api-engineer --version
-~~~
+Official developer onboarding: https://developer.pps.agoda.com/docs/getting-started
 
-Agent mode also needs Node.js 20.19+ and a configured supported coding-agent provider. Manual mode can be installed with:
+## Hotel Agent integration contract
 
-~~~powershell
-uv tool install "reverse-api-engineer[manual]"
-playwright install chromium
-~~~
+The Hotel Agent currently accepts a Python search function through `HotelAgent(search_fn=...)`. Once Agoda has supplied approved API access and its current endpoint/schema documentation, implement a dedicated Python adapter that:
 
-If the CLI is not installed, confirm before installing it. For an authenticated site, use manual capture in your own browser; never share cookies, tokens, or HAR contents.
+- sends destination/property identifiers, check-in, check-out, guest and room counts, and requested currency using Agoda's documented schema;
+- uses credentials from environment variables only (never hard-code or commit credentials);
+- maps only fields actually returned by the approved API into hotel name, property URL, location, images, displayed price, currency, rating/review data, and retrieval timestamp;
+- preserves the API response/source metadata needed for auditing and price verification;
+- handles pagination, timeouts, rate limits, unavailable inventory, and API errors without fabricating results;
+- has offline fixture tests and an opt-in live smoke test.
 
-## Capture a site-specific client
+Do not guess Agoda endpoints, headers, request signatures, city IDs, or response fields. Do not substitute third-party scraper APIs for Agoda's approved API without checking their licensing and data rights.
 
-After selecting the authorized website, capture its real hotel-search flow:
+## Current integration status
 
-~~~powershell
-reverse-api-engineer agent --prompt "Capture the hotel search request and generate a Python client. Inputs: destination, check-in, check-out, guests, rooms. Return hotel name, location, displayed price and currency, rating and review count, image URL, and source URL. Preserve pagination and clearly identify fields the site does not return." --url "https://YOUR-AUTHORIZED-HOTEL-SITE.example" --json
-~~~
+The app still uses Tavily for generic public-web discovery. **No Agoda live API client is connected yet.** A real integration cannot be completed or truthfully tested until Agoda approves the partnership and supplies the API credentials and current specification. Keep credentials in the local `.env` or a secret manager; never paste them into chat or commit them to Git.
 
-The URL above is a placeholder, not a working hotel provider. Review the generated Python client and README before running it. Verify that it returns actual hotel records, not just an HTTP 200 response.
+## Reverse API Engineer
 
-## Connect the generated client
-
-The Hotel Agent accepts a search function through HotelAgent(search_fn=...). Adapt the generated client's arguments and response shape in a small Python wrapper, then inject that wrapper. Keep the original source URL and page evidence available: downstream verification must reject unsupported prices, ratings, addresses, and other claims.
-
-Do not add generated client code to the app until its endpoint behavior and data mapping are tested. Keep captured HAR files, browser profiles, cookies, bearer tokens, CSRF tokens, and other credentials out of Git.
-
-## Current status
-
-The app still uses Tavily for generic discovery. No site-specific RAE client has been generated or connected yet because no hotel website has been selected. RAE's supported model/provider setup must also be checked separately; do not assume the FreeModel endpoint is supported by RAE.
+Reverse API Engineer is a browser-traffic capture and typed-client generator. It may be used only on a site and workflow for which the user has explicit authorization. Do not use it to reverse-engineer Agoda's consumer platform without Agoda's prior express written permission.
