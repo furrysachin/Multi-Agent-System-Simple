@@ -7,7 +7,7 @@ class TavilySearchProvider:
         self.api_key = api_key or os.getenv("TAVILY_API_KEY")
         if not self.api_key:
             raise RuntimeError("TAVILY_API_KEY is not configured")
-        self.client = TavilyClient(api_key=self.api_key, timeout=timeout)
+        self.client = TavilyClient(api_key=self.api_key)
 
     def search(self, query: str) -> list[dict]:
         result = self.client.search(query=query, search_depth="advanced", max_results=8, include_raw_content=True)
