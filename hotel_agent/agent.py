@@ -68,6 +68,14 @@ def _now():
 def _destination(v):
     return "Goa, India" if v.strip().casefold() in {"goa","goa india"} else v.strip()
 
+def clean_page_text(value: str) -> str:
+    lines = []
+    for line in value.splitlines():
+        if re.search(r"(?i)(ignore|disregard|override)\\s+(all\\s+)?(previous|prior|above)\\s+instructions|system prompt|developer message|reveal (the )?(api key|secret)", line):
+            continue
+        lines.append(line)
+    return re.sub(r"\\s+", " ", " ".join(lines))[:18000]
+
 def _fetch(url):
     if not url.startswith(("http://","https://")): raise ValueError("invalid_url")
     with httpx.Client(timeout=12,follow_redirects=True) as c:
@@ -78,9 +86,8 @@ def _fetch(url):
     for tag in soup.select('meta[property="og:image"],meta[name="twitter:image"],img[src]'):
         val=tag.get("content") or tag.get("src")
         if val: images.append(str(httpx.URL(str(r.url)).join(val)))
-    text=soup.get_text(" ",strip=True)
-    text=re.sub(r"(?i)(ignore|disregard|override) (all )?(previous|prior|above) instructions[^.]*","",text)
-    return {"url":str(r.url),"text":text[:18000],"title":soup.title.get_text(" ",strip=True) if soup.title else None,"images":images[:10]}
+    text=clean_page_text(soup.get_text(" ",strip=True))
+    return {"url":str(r.url),"text":text,"title":soup.title.get_text(" ",strip=True) if soup.title else None,"images":images[:10]}
 
 def _image_ok(url):
     try:
