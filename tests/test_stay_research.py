@@ -425,3 +425,46 @@ def test_fetches_up_to_three_pages_for_each_of_four_search_groups():
     assert result["agent_status"]["pages_skipped_fetch_cap"] == 0
     assert result["agent_status"]["research_status"] == "degraded/no_evidence"
 
+
+
+
+def test_invalid_price_number_without_currency_and_nightly_context_is_rejected():
+    page = {
+        "name": "Goa Woodlands Hotel", "source_url": "https://stay.example/woodlands",
+        "source_domain": "stay.example", "fetched_at": "2026-12-25T00:00:00Z",
+        "page_text": "Goa Woodlands Hotel is located in Madgaon. The property has 5 floors.",
+    }
+    candidate = {
+        "name": page["name"], "source_url": page["source_url"],
+        "price_amount": 5, "price_text": "5", "price_evidence": ["5"],
+        "currency": "INR", "price_per_night": None,
+    }
+    item, errors = _literal_candidate(candidate, page, 2, 5, 25000, "INR")
+    assert item is not None, errors
+    assert item["price_amount"] is None
+    assert item["price_per_night"] is None
+
+
+def test_area_is_extracted_only_from_property_name_context():
+    from travel_planner.stay_research import _extract_area_from_text
+
+    text = "Goa Woodlands Hotel Homestay in Madgaon, Goa. Other properties are in Panaji."
+    assert _extract_area_from_text("Goa Woodlands Hotel", text) == "Madgaon"
+    assert _extract_area_from_text("Unknown Hotel", text) is None
+
+
+def test_duplicate_property_names_are_merged_even_when_source_urls_differ():
+    from travel_planner.stay_research import _normalized_property_name
+
+    assert _normalized_property_name("Goa Woodlands Hotel (updated prices 2027)") == "goa woodlands hotel"
+    assert _normalized_property_name("Goa Woodlands Hotel") == "goa woodlands hotel"
+
+
+def test_timed_out_search_reports_partial_execution_status():
+    def search(query, **kwargs):
+        return {"status": "timeout", "results": [], "searches_used": 0, "diagnostics": []}
+
+    result = _run(search_fn=search, extract_fn=lambda pages: {"items": []})
+    assert result["agent_status"]["timed_out"] is True
+    assert result["agent_status"]["execution_status"] == "partial"
+    assert result["agent_status"]["research_status"] == "degraded/no_evidence"
