@@ -136,10 +136,10 @@ class HotelAgent:
     def _price_supported(quotes: list[str], price: float, hotel_name: str) -> bool:
         amount = str(int(price)) if float(price).is_integer() else str(price)
         for quote in quotes:
-            for sentence in re.split(r"(?<=[.!?])\\s+", quote):
+            for sentence in re.split(r"(?<=[.!?])\s+", quote):
                 text = sentence.casefold()
                 compact = re.sub(r"[, ]", "", text)
-                if hotel_name.casefold() in text and (amount in compact or amount in text) and re.search(r"per\\s+night|/\\s*night|nightly|each\\s+night", text, re.I):
+                if hotel_name.casefold() in text and (amount in compact or amount in text) and re.search(r"per\s+night|/\s*night|nightly|each\s+night", text, re.I):
                     return True
         return False
 
@@ -147,7 +147,7 @@ class HotelAgent:
     def _rating_supported(quotes: list[str], rating: float, scale: str, hotel_name: str) -> bool:
         value = str(int(rating)) if float(rating).is_integer() else str(rating)
         for quote in quotes:
-            for sentence in re.split(r"(?<=[.!?])\\s+", quote):
+            for sentence in re.split(r"(?<=[.!?])\s+", quote):
                 text = sentence.casefold()
                 if hotel_name.casefold() in text and value in text and scale.casefold() in text:
                     return True
