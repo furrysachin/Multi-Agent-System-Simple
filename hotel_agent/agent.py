@@ -1,5 +1,6 @@
 from __future__ import annotations
 import os, re, json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from typing import Any, TypedDict
 from urllib.parse import quote_plus
@@ -10,6 +11,7 @@ from langchain_openai import ChatOpenAI
 from langgraph.graph import StateGraph, START, END
 from pydantic import BaseModel, Field, ValidationError
 from tavily import TavilyClient
+from .providers import build_provider_registry
 load_dotenv()
 
 class HotelRequest(BaseModel):
@@ -19,6 +21,7 @@ class HotelRequest(BaseModel):
     guests: int = Field(default=2, ge=1, le=20)
     rooms: int = Field(default=1, ge=1, le=10)
     currency: str = "INR"
+    budget_amount: float | None = Field(default=None, gt=0)
     max_results: int = Field(default=3, ge=1, le=3)
     @property
     def nights(self):
@@ -49,6 +52,8 @@ class Hotel(BaseModel):
     map_url: str
     evidence: list[str] = Field(default_factory=list)
     missing_fields: list[str] = Field(default_factory=list)
+    source_provider: str = "tavily"
+    budget_status: str = "unknown"
 
 class HotelResult(BaseModel):
     status: str
@@ -57,6 +62,10 @@ class HotelResult(BaseModel):
     attempts: int = 0
     warnings: list[str] = Field(default_factory=list)
     error: str | None = None
+    budget_amount: float | None = None
+    budget_currency: str | None = None
+    budget_matched_count: int = 0
+    out_of_budget_count: int = 0
 
 class State(TypedDict, total=False):
     request: dict
@@ -68,6 +77,7 @@ class State(TypedDict, total=False):
     status: str
     warnings: list
     error: str
+    out_of_budget_count: int
 
 def _now():
     return datetime.now(timezone.utc).isoformat()
@@ -105,6 +115,7 @@ def _parse_json(s):
 
 class HotelAgent:
     def __init__(self,search_fn=None,fetch_fn=_fetch,extract_fn=None,image_fn=_image_ok):
+        self.provider_registry = build_provider_registry() if search_fn is None else None
         self.search_fn=search_fn or self._search_live
         self.fetch_fn,self.extract_fn,self.image_fn=fetch_fn,extract_fn or self._extract_live,image_fn
         g=StateGraph(State)
@@ -117,9 +128,7 @@ class HotelAgent:
         self.graph=g.compile()
 
     def _search_live(self,q):
-        key=os.getenv("TAVILY_API_KEY")
-        if not key: raise RuntimeError("TAVILY_API_KEY missing")
-        return TavilyClient(api_key=key).search(query=q,search_depth="advanced",max_results=8).get("results",[])
+        return self.provider_registry.search(q)
 
     def _extract_live(self,destination,text):
         key=os.getenv("FREEMODEL_API_KEY")
@@ -144,10 +153,18 @@ PAGE: {text[:14000]}"""
 
     def search(self,s):
         try:
+            rows=self.search_fn(s["query"])[:16]
+            def fetch_one(row):
+                page=self.fetch_fn(row["url"])
+                return {**page,"provider":row.get("provider","custom"),"search_title":row.get("title")}
             pages=[]
-            for row in self.search_fn(s["query"])[:8]:
-                try: pages.append(self.fetch_fn(row["url"]))
-                except Exception as e: s.setdefault("warnings",[]).append("fetch_failed:"+type(e).__name__)
+            with ThreadPoolExecutor(max_workers=min(8,max(1,len(rows))),thread_name_prefix="hotel-fetch") as pool:
+                futures=[pool.submit(fetch_one,row) for row in rows]
+                for future in futures:
+                    try: pages.append(future.result())
+                    except Exception as e: s.setdefault("warnings",[]).append("fetch_failed:"+type(e).__name__)
+            if self.provider_registry:
+                s["provider_diagnostics"]=self.provider_registry.last_diagnostics
             return {**s,"pages":pages,"attempts":s.get("attempts",0)+1}
         except Exception as e:
             return {**s,"pages":[],"attempts":s.get("attempts",0)+1,"warnings":s.get("warnings",[])+["search_failed:"+type(e).__name__]}
@@ -157,12 +174,13 @@ PAGE: {text[:14000]}"""
         for p in s.get("pages",[]):
             try:
                 for h in self.extract_fn(_destination(r.destination),p["text"]).get("hotels",[])[:5]:
-                    rows.append({**h,"_page":p})
+                    rows.append({**h,"_page":p,"_provider":p.get("provider","custom")})
             except Exception as e: s.setdefault("warnings",[]).append("extract_failed:"+type(e).__name__)
         return {**s,"candidates":rows}
 
     def verify(self,s):
         r=HotelRequest.model_validate(s["request"]); found=[]
+        out_of_budget_count=s.get("out_of_budget_count",0)
         for c in s.get("candidates",[]):
             p=c["_page"]; text=p["text"]; name=str(c.get("name") or "").strip()
             if not name or name.casefold() not in text.casefold(): continue
@@ -196,6 +214,17 @@ PAGE: {text[:14000]}"""
             if price is not None and r.nights:
                 if basis=="per_room_per_night": total=float(price)*r.nights*r.rooms
                 elif basis=="per_person_per_night": total=float(price)*r.nights*r.guests
+            budget_status="unknown"
+            if r.budget_amount is not None and r.nights:
+                if total is None:
+                    budget_status="unverifiable"
+                    continue
+                if total > r.budget_amount:
+                    out_of_budget_count += 1
+                    continue
+                budget_status="within_budget"
+            elif r.budget_amount is not None:
+                budget_status="needs_dates"
             missing=[k for k,v in [("area",area),("address",address),("nightly_price",price),("price_basis",basis if price is not None else None),("rating",rating),("rating_scale",rating_scale if rating is not None else None),("image_url",image)] if v is None]
             found.append(Hotel(name=name,destination=_destination(r.destination),area=area,address=address,
                 nightly_price=price,currency=c.get("currency") or r.currency,price_basis=basis if price is not None else "unknown",
@@ -204,16 +233,25 @@ PAGE: {text[:14000]}"""
                 rating_scale=rating_scale if rating is not None else None,review_count=review_count,
                 estimated_stay_total=total,image_url=image,image_source_url=p["url"] if image else None,source_url=p["url"],retrieved_at=_now(),
                 map_url="https://www.google.com/maps/search/?api=1&query="+quote_plus(name+" "+str(address or c.get("area") or r.destination)),
-                evidence=[x for x in [pq,rq] if x],missing_fields=missing))
+                evidence=[x for x in [pq,rq] if x],missing_fields=missing,
+                source_provider=str(c.get("_provider") or "custom"),budget_status=budget_status))
         unique={}
         for h in found: unique.setdefault(h.name.casefold(),h)
-        return {**s,"hotels":[h.model_dump(mode="json") for h in list(unique.values())[:r.max_results]]}
+        ranked=list(unique.values())
+        if r.budget_amount is not None and r.nights:
+            ranked.sort(key=lambda h:(h.estimated_stay_total is None,h.estimated_stay_total or float("inf"),-(h.rating or 0)))
+        else:
+            ranked.sort(key=lambda h:(h.nightly_price is None,h.nightly_price or float("inf"),-(h.rating or 0)))
+        return {**s,"hotels":[h.model_dump(mode="json") for h in ranked[:r.max_results]],"out_of_budget_count":out_of_budget_count}
 
     def retry(self,s):
         if s.get("hotels"): s["status"]="success" if all(not h["missing_fields"] for h in s["hotels"]) else "partial"
         elif s.get("attempts",0)<2:
             s["query"]=f"official accommodation listing {_destination(HotelRequest.model_validate(s['request']).destination)} India hotel rate reviews address"
             s["status"]="retry"
+        elif s.get("request",{}).get("budget_amount") and s.get("request",{}).get("check_in") and s.get("out_of_budget_count",0):
+            s["status"]="no_budget_match"
+            s["error"]="No verified hotel total fits the requested budget."
         elif s.get("pages"):
             s["status"]="error"
             s["error"]="hotel_evidence_not_verified"
@@ -227,5 +265,8 @@ PAGE: {text[:14000]}"""
             s=self.graph.invoke({"request":payload})
             return HotelResult(status=s.get("status","error"),destination=str(payload.get("destination","")),
                 hotels=[Hotel.model_validate(x) for x in s.get("hotels",[])],attempts=s.get("attempts",0),
-                warnings=s.get("warnings",[]),error=s.get("error"))
+                warnings=s.get("warnings",[]),error=s.get("error"),
+                budget_amount=payload.get("budget_amount"),budget_currency=payload.get("currency") if payload.get("budget_amount") else None,
+                budget_matched_count=sum(1 for h in s.get("hotels",[]) if h.get("budget_status")=="within_budget"),
+                out_of_budget_count=s.get("out_of_budget_count",0))
         except Exception as e: return HotelResult(status="error",destination=str(payload.get("destination","")),error=str(e))
