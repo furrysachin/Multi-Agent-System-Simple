@@ -345,7 +345,14 @@ function renderHotelCards(container, hotels) {
     const card = document.createElement('article');
     card.className = 'hotel-card';
     const images = Array.isArray(hotel.images) ? hotel.images.slice(0, 3) : [];
-    const validImages = images.filter((image) => image && /^https?:\/\//i.test(image.image_url || ''));
+    const sourceUrl = hotel.source_url || hotel.booking_url;
+    const validImages = images.filter((image) => image
+      && /^https?:\/\//i.test(image.image_url || '')
+      && image.http_status === 200
+      && /^image\//i.test(image.content_type || '')
+      && Number(image.size_bytes) > 0
+      && Number(image.size_bytes) <= 15 * 1024 * 1024
+      && image.image_credit === sourceUrl);
     if (validImages.length) {
       const gallery = document.createElement('div');
       gallery.className = 'hotel-card-gallery';
@@ -383,6 +390,15 @@ function renderHotelCards(container, hotels) {
     const name = document.createElement('h4');
     name.textContent = hotel.name || 'Stay option';
     body.append(name);
+    const hasVerifiedArea = Boolean(hotel.area && String(hotel.area).trim());
+    const hasVerifiedNightlyPrice = hotel.price_per_night !== null
+      && hotel.price_per_night !== undefined && Number(hotel.price_per_night) > 0;
+    const completeness = document.createElement('p');
+    completeness.className = 'hotel-card-completeness';
+    completeness.textContent = hasVerifiedArea && hasVerifiedNightlyPrice
+      ? 'Key details source-verified'
+      : 'Partial listing · area or nightly price not verified';
+    body.append(completeness);
 
     const facts = document.createElement('div');
     facts.className = 'hotel-card-facts';
