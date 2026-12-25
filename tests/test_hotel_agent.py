@@ -22,11 +22,11 @@ class FakeLLM:
 
 REQ = HotelRequest(origin="Pune", destination="Goa", country="India", start_date="2027-01-05", end_date="2027-01-10", travelers=2)
 URL = "https://hotel.example/goa"
-PAGE = "Palm Bay Hotel is located in Goa, India. Palm Bay Hotel in Candolim costs INR 4200 per night. Palm Bay Hotel rating is 4.2 out of 5."
-QUOTE = "Palm Bay Hotel in Candolim costs INR 4200 per night and rating is 4.2 out of 5."
+PAGE = "Palm Bay Hotel is located in Goa, India. Palm Bay Hotel in Candolim costs INR 4200 per night and rating is 4.2 out of 5. Palm Bay Hotel image https://hotel.example/palm-bay.jpg."
+QUOTE = "Palm Bay Hotel in Candolim costs INR 4200 per night and rating is 4.2 out of 5. Palm Bay Hotel image https://hotel.example/palm-bay.jpg."
 
 def candidate(**overrides):
-    data = {"name":"Palm Bay Hotel", "area":"Candolim", "nightly_price":4200, "currency":"INR", "rating":4.2, "rating_scale":"out of 5", "image_url":None, "source_url":URL, "evidence_quotes":[QUOTE]}
+    data = {"name":"Palm Bay Hotel", "area":"Candolim", "nightly_price":4200, "currency":"INR", "rating":4.2, "rating_scale":"out of 5", "image_url":"https://hotel.example/palm-bay.jpg", "source_url":URL, "evidence_quotes":[QUOTE]}
     data.update(overrides)
     return data
 
