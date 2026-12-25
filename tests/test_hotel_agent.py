@@ -10,7 +10,7 @@ def facts(**kw):
     return x
 
 def agent(rows=None,text=None,image=True,calls=None):
-    text=text or "Palm Grove Hotel in Goa, India, Calangute. Candolim Road, Calangute. ₹2,500 per room per night. Rating 4.4. 125 reviews."
+    text=text or "Palm Grove Hotel in Goa, India, Calangute. Candolim Road, Calangute. ₹2,500 per room per night. Rating 4.4 out of 5. 125 reviews."
     def search(q):
         if calls is not None: calls.append(q)
         return [{"url":"https://example.test/hotel","title":"Palm Grove Hotel"}]
