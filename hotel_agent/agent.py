@@ -42,6 +42,7 @@ class Hotel(BaseModel):
     review_count: int | None = None
     estimated_stay_total: float | None = None
     image_url: str | None = None
+    image_source_url: str | None = None
     source_url: str
     retrieved_at: str
     map_url: str
@@ -193,13 +194,13 @@ PAGE: {text[:14000]}"""
             if price is not None and r.nights:
                 if basis=="per_room_per_night": total=float(price)*r.nights*r.rooms
                 elif basis=="per_person_per_night": total=float(price)*r.nights*r.guests
-            missing=[k for k,v in [("area",area),("address",address),("nightly_price",price),("rating",rating),("image_url",image)] if v is None]
+            missing=[k for k,v in [("area",area),("address",address),("nightly_price",price),("price_basis",basis if price is not None else None),("rating",rating),("rating_scale",rating_scale if rating is not None else None),("image_url",image)] if v is None]
             found.append(Hotel(name=name,destination=_destination(r.destination),area=area,address=address,
                 nightly_price=price,currency=c.get("currency") or r.currency,price_basis=basis if price is not None else "unknown",
                 price_source_quote=pq if price is not None else None,rating_source_quote=rq if rating is not None else None,
                 address_source_quote=aq if aq and aq.casefold() in text.casefold() else None,rating=rating,
                 rating_scale=rating_scale if rating is not None else None,review_count=review_count,
-                estimated_stay_total=total,image_url=image,source_url=p["url"],retrieved_at=_now(),
+                estimated_stay_total=total,image_url=image,image_source_url=p["url"] if image else None,source_url=p["url"],retrieved_at=_now(),
                 map_url="https://www.google.com/maps/search/?api=1&query="+quote_plus(name+" "+str(address or c.get("area") or r.destination)),
                 evidence=[x for x in [pq,rq] if x],missing_fields=missing))
         unique={}
