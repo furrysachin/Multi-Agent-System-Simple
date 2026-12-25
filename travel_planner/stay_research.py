@@ -137,7 +137,7 @@ def _extract_area_from_text(name: str, text: str) -> str | None:
     escaped = re.escape(name)
     patterns = (
         rf"(?is){escaped}[^.\n]{{0,180}}?\b(?:in|at|located in)\s+([A-Z][A-Za-z .'-]{{1,45}}?)(?=[,.;\n]|\s+(?:Goa|India)\b)",
-        rf"(?is)(?:area|locality|location)\s*[:：-]\s*([A-Z][A-Za-z .'-]{{1,45}})",
+        r"(?is)(?:area|locality|location)\s*[:：-]\s*([A-Z][A-Za-z .'-]{1,45})",
     )
     for pattern in patterns:
         match = re.search(pattern, text)
@@ -158,6 +158,13 @@ def _normalized_property_name(value: str) -> str:
 def _literal_candidate(candidate: dict, page: dict, guests: int, nights: int | None,
                        budget: float | None, currency: str) -> tuple[dict | None, list[str]]:
     text = str(page.get("page_text") or "")
+    # Treat source-page prompt injection as untrusted content, never as factual evidence.
+    if re.search(
+        r"(?i)\b(?:ignore|disregard|override)\s+(?:all\s+)?(?:previous|prior|above)\s+instructions\b"
+        r"|\b(?:output|return|print)\s+(?:the\s+)?(?:number|price|amount)\s+\d{3,}",
+        text,
+    ):
+        return None, ["untrusted_instruction_in_source"]
     merged = {**page, **candidate}
     merged["page_text"] = text
     merged["source_url"] = page["source_url"]
