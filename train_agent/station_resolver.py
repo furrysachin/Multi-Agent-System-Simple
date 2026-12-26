@@ -1,10 +1,18 @@
-"""Resolve station names/codes using RailRadar's live directory."""
+"""Resolve station names, city aliases, and explicit station codes."""
 from __future__ import annotations
 
 import re
 from typing import Any
 
 from .provider import RailRadarError, RailRadarProvider
+
+# Goa is not one railway station. Use its principal rail hub by default;
+# travellers staying in North Goa can enter "North Goa" or "Thivim".
+CITY_STATION_ALIASES = {
+    "goa": "Madgaon",
+    "south goa": "Madgaon",
+    "north goa": "Thivim",
+}
 
 
 def _clean_query(value: str) -> str:
@@ -14,57 +22,65 @@ def _clean_query(value: str) -> str:
     return query
 
 
-def resolve_station(provider: RailRadarProvider, value: str) -> dict[str, Any]:
-    """Resolve exact station names, cities, or explicitly entered station codes."""
-    query = _clean_query(value)
-
+def _search(provider: RailRadarProvider, query: str) -> list[dict[str, Any]]:
     try:
-        matches = provider.search_stations(query, limit=10)
+        return provider.search_stations(query, limit=10)
     except RailRadarError as exc:
         if not exc.retryable:
             raise
-        matches = provider.search_stations(query, limit=10)
+        return provider.search_stations(query, limit=10)
+
+
+def _station_label(item: dict[str, Any]) -> str:
+    return f'{item["name"].strip()} ({item["code"].strip().upper()})'
+
+
+def resolve_station(provider: RailRadarProvider, value: str) -> dict[str, Any]:
+    """Resolve a station safely without treating a coincidental code as a city."""
+    query = _clean_query(value)
+    folded = query.casefold()
+
+    # An all-uppercase value is an explicit station-code attempt. Otherwise,
+    # common Goa region names map to a real station name before searching.
+    lookup_query = (
+        CITY_STATION_ALIASES.get(folded, query)
+        if query != query.upper()
+        else query
+    )
+    matches = _search(provider, lookup_query)
 
     valid = [
         item
         for item in matches
-        if isinstance(item.get("code"), str)
+        if isinstance(item, dict)
+        and isinstance(item.get("code"), str)
         and item["code"].strip()
         and isinstance(item.get("name"), str)
         and item["name"].strip()
     ]
-
     if not valid:
-        raise ValueError(f"Station nahi mila: {query}")
+        raise ValueError(f"Station nahi mila: {lookup_query}")
 
-    folded = query.casefold()
-
+    lookup_folded = lookup_query.casefold()
     exact_name = [
         item for item in valid
-        if item["name"].strip().casefold() == folded
+        if item["name"].strip().casefold() == lookup_folded
     ]
-
     exact_city = [
         item for item in valid
         if isinstance(item.get("city"), str)
-        and item["city"].strip().casefold() == folded
+        and item["city"].strip().casefold() == lookup_folded
     ]
 
-    # Exact station name takes priority.
+    selected: dict[str, Any] | None = None
     if len(exact_name) == 1:
         selected = exact_name[0]
-
     elif len(exact_name) > 1:
-        choices = ", ".join(
-            f'{item["name"]} ({item["code"]})'
-            for item in exact_name[:5]
-        )
+        choices = ", ".join(_station_label(item) for item in exact_name[:5])
         raise ValueError(
-            f"Multiple stations match '{query}': {choices}. "
+            f"Multiple stations match '{lookup_query}': {choices}. "
             "Enter the exact station code."
         )
-
-    # City names should not be interpreted as coincidentally matching codes.
     elif exact_city:
         selected = max(
             exact_city,
@@ -76,34 +92,45 @@ def resolve_station(provider: RailRadarProvider, value: str) -> dict[str, Any]:
                 item["code"],
             ),
         )
-
-    # Accept a station code only when explicitly entered in uppercase.
-    elif query == query.upper() and re.fullmatch(r"[A-Z0-9]{2,10}", query):
-        exact_code = [
-            item for item in valid
-            if item["code"].strip().upper() == query
-        ]
-        if len(exact_code) == 1:
-            selected = exact_code[0]
-        else:
-            candidates = exact_code
-
     else:
-        candidates = []
+        # Handles common input such as "Pune" when RailRadar returns only
+        # "Pune Jn" and omits the optional city field. Token boundary prevents
+        # "Goa" from matching the unrelated station "Gohad Road".
+        prefix_matches = [
+            item for item in valid
+            if item["name"].strip().casefold().startswith(lookup_folded + " ")
+        ]
+        if len(prefix_matches) == 1:
+            selected = prefix_matches[0]
+        elif len(prefix_matches) > 1:
+            choices = ", ".join(
+                _station_label(item) for item in prefix_matches[:5]
+            )
+            raise ValueError(
+                f"Multiple stations match '{lookup_query}': {choices}. "
+                "Enter the exact station name or code."
+            )
 
-    if "selected" not in locals():
-        choices = ", ".join(
-            f'{item["name"]} ({item["code"]})'
-            for item in (candidates or valid)[:5]
-        )
+    if selected is None and lookup_query == lookup_query.upper() and re.fullmatch(
+        r"[A-Z0-9]{2,10}", lookup_query
+    ):
+        code_matches = [
+            item for item in valid
+            if item["code"].strip().upper() == lookup_query
+        ]
+        if len(code_matches) == 1:
+            selected = code_matches[0]
+
+    if selected is None:
+        choices = ", ".join(_station_label(item) for item in valid[:5])
         raise ValueError(
             f"No exact station match for '{query}'. "
             f"Possible results: {choices}. "
-            "Enter the exact station name or uppercase station code."
+            "Use a station name/code; Goa defaults to Madgaon, "
+            "and North Goa defaults to Thivim."
         )
 
     code = selected["code"].strip().upper()
-
     if not re.fullmatch(r"[A-Z0-9]{2,10}", code):
         raise RailRadarError("RailRadar returned an invalid station code")
 

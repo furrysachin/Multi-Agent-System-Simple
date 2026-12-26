@@ -89,35 +89,59 @@ def test_station_resolver_prefers_exact_code():
 
     assert resolve_station(Provider(), "NDLS")["code"] == "NDLS"
 
-def test_city_name_does_not_match_coincidentally_named_station_code():
+def test_goa_city_alias_resolves_to_madgaon_not_gohad_road():
     class Provider:
         def search_stations(self, query, limit=10):
-            assert query == "Goa"
+            assert query == "Madgaon"
             return [
                 {
-                    "code": "GOA",
-                    "name": "Gohad Road",
-                    "city": None,
+                    "code": "MAO",
+                    "name": "Madgaon",
+                    "city": "Madgaon",
+                    "isActive": True,
                 }
             ]
 
-    with pytest.raises(ValueError, match="No exact station match"):
-        resolve_station(Provider(), "Goa")
+    assert resolve_station(Provider(), "Goa")["code"] == "MAO"
 
 
-def test_fuzzy_single_station_is_not_selected_automatically():
+def test_north_goa_alias_resolves_to_thivim():
     class Provider:
         def search_stations(self, query, limit=10):
+            assert query == "Thivim"
             return [
                 {
-                    "code": "GOA",
-                    "name": "Gohad Road",
-                    "city": None,
+                    "code": "THVM",
+                    "name": "Thivim",
+                    "city": "Thivim",
+                    "isActive": True,
                 }
             ]
 
-    with pytest.raises(ValueError, match="No exact station match"):
-        resolve_station(Provider(), "Goa")
+    assert resolve_station(Provider(), "North Goa")["code"] == "THVM"
+
+
+def test_city_prefix_resolves_unique_main_station_when_city_metadata_missing():
+    class Provider:
+        def search_stations(self, query, limit=10):
+            assert query == "Pune"
+            return [
+                {"code": "PUNE", "name": "Pune Jn", "city": None},
+                {"code": "HDP", "name": "Hadapsar", "city": None},
+            ]
+
+    assert resolve_station(Provider(), "Pune")["code"] == "PUNE"
+
+
+def test_coincidentally_matching_station_code_is_not_used_for_city_name():
+    class Provider:
+        def search_stations(self, query, limit=10):
+            assert query == "Madgaon"
+            return [
+                {"code": "MAO", "name": "Madgaon", "city": "Madgaon"}
+            ]
+
+    assert resolve_station(Provider(), "Goa")["name"] == "Madgaon"
 
 def test_station_resolver_rejects_ambiguous_matches():
     class Provider:
