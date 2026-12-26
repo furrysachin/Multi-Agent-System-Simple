@@ -89,6 +89,30 @@ def test_station_resolver_prefers_exact_code():
 
     assert resolve_station(Provider(), "NDLS")["code"] == "NDLS"
 
+@pytest.mark.parametrize(
+    ("city", "expected_code", "other_code", "expected_name"),
+    [
+        ("Delhi", "NDLS", "DLI", "New Delhi"),
+        ("Mumbai", "CSMT", "LTT", "Mumbai CSMT"),
+    ],
+)
+def test_ambiguous_city_defaults_to_primary_station_code(
+    city, expected_code, other_code, expected_name
+):
+    class Provider:
+        def search_stations(self, query, limit=10):
+            assert query == expected_code
+            assert limit == 10
+            return [
+                {"code": other_code, "name": "Other Station", "city": city},
+                {"code": expected_code, "name": expected_name, "city": city},
+            ]
+
+    result = resolve_station(Provider(), city)
+    assert result["code"] == expected_code
+    assert result["name"] == expected_name
+
+
 def test_goa_city_alias_resolves_to_madgaon_not_gohad_road():
     class Provider:
         def search_stations(self, query, limit=10):
