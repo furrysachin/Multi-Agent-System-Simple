@@ -333,10 +333,13 @@ class HotelAgent:
             if not quotes:
                 continue
             price = item.get("nightly_price")
-            price_ok = (
-                isinstance(price, (int, float)) and not isinstance(price, bool)
-                and price > 0 and self._price_supported(quotes, float(price), name, allow_heading=heading_name)
-            )
+            price_number = isinstance(price, (int, float)) and not isinstance(price, bool) and price > 0
+            price_ok = bool(price_number and self._price_supported(
+                quotes, float(price), name, allow_heading=heading_name
+            ))
+            starting_ok = bool(price_number and not price_ok and self._starting_price_supported(
+                quotes, float(price), name, allow_heading=heading_name
+            ))
             rating = item.get("rating")
             scale = item.get("rating_scale")
             rating_ok = (
@@ -350,7 +353,9 @@ class HotelAgent:
             ):
                 area = None
             nightly = float(price) if price_ok else None
+            starting_price = float(price) if starting_ok else None
             currency = self._currency_from_text(" ".join(quotes)) if nightly is not None else None
+            starting_currency = self._currency_from_text(" ".join(quotes)) if starting_price is not None else None
             image = self._page_image(page, name)
             rating_value = float(rating) if rating_ok else None
             total = self._stay_total(nightly, nights, req.travelers) if nightly is not None else None
@@ -360,6 +365,7 @@ class HotelAgent:
             ] if value is None]
             accepted.append(Hotel(
                 name=name, area=area, nightly_price=nightly, currency=currency,
+                starting_price=starting_price, starting_price_currency=starting_currency,
                 estimated_stay_total=total, rating=rating_value,
                 rating_scale=str(scale) if rating_ok else None, image_url=image,
                 source_url=url,
@@ -398,7 +404,7 @@ class HotelAgent:
                 by_name[key] = dict(hotel)
                 continue
             old = by_name[key]
-            for field in ("area", "nightly_price", "currency", "estimated_stay_total", "rating", "rating_scale", "image_url"):
+            for field in ("area", "nightly_price", "currency", "starting_price", "starting_price_currency", "estimated_stay_total", "rating", "rating_scale", "image_url"):
                 if old.get(field) is None and hotel.get(field) is not None:
                     old[field] = hotel[field]
             old["evidence_quotes"] = (old.get("evidence_quotes", []) + hotel.get("evidence_quotes", []))[:4]
@@ -506,6 +512,32 @@ class HotelAgent:
                     if not valid_amount:
                         continue
                 return True
+        return False
+
+    @staticmethod
+    def _starting_price_supported(quotes: list[str], price: float, hotel_name: str,
+                                  allow_heading: bool = False) -> bool:
+        try:
+            expected = Decimal(str(price)).quantize(Decimal("0.01"))
+        except InvalidOperation:
+            return False
+        for quote in quotes:
+            for sentence in re.split(r"(?<=[!?])\\s+|(?<=[A-Za-z])\\.\\s+", quote):
+                folded = sentence.casefold()
+                if hotel_name.casefold() not in folded and not allow_heading:
+                    continue
+                if not re.search(r"\\b(?:from|starting(?:\\s+at)?|starts?\\s+from)\\b", folded):
+                    continue
+                if re.search(r"\\b(?:between\\s+)?\\d[\\d,]*\\s*(?:to|and|[-–])\\s*(?:₹|INR\\s*|Rs\\.?\\s*)?\\d", folded, re.I):
+                    continue
+                matches = re.finditer(r"(?<![\\d.,])(?:₹\\s*|\\bINR\\s*|\\bRs\\.?\\s*)?([\\d,]+(?:\\.\\d{1,2})?)(?![\\d.,])", sentence, re.I)
+                for match in matches:
+                    try:
+                        value = Decimal(match.group(1).replace(",", "")).quantize(Decimal("0.01"))
+                    except InvalidOperation:
+                        continue
+                    if value == expected:
+                        return True
         return False
 
     @staticmethod
