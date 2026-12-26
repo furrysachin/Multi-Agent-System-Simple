@@ -63,6 +63,7 @@ class HotelAgent:
             ("extract", self._extract),
             ("verify", self._verify),
             ("merge_rank", self._merge_rank),
+            ("respond", self._respond),
             ("retry", self._retry),
         ]:
             graph.add_node(name, fn)
@@ -75,7 +76,8 @@ class HotelAgent:
         graph.add_edge("extract", "verify")
         graph.add_edge("verify", "merge_rank")
         graph.add_conditional_edges("merge_rank", self._after_verify,
-                                    {"retry": "retry", "finish": END})
+                                    {"retry": "retry", "finish": "respond"})
+        graph.add_edge("respond", END)
         graph.add_edge("retry", "plan_queries")
         self.graph = graph.compile()
 
@@ -421,6 +423,10 @@ class HotelAgent:
         no_prices = not hotels or all(h.get("nightly_price") is None for h in hotels)
         return "retry" if no_prices and state.get("attempts", 0) < 2 else "finish"
 
+    def _respond(self, state: AgentState) -> AgentState:
+        response = HotelSearchResponse.model_validate(state["response"])
+        return {**state, "response": response.model_dump(mode="json")}
+
     def _retry(self, state: AgentState) -> AgentState:
         return {**state, "fallback_response": state.get("response", {}),
                 "pages": [], "search_rows": [], "candidates": []}
@@ -444,7 +450,12 @@ class HotelAgent:
             return False
         try:
             parsed = urlparse(value)
-            return parsed.scheme == "https" and bool(parsed.netloc)
+            host = (parsed.hostname or "").casefold()
+            blocked = ("booking.com", "agoda.com", "makemytrip.com", "goibibo.com",
+                       "hotels.com", "expedia.com", "trip.com", "trivago.com",
+                       "cleartrip.com", "kayak.com")
+            is_booking_site = any(host == domain or host.endswith("." + domain) for domain in blocked)
+            return parsed.scheme == "https" and bool(host) and not is_booking_site
         except Exception:
             return False
 
