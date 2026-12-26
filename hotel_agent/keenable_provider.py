@@ -37,7 +37,7 @@ def _error_from_value(value: Any) -> KeenableError | None:
     if not isinstance(value, str):
         return None
     text = value.strip()
-    if not text or not re.search(r"^\s*(?:error|http|status)|\b(?:unauthorized|payment required|too many requests|insufficient_credits|rate_limit)\b", text, re.I):
+    if not text or not re.search(r"^\s*(?:error|http|status)|\b(?:unauthorized|payment required|too many requests|insufficient[_ ]credits|rate[_ ]limit|invalid[_ ]api[_ ]key|timeout)\b", text, re.I):
         return None
     try:
         parsed = json.loads(text)
