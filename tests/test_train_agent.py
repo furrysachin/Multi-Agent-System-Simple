@@ -121,10 +121,19 @@ def test_missing_api_key_returns_safe_error(monkeypatch):
 
 
 def test_same_station_is_rejected():
-    with TrainAgent("test-secret") as agent:
+    calls = {"count": 0}
+
+    def handler(_request):
+        calls["count"] += 1
+        return httpx.Response(401, json={"success": False, "data": {}})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    with TrainAgent("test-secret", client) as agent:
         result = agent.run("Pune", "PUNE", date.today() + timedelta(days=1))
+
     assert result["status"] == "error"
-    assert "same station" in result["warnings"][0]
+    assert "same station" in result["warnings"][0].casefold()
+    assert calls["count"] == 0
 
 
 def test_invalid_limits_are_rejected():
