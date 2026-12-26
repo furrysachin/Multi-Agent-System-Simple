@@ -17,7 +17,12 @@ def _clean_query(value: str) -> str:
 def resolve_station(provider: RailRadarProvider, value: str) -> dict[str, Any]:
     """Resolve a station query; prefer exact code/name and avoid silent ambiguity."""
     query = _clean_query(value)
-    matches = provider.search_stations(query, limit=10)
+    try:
+        matches = provider.search_stations(query, limit=10)
+    except RailRadarError as exc:
+        if not exc.retryable:
+            raise
+        matches = provider.search_stations(query, limit=10)
     valid = [
         item for item in matches
         if isinstance(item.get("code"), str)
