@@ -195,3 +195,7 @@ def test_retry_only_when_no_hotels_or_no_prices():
     assert agent._after_verify(priced) == "finish"
     assert agent._after_verify(unpriced) == "retry"
     assert agent._after_verify(empty) == "retry"
+
+def test_property_counter_does_not_count_name_suffixes_as_other_hotels():
+    assert HotelAgent._property_mentions("Palm Bay Hotel in Candolim") == {"palm bay hotel"}
+    assert HotelAgent._property_mentions("Palm Bay Hotel and Ocean Stay") == {"palm bay hotel", "ocean stay"}
