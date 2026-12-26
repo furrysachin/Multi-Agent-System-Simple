@@ -82,6 +82,16 @@ class RailRadarProvider:
             raise RailRadarError("RailRadar train search response is malformed")
         return data
 
+    def get_station_trains(self, station_code: str) -> dict[str, Any]:
+        """Return trains scheduled to halt at a station."""
+        data = self._get(
+            f"/stations/{quote(station_code, safe='')}/trains",
+            {"includeIntermediate": "false"},
+        )
+        if not isinstance(data, dict):
+            raise RailRadarError("RailRadar station timetable response is malformed")
+        return data
+
     def get_fare(
         self,
         train_number: str,
