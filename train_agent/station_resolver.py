@@ -14,6 +14,15 @@ CITY_STATION_ALIASES = {
     "north goa": "Thivim",
 }
 
+# City names with several railway stations use a documented default hub.
+# Resolve the code through RailRadar instead of fabricating station metadata.
+CITY_STATION_DEFAULT_CODES = {
+    "delhi": "NDLS",
+    "new delhi": "NDLS",
+    "mumbai": "CSMT",
+    "bombay": "CSMT",
+}
+
 
 def _clean_query(value: str) -> str:
     query = value.strip()
@@ -42,11 +51,12 @@ def resolve_station(provider: RailRadarProvider, value: str) -> dict[str, Any]:
 
     # An all-uppercase value is an explicit station-code attempt. Otherwise,
     # common Goa region names map to a real station name before searching.
-    lookup_query = (
-        CITY_STATION_ALIASES.get(folded, query)
-        if query != query.upper()
-        else query
-    )
+    if folded in CITY_STATION_DEFAULT_CODES:
+        lookup_query = CITY_STATION_DEFAULT_CODES[folded]
+    elif query != query.upper():
+        lookup_query = CITY_STATION_ALIASES.get(folded, query)
+    else:
+        lookup_query = query
     matches = _search(provider, lookup_query)
 
     valid = [
