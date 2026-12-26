@@ -461,26 +461,35 @@ class HotelAgent:
                     continue
                 if re.search(r"\b(?:from|starting(?:\s+at)?|starts?\s+from)\b", folded):
                     continue
-                if re.search(r"\b\d[\d,]*\s*(?:to|[-–])\s*(?:₹|INR|Rs\.?\s*)?\d", folded):
+                if re.search(r"\b(?:between\s+)?\d[\d,]*\s*(?:to|and|[-–])\s*(?:₹|INR|Rs\.?\s*)?\d", folded):
                     continue
                 if not re.search(r"\bper\s+night\b|/\s*night\b|\bnightly\b|\beach\s+night\b", folded):
                     continue
-                amount_matches = re.findall(r"(?:₹\s*|\bINR\s*|\bRs\.?\s*)([\d,]+(?:\.\d{1,2})?)", text, re.I)
-                values = []
-                for raw in amount_matches:
+                amount_matches = list(re.finditer(r"(?:₹\s*|\bINR\s*|\bRs\.?\s*)?([\d,]+(?:\.\d{1,2})?)", text, re.I))
+                matching = []
+                for match in amount_matches:
                     try:
-                        values.append(Decimal(raw.replace(",", "")).quantize(Decimal("0.01")))
+                        value = Decimal(match.group(1).replace(",", "")).quantize(Decimal("0.01"))
+                        if value == expected:
+                            matching.append(match)
                     except InvalidOperation:
                         continue
-                if expected not in values:
+                if not matching:
                     continue
                 if name_present:
                     name_end = folded.find(hotel_name.casefold()) + len(hotel_name)
-                    amount_pos = min((m.start() for m in re.finditer(r"(?:₹|\bINR\b|\bRs\b)", folded[name_end:], re.I)), default=-1)
-                    between = text[name_end:name_end + amount_pos] if amount_pos >= 0 else ""
-                    if re.search(r"\b(?:near|beside|next\s+to|opposite)\s+[A-Z][\w'-]*(?:\s+[A-Z][\w'-]*){0,3}\b", between):
-                        continue
-                    if re.search(r"\b[A-Z][\w'-]*(?:\s+[A-Z][\w'-]*){0,3}\s+(?:which\s+)?(?:costs|offers|charges)\b", between):
+                    valid_amount = False
+                    for amount_match in matching:
+                        if amount_match.start() < name_end:
+                            continue
+                        between = text[name_end:amount_match.start()]
+                        if re.search(r"\b(?:near|beside|next\s+to|opposite)\s+[A-Z][\w'-]*(?:\s+[A-Z][\w'-]*){0,3}\b", between):
+                            continue
+                        if re.search(r"\b[A-Z][\w'-]*(?:\s+[A-Z][\w'-]*){0,3}\s+(?:which\s+)?(?:costs|offers|charges)\b", between):
+                            continue
+                        valid_amount = True
+                        break
+                    if not valid_amount:
                         continue
                 return True
         return False
