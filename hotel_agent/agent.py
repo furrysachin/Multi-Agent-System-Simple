@@ -475,7 +475,7 @@ class HotelAgent:
                     continue
                 if re.search(r"\b(?:from|starting(?:\s+at)?|starts?\s+from)\b", folded):
                     continue
-                if re.search(r"\b(?:between\s+)?\d[\d,]*\s*(?:to|and|[-–])\s*(?:₹|INR\s*|Rs\.?\s*)?\d", folded):
+                if re.search(r"\b(?:between\s+)?\d[\d,]*\s*(?:to|and|[-–])\s*(?:₹|INR\s*|Rs\.?\s*)?\d", folded, re.I):
                     continue
                 if not re.search(r"\bper\s+night\b|/\s*night\b|\bnightly\b|\beach\s+night\b", folded):
                     continue
@@ -562,7 +562,7 @@ class HotelAgent:
 
     @staticmethod
     def _property_mentions(text: str) -> set[str]:
-        pattern = r"\b((?:[A-Z][A-Za-z0-9&'-]*\s+){0,3}(?:Hotel|Resort|Stay|Inn|Suites|Villa|Lodge|Homestay))\b"
+        pattern = r"\b((?:[A-Z][A-Za-z0-9&'-]*\s+){1,3}(?:Hotel|Resort|Stay|Inn|Suites|Villa|Lodge|Homestay))\b"
         return {m.group(1).strip().casefold() for m in re.finditer(pattern, text)}
 
     @classmethod
