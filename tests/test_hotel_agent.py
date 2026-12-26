@@ -123,6 +123,23 @@ def test_all_golden_cases_have_expected_contract(case):
     }
 
 
+def test_agent_always_selects_keenable_provider(monkeypatch):
+    created = {}
+
+    class ProviderStub:
+        def __init__(self, max_pages):
+            created["max_pages"] = max_pages
+
+    monkeypatch.setattr("hotel_agent.agent.KeenableHotelProvider", ProviderStub)
+    monkeypatch.setenv("HOTEL_SEARCH_PROVIDER", "unsupported_provider")
+    monkeypatch.setenv("KEENABLE_MAX_PAGES", "4")
+
+    provider = HotelAgent()._get_search_provider()
+
+    assert isinstance(provider, ProviderStub)
+    assert created["max_pages"] == 4
+
+
 def test_keenable_provider_searches_and_fetches_bounded_pages():
     search_tool = FakeTool(
         [
