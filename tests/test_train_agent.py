@@ -362,3 +362,91 @@ def test_malformed_train_rows_are_skipped():
     with TrainAgent("test-secret", client) as agent:
         result = agent.run("Pune", "Delhi", date.today() + timedelta(days=1))
     assert [train["number"] for train in result["trains"]] == ["12345"]
+
+
+def test_station_board_fallback_finds_train_through_intermediate_station():
+    journey_day = date.today() + timedelta(days=10)
+    weekday = journey_day.strftime("%a").lower()[:3]
+
+    class Provider:
+        api_key = "test-secret"
+
+        def search_stations(self, query, limit=10):
+            if query == "Pune":
+                return [{"code": "PUNE", "name": "Pune Jn", "city": "Pune"}]
+            return [{"code": "THVM", "name": "Thivim", "city": "Thivim"}]
+
+        def search_trains(self, origin, destination, requested_day):
+            assert (origin, destination) == ("PUNE", "THVM")
+            return {"trains": []}
+
+        def get_station_trains(self, station_code):
+            if station_code == "PUNE":
+                return {"trains": [{
+                    "train": {"number": "17380", "name": "Goa Express", "runDays": [weekday]},
+                    "stop": {"sequence": 10, "departure": "17:10", "departureDay": 1},
+                }]}
+            assert station_code == "THVM"
+            return {"trains": [{
+                "train": {"number": "17380", "name": "Goa Express"},
+                "stop": {"sequence": 25, "arrival": "05:40", "arrivalDay": 2},
+            }]}
+
+        def get_fare(self, number, source, destination, requested_day, travel_class):
+            assert (number, source, destination) == ("17380", "PUNE", "THVM")
+            return {"breakdown": {"totalFare": "900"}}
+
+    with TrainAgent(provider=Provider()) as agent:
+        result = agent.run("Pune", "Thivim", journey_day, fares=1)
+
+    assert result["status"] == "success"
+    assert result["trains"][0]["number"] == "17380"
+    assert result["trains"][0]["from"] == "PUNE"
+    assert result["trains"][0]["to"] == "THVM"
+    assert result["trains"][0]["duration"] == "12h 30m"
+    assert result["trains"][0]["fare"] == 900
+    assert any("Intermediate-station" in warning for warning in result["warnings"])
+
+
+def test_station_board_fallback_rejects_reversed_or_non_operating_trains():
+    journey_day = date.today() + timedelta(days=10)
+
+    class Provider:
+        api_key = "test-secret"
+
+        def search_stations(self, query, limit=10):
+            return [{"code": "PUNE", "name": "Pune Jn"}] if query == "Pune" else [
+                {"code": "THVM", "name": "Thivim"}
+            ]
+
+        def search_trains(self, origin, destination, requested_day):
+            return {"trains": []}
+
+        def get_station_trains(self, station_code):
+            if station_code == "PUNE":
+                return {"trains": [
+                    {
+                        "train": {"number": "11111", "name": "Wrong direction", "runDays": ["mon","tue","wed","thu","fri","sat","sun"]},
+                        "stop": {"sequence": 20, "departure": "10:00", "departureDay": 1},
+                    },
+                    {
+                        "train": {"number": "22222", "name": "Not running", "runDays": ["never"]},
+                        "stop": {"sequence": 1, "departure": "10:00", "departureDay": 1},
+                    },
+                ]}
+            return {"trains": [
+                {
+                    "train": {"number": "11111", "name": "Wrong direction"},
+                    "stop": {"sequence": 10, "arrival": "12:00", "arrivalDay": 1},
+                },
+                {
+                    "train": {"number": "22222", "name": "Not running"},
+                    "stop": {"sequence": 2, "arrival": "12:00", "arrivalDay": 1},
+                },
+            ]}
+
+    with TrainAgent(provider=Provider()) as agent:
+        result = agent.run("Pune", "Thivim", journey_day, fares=0)
+
+    assert result["status"] == "no_results"
+    assert result["trains"] == []
