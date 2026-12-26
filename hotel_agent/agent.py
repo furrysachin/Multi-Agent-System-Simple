@@ -148,7 +148,7 @@ class HotelAgent:
             except Exception as exc:
                 warnings.append(f"Search provider error: {self._safe_reason(exc)}")
                 status = getattr(exc, "status_code", None)
-                blocked = status in (402, 429) or "HTTP 402" in str(exc) or "HTTP 429" in str(exc)
+                blocked = status in (401, 402, 429) or any(code in str(exc) for code in ("HTTP 401", "HTTP 402", "HTTP 429"))
         unique: dict[str, dict] = {}
         for row in rows:
             url = row.get("url")
@@ -220,14 +220,16 @@ class HotelAgent:
         warnings = list(state.get("warnings", []))
         total_budget = 12000
         per_page_budget = 2500
+        budget_used = 0
         for page in state["pages"][:6]:
-            passage = self._relevant_passages(page, per_page_budget)
-            if not passage:
-                continue
-            remaining = total_budget - sum(len(str(c.get("_passage", ""))) for c in candidates)
+            remaining = total_budget - budget_used
             if remaining <= 0:
                 break
+            passage = self._relevant_passages(page, min(per_page_budget, remaining))
+            if not passage:
+                continue
             passage = passage[:min(per_page_budget, remaining)]
+            budget_used += len(passage)
             user_payload = {
                 "request": state["request"],
                 "page": {"url": page["url"], "title": page.get("title", ""), "text": passage},
@@ -369,7 +371,7 @@ class HotelAgent:
             h.nightly_price is not None,
         ), reverse=True)
         accepted = accepted[:3]
-        status = "success" if accepted and all(h.verification == "verified" for h in accepted) else "partial" if accepted else "error" if any("Search provider error" in w or "Extraction failed" in w for w in state.get("warnings", [])) else "no_evidence"
+        status = "success" if accepted and all(h.verification == "verified" for h in accepted) else "partial" if accepted else "error" if any("Search provider error" in w or "Extraction failed" in w or "Keenable HTTP" in w for w in state.get("warnings", [])) else "no_evidence"
         warnings = list(state.get("warnings", []))
         if accepted:
             warnings.append("Prices are source-listed evidence, not confirmed availability or date-specific booking quotes. No booking or payment was performed.")
@@ -410,7 +412,7 @@ class HotelAgent:
 
     def _after_verify(self, state: AgentState) -> str:
         warnings = " ".join(state.get("warnings", [])).casefold()
-        if state.get("provider_blocked") or "http 402" in warnings or "http 429" in warnings or "rate limit" in warnings or "insufficient_credits" in warnings:
+        if state.get("provider_blocked") or any(code in warnings for code in ("http 401", "http 402", "http 429")) or "rate limit" in warnings or "insufficient_credits" in warnings:
             return "finish"
         hotels = state.get("response", {}).get("hotels", [])
         no_prices = not hotels or all(h.get("nightly_price") is None for h in hotels)
