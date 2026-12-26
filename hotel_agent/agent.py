@@ -568,7 +568,7 @@ class HotelAgent:
             return None
         image = page.get("image") or page.get("image_url")
         if not cls._valid_url(image):
-            match = re.search(r"https://\\S+?\\.(?:jpg|jpeg|png|webp)(?:\\?\\S*)?", str(page.get("content") or ""), re.I)
+            match = re.search(r"https://\S+?\.(?:jpg|jpeg|png|webp)(?:\?\S*)?", str(page.get("content") or ""), re.I)
             image = match.group(0).rstrip(".,") if match else None
         if not cls._valid_url(image):
             images = page.get("images")
