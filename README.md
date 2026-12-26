@@ -13,7 +13,7 @@ Evidence-grounded hotel research using LangGraph, Keenable Search + Fetch, and F
 
 ## Evidence policy
 
-A candidate must appear in retrieved page text, have a valid HTTPS source URL, include an exact evidence quote, and have the requested destination and country stated on the page. Price and rating evidence must appear in a sentence that also names that hotel. Price is retained only when the sentence explicitly states a per-night amount; ranges and stay totals are not converted. Rating is retained only when its scale is stated. Missing fields remain null. Duplicate hotel names are removed. Goa + India is queried as `Goa, India` to avoid Genoa ambiguity.
+A candidate must appear in retrieved page text, have a valid HTTPS source URL, and be supported by exact page evidence. A known locality in the requested destination can establish the location even when the country word is absent; explicit evidence for another country is rejected. Price and rating evidence must be tied to the property in the same sentence, unless a single-property page heading identifies it. Single amounts explicitly per night become `nightly_price`; ranges and stay totals are rejected. `from`/`starting` amounts are retained separately as `starting_price`, never as nightly rates. Rating values are parsed together with their scale. Currency is derived from page evidence (`₹`, `Rs`, `INR` → `INR`). Missing fields remain null, and duplicate hotel names are removed.
 
 ## Setup (Windows PowerShell)
 
@@ -40,7 +40,7 @@ python -m hotel_agent.cli `
   --travelers 2
 ```
 
-Estimated stay total = nightly price × nights × rooms, where rooms = ceil(travelers / 2). This is an explicit two-guests-per-room assumption, not a live quote or date-specific confirmation.
+Estimated stay total = nightly price × nights × rooms, where rooms = ceil(travelers / 2). This is an explicit two-guests-per-room assumption, not a live quote or date-specific confirmation. Starting prices are displayed separately and are not used in the stay-total calculation.
 
 ## Offline tests
 
