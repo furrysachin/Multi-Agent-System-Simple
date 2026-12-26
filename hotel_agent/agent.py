@@ -151,7 +151,8 @@ class HotelAgent:
                 {"request": validated, "attempts": 0, "retry": False}
             )
             return result["response"]
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
+            # Convert unexpected validation or graph failures into a safe response.
             return HotelSearchResponse(
                 status="error",
                 warnings=[f"Agent failed: {type(exc).__name__}"],
@@ -177,7 +178,7 @@ class HotelAgent:
                 "retry": should_retry,
                 "error": str(exc),
             }
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             # Keep unexpected adapter failures safe and bounded as well.
             return {
                 "data": {},
