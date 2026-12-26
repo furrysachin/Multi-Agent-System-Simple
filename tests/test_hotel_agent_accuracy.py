@@ -145,3 +145,53 @@ def test_retry_is_suppressed_for_rate_limit_and_missing_credits():
     agent = HotelAgent(search_client=object(), llm_client=object())
     assert agent._after_verify({"warnings": ["Search provider error: HTTP 429 rate limit"], "attempts": 1, "response": {"status": "error"}}) == "finish"
     assert agent._after_verify({"warnings": ["Search provider error: HTTP 402 insufficient_credits"], "attempts": 1, "response": {"status": "error"}}) == "finish"
+
+def test_provider_does_not_retry_401_or_402():
+    for status in (401, 402):
+        calls = {"count": 0}
+
+        class Tool:
+            def invoke(self, args):
+                calls["count"] += 1
+                return f"ERROR {status} {'unauthorized' if status == 401 else 'insufficient_credits'}"
+
+        provider = KeenableHotelProvider(search_tool=Tool(), fetch_tool=Tool())
+        with pytest.raises(Exception, match=str(status)):
+            provider.search("hotels in Goa")
+        assert calls["count"] == 1
+
+
+def test_second_attempt_merges_without_replacing_better_first_result():
+    agent = HotelAgent(search_client=object(), llm_client=object())
+    first = {
+        "name": "Palm Bay Hotel", "nightly_price": 4200, "currency": "INR",
+        "rating": 4.2, "image_url": "https://hotel.example/palm.jpg",
+        "area": "Candolim", "estimated_stay_total": 21000,
+        "verification": "verified", "missing_fields": [], "evidence_quotes": [],
+    }
+    weaker = {
+        "name": "Palm Bay Hotel", "nightly_price": None, "currency": None,
+        "rating": None, "image_url": None, "area": None,
+        "estimated_stay_total": None, "verification": "partial",
+        "missing_fields": ["area", "nightly_price", "currency", "rating", "image_url"],
+        "evidence_quotes": [],
+    }
+    state = {
+        "response": {"status": "partial", "hotels": [weaker], "warnings": [], "attempts": 2},
+        "fallback_response": {"status": "success", "hotels": [first], "warnings": [], "attempts": 1},
+        "attempts": 2,
+    }
+    merged = agent._merge_rank(state)["response"]["hotels"][0]
+    assert merged["nightly_price"] == 4200
+    assert merged["rating"] == 4.2
+    assert merged["verification"] == "verified"
+
+
+def test_retry_only_when_no_hotels_or_no_prices():
+    agent = HotelAgent(search_client=object(), llm_client=object())
+    priced = {"attempts": 1, "warnings": [], "response": {"hotels": [{"nightly_price": 4200}]}}
+    unpriced = {"attempts": 1, "warnings": [], "response": {"hotels": [{"nightly_price": None}]}}
+    empty = {"attempts": 1, "warnings": [], "response": {"hotels": []}}
+    assert agent._after_verify(priced) == "finish"
+    assert agent._after_verify(unpriced) == "retry"
+    assert agent._after_verify(empty) == "retry"
