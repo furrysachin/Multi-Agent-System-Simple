@@ -9,7 +9,7 @@ on:
       - "feature/serpapi-food-agent"
       - "feature/serpapi-train-agent"
   pull_request:
-    branches: [main]
+    branches: [main, "feature/serpapi-food-agent"]
   workflow_dispatch:
 
 permissions:
