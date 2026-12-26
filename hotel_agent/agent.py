@@ -255,9 +255,10 @@ class HotelAgent:
                             candidates.append(item)
             except Exception as exc:
                 reason = self._safe_reason(exc)
-                warnings.append(f"Extraction failed: {reason}")
                 status = getattr(exc, "status_code", None)
-                if status in (402, 429) or "HTTP 402" in reason or "HTTP 429" in reason:
+                limited = status == 429 or "HTTP 429" in reason or "rate limit" in reason.casefold()
+                warnings.append(f"Extraction rate limited: {reason}" if limited else f"Extraction failed: {reason}")
+                if status in (402, 429) or "HTTP 402" in reason or "HTTP 429" in reason or "insufficient_credits" in reason:
                     state = {**state, "provider_blocked": True}
         return {**state, "candidates": candidates, "warnings": warnings}
 
@@ -552,6 +553,9 @@ class HotelAgent:
         if not cls._single_property_page(page, name):
             return None
         image = page.get("image") or page.get("image_url")
+        if not cls._valid_url(image):
+            match = re.search(r"https://[^\\s)\\]\\\"']+\\.(?:jpg|jpeg|png|webp)(?:\\?[^\\s)\\]\\\"']*)?", str(page.get("content") or ""), re.I)
+            image = match.group(0).rstrip(".,") if match else None
         if not cls._valid_url(image):
             images = page.get("images")
             if isinstance(images, list):
