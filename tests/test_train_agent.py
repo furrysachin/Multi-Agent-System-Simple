@@ -89,6 +89,35 @@ def test_station_resolver_prefers_exact_code():
 
     assert resolve_station(Provider(), "NDLS")["code"] == "NDLS"
 
+def test_city_name_does_not_match_coincidentally_named_station_code():
+    class Provider:
+        def search_stations(self, query, limit=10):
+            assert query == "Goa"
+            return [
+                {
+                    "code": "GOA",
+                    "name": "Gohad Road",
+                    "city": None,
+                }
+            ]
+
+    with pytest.raises(ValueError, match="No exact station match"):
+        resolve_station(Provider(), "Goa")
+
+
+def test_fuzzy_single_station_is_not_selected_automatically():
+    class Provider:
+        def search_stations(self, query, limit=10):
+            return [
+                {
+                    "code": "GOA",
+                    "name": "Gohad Road",
+                    "city": None,
+                }
+            ]
+
+    with pytest.raises(ValueError, match="No exact station match"):
+        resolve_station(Provider(), "Goa")
 
 def test_station_resolver_rejects_ambiguous_matches():
     class Provider:
