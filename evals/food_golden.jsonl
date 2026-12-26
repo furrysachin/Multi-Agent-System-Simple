@@ -1,0 +1,8 @@
+{"id":"many_reviews_beats_few","places":[["New",4.9,3],["Trusted",4.8,2000]],"expected":{"status":"success","names":["Trusted","New"]}}
+{"id":"min_rating","places":[["Good",4.6,100],["Poor",3.2,100]],"request":{"min_rating":4},"expected":{"status":"success","names":["Good"]}}
+{"id":"too_far","places":[["Near",4.5,100],["Far",4.9,100,19.5]],"request":{"max_distance_km":5},"expected":{"status":"success","names":["Near"]}}
+{"id":"permanently_closed","places":[["Gone",4.9,100,18.52,"Permanently closed"]],"expected":{"status":"no_results","names":[]}}
+{"id":"duplicate","places":[["Cafe",4.5,100],["cafe",4.5,100]],"expected":{"status":"success","names":["Cafe"]}}
+{"id":"nameless","places":[["",4.5,100]],"expected":{"status":"no_results","names":[]}}
+{"id":"limit","places":[["A",4.8,500],["B",4.1,500]],"request":{"limit":1},"expected":{"status":"success","names":["A"]}}
+{"id":"empty","places":[],"expected":{"status":"no_results","names":[]}}
