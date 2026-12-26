@@ -262,8 +262,9 @@ class HotelAgent:
                 status = getattr(exc, "status_code", None)
                 limited = status == 429 or "HTTP 429" in reason or "rate limit" in reason.casefold()
                 warnings.append(f"Extraction rate limited: {reason}" if limited else f"Extraction failed: {reason}")
-                if status in (402, 429) or "HTTP 402" in reason or "HTTP 429" in reason or "insufficient_credits" in reason:
+                if status in (401, 402, 429) or any(code in reason for code in ("HTTP 401", "HTTP 402", "HTTP 429", "insufficient_credits")):
                     state = {**state, "provider_blocked": True}
+                    break
         return {**state, "candidates": candidates, "warnings": warnings}
 
     @staticmethod
