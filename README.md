@@ -1,13 +1,12 @@
 # Hotel Agent — Step 1
 
-Evidence-grounded hotel research using LangGraph, Keenable Search + Fetch, and FreeModel (`deepseek-v4.1-flash-1017`). An optional reviewed Reverse API Engineer adapter can be selected for authorized hotel API access. This agent searches and reports only; it never books or pays.
+Evidence-grounded hotel research using LangGraph, Keenable Search + Fetch, and FreeModel (`glm-5.3-flash`). Keenable is the only supported hotel search provider. This agent searches and reports only; it never books or pays.
 
 ## Scope
 
 - Input: origin, destination, country, start date, end date, travelers.
 - LangGraph flow: validate → search → FreeModel extraction → deterministic evidence verification → one retry with a different query when no complete result survives.
-- Default search provider: Keenable Search + Fetch. It searches public web pages, then fetches a bounded number of pages for evidence.
-- Optional provider: a locally generated and reviewed Reverse API Engineer client, selected explicitly with `HOTEL_SEARCH_PROVIDER=reverse_api`.
+- Search provider: Keenable Search + Fetch only. It searches public web pages, then fetches a bounded number of pages for evidence.
 - Output: Pydantic response with `success`, `partial`, `no_evidence`, or `error`, up to three hotels, warnings, and attempts.
 - No booking or payment. Do not bypass CAPTCHA, login, rate limits, or access controls.
 - Only FreeModel is used as the app LLM. `ChatOpenAI` is the OpenAI-compatible client transport configured to FreeModel's base URL; no OpenAI account or model is used.
@@ -34,16 +33,11 @@ Set these local variables in `.env`:
 ```dotenv
 FREEMODEL_API_KEY=your-local-key
 FREEMODEL_BASE_URL=https://freemodel.in/v1
-FREEMODEL_MODEL=deepseek-v4.1-flash-1017
-HOTEL_SEARCH_PROVIDER=keenable
+FREEMODEL_MODEL=glm-5.3-flash
 KEENABLE_MAX_PAGES=6
 ```
 
 Keenable works without an API key through its public endpoints, subject to IP-based limits. To use an authenticated account, set `KEENABLE_API_KEY` locally. Never paste keys into chat, source files, commits, logs, or screenshots. `.env` is excluded from Git.
-
-## Optional Reverse API Engineer provider
-
-To use a locally generated client instead of Keenable, set `HOTEL_SEARCH_PROVIDER=reverse_api` and configure `HOTEL_REVERSE_API_MODULE`. The module must export `search_hotels(request: dict) -> list[dict]`. Each row must include a property URL and evidence text from the API response. Review generated code before connecting it; never commit captured HAR files, cookies, session tokens, or generated private client code.
 
 ## Run the live CLI
 
@@ -74,7 +68,7 @@ Each hotel includes name, area, nightly price, estimated stay total, rating and 
 
 ## Limitations
 
-- Keenable searches and fetches public web pages; it does not capture Agoda browser traffic or guarantee hotel prices/availability.
+- Keenable searches and fetches public web pages; it does not guarantee hotel prices or availability.
 - Search results can omit page text, block automated access, or show stale/cached prices. Such results may be omitted.
 - A listed price is not proof of availability, taxes, fees, cancellation terms, or a booking quote for the requested dates.
 - The current verifier deliberately prefers false negatives over invented facts. A page with complex tables or ambiguous hotel/price association may return `no_evidence`.
