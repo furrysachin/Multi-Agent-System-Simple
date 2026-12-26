@@ -199,3 +199,8 @@ def test_retry_only_when_no_hotels_or_no_prices():
 def test_property_counter_does_not_count_name_suffixes_as_other_hotels():
     assert HotelAgent._property_mentions("Palm Bay Hotel in Candolim") == {"palm bay hotel"}
     assert HotelAgent._property_mentions("Palm Bay Hotel and Ocean Stay") == {"palm bay hotel", "ocean stay"}
+
+def test_from_price_is_labelled_starting_not_nightly():
+    quote = "Palm Bay Hotel starts from INR 3000 per night."
+    assert HotelAgent._starting_price_supported([quote], 3000, "Palm Bay Hotel")
+    assert not HotelAgent._price_supported([quote], 3000, "Palm Bay Hotel")
