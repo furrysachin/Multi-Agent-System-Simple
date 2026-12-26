@@ -60,8 +60,17 @@ class RailRadarProvider:
         if not isinstance(body, dict) or body.get("success") is not True:
             raise RailRadarError("RailRadar returned an unsuccessful response")
         data = body.get("data")
-        if not isinstance(data, dict):
+        if not isinstance(data, (dict, list)):
             raise RailRadarError("RailRadar response data is malformed")
+        return data
+
+    def search_stations(self, query: str, limit: int = 10) -> list[dict[str, Any]]:
+        data = self._get(
+            "/lookup/search/stations",
+            {"q": query, "limit": str(limit), "lang": "en"},
+        )
+        if not isinstance(data, list) or any(not isinstance(item, dict) for item in data):
+            raise RailRadarError("RailRadar station search response is malformed")
         return data
 
     def search_trains(self, origin: str, destination: str, journey_date: str) -> dict[str, Any]:
