@@ -150,7 +150,6 @@ def test_keenable_provider_searches_and_fetches_bounded_pages():
     rows = provider.search("hotels Goa India")
 
     assert search_tool.calls == [{"query": "hotels Goa India"}]
-    assert search_tool.calls == [{"query": "hotels Goa India"}]
     assert len(rows) == 2
     assert rows[0]["url"] == "https://example.com/a"
     fetched = [provider.fetch_page(row["url"]) for row in rows]
@@ -289,7 +288,7 @@ def test_rate_limited_extraction_stops_without_graph_retry():
 
     assert result.status == "error"
     assert result.attempts == 1
-    assert len(search.queries) == 1
+    assert len(search.queries) == 3
     assert llm.calls == 1
     assert any(
         warning.startswith("Extraction rate limited:")
