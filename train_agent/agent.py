@@ -145,14 +145,22 @@ class TrainAgent:
             )
             if request.day < date.today():
                 return fail("Date beet chuki hai")
+
+            # Reject identical station queries before making any provider request.
+            origin_normalized = " ".join(request.origin.split()).casefold()
+            destination_normalized = " ".join(request.destination.split()).casefold()
+            if origin_normalized == destination_normalized:
+                return fail("Origin and destination are the same station")
+
             if not getattr(self.provider, "api_key", os.getenv("RAILRADAR_API_KEY")):
                 return fail("RAILRADAR_API_KEY set nahi hai")
+
             source_station = resolve_station(self.provider, request.origin)
             target_station = resolve_station(self.provider, request.destination)
             source = source_station["code"]
             target = target_station["code"]
             if source == target:
-                return fail("Origin aur destination same station nahi ho sakte")
+                return fail("Origin and destination resolve to the same station")
         except RailRadarError as exc:
             return fail(str(exc))
         except (ValidationError, ValueError, TypeError) as exc:
