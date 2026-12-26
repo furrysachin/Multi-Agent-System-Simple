@@ -62,6 +62,9 @@ CITY_STATION_DEFAULT_CODES = {
     "new delhi": "NDLS",
     "mumbai": "CSMT",
     "bombay": "CSMT",
+    "kolkata": "HWH",
+    "kolkatta": "HWH",
+    "calcutta": "HWH",
 }
 
 
