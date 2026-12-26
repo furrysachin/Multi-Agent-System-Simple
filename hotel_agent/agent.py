@@ -188,11 +188,21 @@ class HotelAgent:
                 "candidates": candidates if isinstance(candidates, list) else [],
             }
         except Exception as exc:
+            error_name = type(exc).__name__
+            is_rate_limit = (
+                "ratelimit" in error_name.casefold()
+                or "rate limit" in str(exc).casefold()
+                or getattr(exc, "status_code", None) == 429
+            )
+            warning = (
+                f"Extraction rate limited: {error_name}"
+                if is_rate_limit
+                else f"Extraction failed: {error_name}"
+            )
             return {
                 **state,
                 "candidates": [],
-                "warnings": list(state.get("warnings", []))
-                + [f"Extraction failed: {type(exc).__name__}"],
+                "warnings": list(state.get("warnings", [])) + [warning],
             }
 
     def _verify(self, state: AgentState) -> AgentState:
@@ -322,7 +332,9 @@ class HotelAgent:
             if accepted
             else "error"
             if any(
-                "Search provider error" in warning or "Extraction failed" in warning
+                "Search provider error" in warning
+                or "Extraction failed" in warning
+                or "Extraction rate limited" in warning
                 for warning in state.get("warnings", [])
             )
             else "no_evidence"
@@ -351,6 +363,12 @@ class HotelAgent:
         return {**state, "response": response}
 
     def _after_verify(self, state: AgentState) -> str:
+        if any(
+            warning.startswith("Extraction rate limited:")
+            for warning in state.get("warnings", [])
+        ):
+            return "finish"
+
         should_retry = (
             state.get("response", {}).get("status") != "success"
             and state.get("attempts", 0) < 2
@@ -377,10 +395,10 @@ class HotelAgent:
         return ChatOpenAI(
             api_key=key,
             base_url=os.getenv("FREEMODEL_BASE_URL", "https://freemodel.in/v1"),
-            model=os.getenv("FREEMODEL_MODEL", "deepseek-v4.1-flash-1017"),
+            model=os.getenv("FREEMODEL_MODEL", "glm-5.3-flash"),
             temperature=0,
             timeout=float(os.getenv("HOTEL_LLM_TIMEOUT_SECONDS", "35")),
-            max_retries=1,
+            max_retries=0,
         )
 
     @staticmethod
