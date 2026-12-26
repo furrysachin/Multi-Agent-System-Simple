@@ -1,8 +1,8 @@
-name: Hotel Agent CI
+name: Research Agents CI
 
 on:
   push:
-    branches: [main, "feat/serpapi-hotel-agent"]
+    branches: [main, "feat/serpapi-hotel-agent", "feature/serpapi-food-agent"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: hotel-agent-ci-${{ github.ref }}
+  group: research-agents-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -32,10 +32,12 @@ jobs:
           python -m pip install -r requirements.txt
           python -m pip install ruff
       - name: Compile Python modules
-        run: python -m compileall -q hotel_agent tests
+        run: python -m compileall -q hotel_agent food_agent tests
       - name: Lint
-        run: ruff check --select E9,F hotel_agent tests
-      - name: Validate golden dataset
-        run: python -c "import json,pathlib; p=pathlib.Path('evals/hotel_golden.jsonl'); rows=[json.loads(x) for x in p.read_text(encoding='utf-8').splitlines() if x.strip()]; assert rows and all({'id','expected_status','expected_names'} <= x.keys() for x in rows); print(f'Validated {len(rows)} golden cases')"
+        run: ruff check --select E9,F hotel_agent food_agent tests
+      - name: Validate hotel golden dataset
+        run: python -c "import json,pathlib; p=pathlib.Path('evals/hotel_golden.jsonl'); rows=[json.loads(x) for x in p.read_text(encoding='utf-8').splitlines() if x.strip()]; assert rows and all({'id','expected_status','expected_names'} <= x.keys() for x in rows); print(f'Validated {len(rows)} hotel golden cases')"
+      - name: Validate food golden dataset
+        run: python -c "import json,pathlib; p=pathlib.Path('evals/food_golden.jsonl'); rows=[json.loads(x) for x in p.read_text(encoding='utf-8').splitlines() if x.strip()]; assert rows and all({'id','places','expected'} <= x.keys() and {'status','names'} <= x['expected'].keys() for x in rows); print(f'Validated {len(rows)} food golden cases')"
       - name: Run tests
         run: python -m pytest -q
