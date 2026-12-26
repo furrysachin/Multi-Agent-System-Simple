@@ -6,15 +6,56 @@ from typing import Any
 
 from .provider import RailRadarError, RailRadarProvider
 
-# Goa is not one railway station. Use its principal rail hub by default;
-# travellers staying in North Goa can enter "North Goa" or "Thivim".
-CITY_STATION_ALIASES = {
+# Region and spelling aliases are normalized before querying RailRadar.
+# Goa is a region rather than one station; preserve the useful regional defaults.
+LOCATION_ALIASES = {
     "goa": "Madgaon",
     "south goa": "Madgaon",
     "north goa": "Thivim",
+    "kolkatta": "Kolkata",
+    "calcutta": "Kolkata",
+    "bengaluru": "Bangalore",
+    "bangalore": "Bangalore",
+    "madras": "Chennai",
+    "bombay": "Mumbai",
+    "gurgaon": "Gurugram",
+    "trivandrum": "Thiruvananthapuram",
+    "cochin": "Kochi",
+    "ernakulam": "Kochi",
+    "orissa": "Odisha",
+    "uttaranchal": "Uttarakhand",
+    "pondicherry": "Puducherry",
+    "simla": "Shimla",
+    "bhubaneshwar": "Bhubaneswar",
+    "bhuvaneshwar": "Bhubaneswar",
+    "allahabad": "Prayagraj",
+    "banaras": "Varanasi",
+    "benaras": "Varanasi",
+    "baroda": "Vadodara",
+    "belgaum": "Belagavi",
+    "mysore": "Mysuru",
+    "mangalore": "Mangaluru",
+    "tanjore": "Thanjavur",
+    "trichy": "Tiruchirappalli",
+    "pondicherry city": "Puducherry",
 }
 
-# City names with several railway stations use a documented default hub.
+# A state/UT is not a railway station or a unique rail destination. Reject it
+# explicitly instead of silently selecting an arbitrary station in that region.
+INDIAN_STATES_AND_UTS = {
+    "andhra pradesh", "arunachal pradesh", "assam", "bihar", "chhattisgarh",
+    "goa state", "gujarat", "haryana", "himachal pradesh", "jharkhand",
+    "karnataka", "kerala", "madhya pradesh", "maharashtra", "manipur",
+    "meghalaya", "mizoram", "nagaland", "odisha", "punjab", "rajasthan",
+    "sikkim", "tamil nadu", "telangana", "tripura", "uttar pradesh",
+    "uttarakhand", "west bengal", "andaman and nicobar islands",
+    "chandigarh", "dadra and nagar haveli and daman and diu", "delhi nct",
+    "jammu and kashmir", "ladakh", "lakshadweep", "puducherry",
+    # Common former/alternate spellings of state and UT names.
+    "orissa", "uttaranchal", "pondicherry", "jammu kashmir",
+}
+
+# City names with several stations use a documented default hub.
 # Resolve the code through RailRadar instead of fabricating station metadata.
 CITY_STATION_DEFAULT_CODES = {
     "delhi": "NDLS",
@@ -49,12 +90,18 @@ def resolve_station(provider: RailRadarProvider, value: str) -> dict[str, Any]:
     query = _clean_query(value)
     folded = query.casefold()
 
+    if folded in INDIAN_STATES_AND_UTS:
+        raise ValueError(
+            f"'{query}' ek state/UT hai, single railway station nahi. "
+            "Please city, station name, ya station code enter karein."
+        )
+
     # An all-uppercase value is an explicit station-code attempt. Otherwise,
-    # common Goa region names map to a real station name before searching.
+    # normalize known spelling/region aliases before searching RailRadar.
     if folded in CITY_STATION_DEFAULT_CODES:
         lookup_query = CITY_STATION_DEFAULT_CODES[folded]
     elif query != query.upper():
-        lookup_query = CITY_STATION_ALIASES.get(folded, query)
+        lookup_query = LOCATION_ALIASES.get(folded, query)
     else:
         lookup_query = query
     matches = _search(provider, lookup_query)
