@@ -505,7 +505,7 @@ class HotelAgent:
                         between = text[name_end:amount_match.start()]
                         if re.search(r"\b(?:near|beside|next\s+to|opposite)\s+[A-Z][\w'-]*(?:\s+[A-Z][\w'-]*){0,3}\b", between):
                             continue
-                        if re.search(r"\b[A-Z][\w'-]*(?:\s+[A-Z][\w'-]*){0,3}\s+(?:which\s+)?(?:costs|offers|charges)\b", between):
+                        if re.search(r"\b[A-Z][\w'-]*(?:\s+[A-Z][\w'-]*){1,3}\s+(?:which\s+)?(?:costs|offers|charges)\b", between):
                             continue
                         valid_amount = True
                         break
