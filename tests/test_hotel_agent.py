@@ -110,17 +110,11 @@ def run_agent(page=PAGE, hotels=None, search=None, llm_raw=None):
 
 
 @pytest.mark.parametrize("case", GOLDENS, ids=lambda x: x["id"])
-def test_all_golden_cases_have_expected_contract(case):
-    assert case["expected"] in {
-        "accept",
-        "reject",
-        "reject_rating",
-        "deduplicate",
-        "partial",
-        "ignore_instruction",
-        "retry_then_error",
-        "retry_then_no_evidence",
-    }
+def test_all_golden_cases_have_executable_inputs(case):
+    assert {"id", "request", "pages", "model_output", "expected"} <= case.keys()
+    assert isinstance(case["pages"], list)
+    assert isinstance(case["model_output"].get("hotels"), list)
+    assert isinstance(case["expected"], dict)
 
 
 def test_agent_always_selects_keenable_provider(monkeypatch):
