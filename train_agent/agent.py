@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import os
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Self, TypedDict
 
 import httpx
@@ -83,6 +83,96 @@ def _train_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
             "fare": None,
         })
     return trains
+
+
+
+
+def _station_board_train_rows(
+    origin_board: dict[str, Any],
+    destination_board: dict[str, Any],
+    origin_code: str,
+    destination_code: str,
+    journey_day: date,
+) -> list[dict[str, Any]]:
+    """Intersect station boards and keep trains that halt at both stations in order."""
+    def index_board(board: dict[str, Any]) -> dict[str, tuple[dict[str, Any], dict[str, Any]]]:
+        entries = board.get("trains")
+        if not isinstance(entries, list):
+            return {}
+        indexed = {}
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            train, stop = entry.get("train"), entry.get("stop")
+            if not isinstance(train, dict) or not isinstance(stop, dict):
+                continue
+            number, sequence = train.get("number"), stop.get("sequence")
+            if not isinstance(number, (str, int)) or isinstance(number, bool):
+                continue
+            if not isinstance(sequence, int) or isinstance(sequence, bool):
+                continue
+            indexed[str(number).strip()] = (train, stop)
+        return indexed
+
+    origin_trains = index_board(origin_board)
+    destination_trains = index_board(destination_board)
+    weekday_names = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+    rows = []
+    for number in origin_trains.keys() & destination_trains.keys():
+        train, source_stop = origin_trains[number]
+        destination_train, target_stop = destination_trains[number]
+        if source_stop["sequence"] >= target_stop["sequence"]:
+            continue
+        departure, arrival = source_stop.get("departure"), target_stop.get("arrival")
+        departure_day, arrival_day = source_stop.get("departureDay"), target_stop.get("arrivalDay")
+        if not isinstance(departure, str) or not isinstance(arrival, str):
+            continue
+        if not isinstance(departure_day, int) or not isinstance(arrival_day, int):
+            continue
+        try:
+            dep_hour, dep_minute = (int(part) for part in departure.split(":"))
+            arr_hour, arr_minute = (int(part) for part in arrival.split(":"))
+            if not (0 <= dep_hour < 24 and 0 <= dep_minute < 60):
+                continue
+            if not (0 <= arr_hour < 24 and 0 <= arr_minute < 60):
+                continue
+        except (TypeError, ValueError):
+            continue
+
+        run_days = train.get("runDays")
+        if isinstance(run_days, list) and run_days:
+            source_day = journey_day - timedelta(days=max(departure_day - 1, 0))
+            operating_days = {
+                str(day).strip().casefold()[:3]
+                for day in run_days
+                if isinstance(day, str) and day.strip()
+            }
+            if weekday_names[source_day.weekday()] not in operating_days:
+                continue
+
+        minutes = (
+            (arrival_day - departure_day) * 1440
+            + arr_hour * 60 + arr_minute
+            - dep_hour * 60 - dep_minute
+        )
+        if minutes <= 0:
+            continue
+        name = train.get("name") or destination_train.get("name")
+        if not isinstance(name, str) or not name.strip():
+            continue
+        rows.append({
+            "number": number,
+            "name": name.strip(),
+            "from": origin_code,
+            "departure": departure,
+            "to": destination_code,
+            "arrival": arrival,
+            "duration": f"{minutes // 60}h {minutes % 60}m",
+            "minutes": minutes,
+            "fare": None,
+        })
+    rows.sort(key=lambda item: item["minutes"])
+    return rows
 
 
 class TrainAgent:
@@ -192,11 +282,28 @@ class TrainAgent:
                 request.day.isoformat(),
             )
             trains = _train_rows(data)
+            search_mode = "direct"
+            if not trains and hasattr(self.provider, "get_station_trains"):
+                origin_board = self.provider.get_station_trains(state["origin_code"])
+                destination_board = self.provider.get_station_trains(state["destination_code"])
+                trains = _station_board_train_rows(
+                    origin_board,
+                    destination_board,
+                    state["origin_code"],
+                    state["destination_code"],
+                    request.day,
+                )
+                search_mode = "station_boards"
             trains.sort(key=lambda item: (
                 item["minutes"] is None,
                 item["minutes"] if item["minutes"] is not None else float("inf"),
             ))
-            return {"trains": trains[:request.limit], "attempts": attempts, "retry": False}
+            return {
+                "trains": trains[:request.limit],
+                "attempts": attempts,
+                "retry": False,
+                "search_mode": search_mode,
+            }
         except RailRadarError as exc:
             retry = exc.retryable and attempts < 2
             return {"trains": [], "attempts": attempts, "retry": retry, "error": str(exc)}
@@ -205,6 +312,11 @@ class TrainAgent:
         request = state["request"]
         trains = state.get("trains", [])
         warnings = []
+        if state.get("search_mode") == "station_boards" and trains:
+            warnings.append(
+                "Intermediate-station route matched from station timetables; "
+                "confirm final schedule before travel."
+            )
         if state.get("error"):
             return {"response": {
                 "status": "error", "trains": [],
