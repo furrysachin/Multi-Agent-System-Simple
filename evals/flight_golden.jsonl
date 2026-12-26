@@ -1,0 +1,8 @@
+{"id":"sorted_by_price","best":[["BA 301",600],["AA 49",520]],"expected":{"status":"success","numbers":["AA 49","BA 301"]}}
+{"id":"other_flights_only","other":[["DL 83",1588]],"expected":{"status":"success","numbers":["DL 83"]}}
+{"id":"duplicate_keeps_cheapest","best":[["BA 301",600]],"other":[["BA 301",520]],"expected":{"status":"success","numbers":["BA 301"]}}
+{"id":"over_budget","best":[["A 1",500],["B 2",900]],"request":{"max_price":600},"expected":{"status":"success","numbers":["A 1"]}}
+{"id":"nonstop_only","best":[["A 1",500,2],["B 2",900,1]],"request":{"max_stops":0},"expected":{"status":"success","numbers":["B 2"]}}
+{"id":"missing_price","best":[["A 1",null]],"expected":{"status":"no_results","numbers":[]}}
+{"id":"limit","best":[["A 1",500],["B 2",900]],"request":{"limit":1},"expected":{"status":"success","numbers":["A 1"]}}
+{"id":"empty","expected":{"status":"no_results","numbers":[]}}
