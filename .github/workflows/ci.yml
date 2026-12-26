@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - rebuild/hotel-agent
+      - feature/keenable-only-hotel-agent
   pull_request:
     branches:
       - rebuild/hotel-agent
