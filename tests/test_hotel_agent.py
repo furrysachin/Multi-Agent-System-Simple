@@ -37,6 +37,19 @@ class FakeLLM:
         return type("Message", (), {"content": self.value})()
 
 
+class FakeRateLimitError(Exception):
+    pass
+
+
+class RateLimitLLM:
+    def __init__(self):
+        self.calls = 0
+
+    def invoke(self, prompt):
+        self.calls += 1
+        raise FakeRateLimitError("HTTP 429 rate limit exceeded")
+
+
 class FakeTool:
     def __init__(self, result=None, error_urls=None):
         self.result = result
@@ -245,6 +258,23 @@ def test_bad_model_json_is_handled_and_retried():
     assert result.status == "error"
     assert result.attempts == 2
     assert any("Extraction failed" in warning for warning in result.warnings)
+
+
+
+def test_rate_limited_extraction_stops_without_graph_retry():
+    search = FakeSearch([{"url": URL, "content": PAGE}])
+    llm = RateLimitLLM()
+
+    result = HotelAgent(search_client=search, llm_client=llm).run(REQ)
+
+    assert result.status == "error"
+    assert result.attempts == 1
+    assert len(search.queries) == 1
+    assert llm.calls == 1
+    assert any(
+        warning.startswith("Extraction rate limited:")
+        for warning in result.warnings
+    )
 
 
 def test_invalid_date_range_fails_validation():
