@@ -235,3 +235,12 @@ def test_fetch_page_surfaces_embedded_page_error():
     provider = KeenableHotelProvider(search_tool=Tool(), fetch_tool=Tool())
     with pytest.raises(Exception, match="target_paywalled"):
         provider.fetch_page("https://hotel.example/page")
+
+def test_provider_preserves_timeout_error_string():
+    class Tool:
+        def invoke(self, args):
+            return "ERROR timeout: upstream request timed out"
+
+    provider = KeenableHotelProvider(search_tool=Tool(), fetch_tool=Tool())
+    with pytest.raises(Exception, match="timeout"):
+        provider.search("hotels in Goa")
