@@ -522,15 +522,15 @@ class HotelAgent:
         except InvalidOperation:
             return False
         for quote in quotes:
-            for sentence in re.split(r"(?<=[!?])\\s+|(?<=[A-Za-z])\\.\\s+", quote):
+            for sentence in re.split(r"(?<=[!?])\s+|(?<=[A-Za-z])\.\s+", quote):
                 folded = sentence.casefold()
                 if hotel_name.casefold() not in folded and not allow_heading:
                     continue
-                if not re.search(r"\\b(?:from|starting(?:\\s+at)?|starts?\\s+from)\\b", folded):
+                if not re.search(r"\b(?:from|starting(?:\s+at)?|starts?\s+from)\b", folded):
                     continue
-                if re.search(r"\\b(?:between\\s+)?\\d[\\d,]*\\s*(?:to|and|[-–])\\s*(?:₹|INR\\s*|Rs\\.?\\s*)?\\d", folded, re.I):
+                if re.search(r"\b(?:between\s+)?\d[\d,]*\s*(?:to|and|[-–])\s*(?:₹|INR\s*|Rs\.?\s*)?\d", folded, re.I):
                     continue
-                matches = re.finditer(r"(?<![\\d.,])(?:₹\\s*|\\bINR\\s*|\\bRs\\.?\\s*)?([\\d,]+(?:\\.\\d{1,2})?)(?![\\d.,])", sentence, re.I)
+                matches = re.finditer(r"(?<![\d.,])(?:₹\s*|\bINR\s*|\bRs\.?\s*)?([\d,]+(?:\.\d{1,2})?)(?![\d.,])", sentence, re.I)
                 for match in matches:
                     try:
                         value = Decimal(match.group(1).replace(",", "")).quantize(Decimal("0.01"))
