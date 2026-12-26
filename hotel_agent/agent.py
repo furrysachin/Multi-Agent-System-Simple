@@ -325,8 +325,8 @@ class HotelAgent:
                 q.strip() for q in raw_quotes if isinstance(q, str) and len(q.strip()) >= 8
                 and q.strip().casefold() in content.casefold()
             ]
-            if not quotes and heading_name:
-                # Page heading identifies the single property; passage remains exact page text.
+            if not quotes and heading_name and not raw_quotes:
+                # The heading identifies the sole property; use only exact page text.
                 quotes = [content[:500].strip()] if content.strip() else []
             if not quotes:
                 continue
