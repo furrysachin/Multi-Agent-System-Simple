@@ -450,3 +450,52 @@ def test_station_board_fallback_rejects_reversed_or_non_operating_trains():
 
     assert result["status"] == "no_results"
     assert result["trains"] == []
+
+
+def test_fare_api_error_is_reported_and_general_quota_is_explicit():
+    requested_fare_params = {}
+
+    def handler(request):
+        if request.url.path.endswith("/lookup/search/stations"):
+            query = request.url.params["q"].casefold()
+            data = (
+                [{"code": "PUNE", "name": "Pune Jn", "city": "Pune"}]
+                if query == "pune"
+                else [{"code": "MAO", "name": "Madgaon Jn", "city": "Madgaon"}]
+            )
+            return httpx.Response(200, json={"success": True, "data": data})
+        if "/trains/between/" in request.url.path:
+            return httpx.Response(
+                200,
+                json={"success": True, "data": {"trains": [row("22150", 655)]}},
+            )
+        requested_fare_params.update(dict(request.url.params))
+        return httpx.Response(
+            403,
+            json={
+                "success": False,
+                "error": {
+                    "code": "FORBIDDEN",
+                    "message": "Fare endpoint is not enabled for this subscription",
+                },
+                "meta": {"traceId": "test-trace-id"},
+            },
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    with TrainAgent("test-secret", client) as agent:
+        result = agent.run(
+            "Pune",
+            "Goa",
+            date.today() + timedelta(days=10),
+            travel_class="3A",
+            fares=1,
+        )
+
+    assert requested_fare_params["source"] == "PUNE"
+    assert requested_fare_params["destination"] == "MAO"
+    assert requested_fare_params["classCode"] == "3A"
+    assert requested_fare_params["quotaCode"] == "GN"
+    assert any("FORBIDDEN" in warning for warning in result["warnings"])
+    assert any("test-trace-id" in warning for warning in result["warnings"])
+    assert "test-secret" not in str(result)
