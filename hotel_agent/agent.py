@@ -465,7 +465,7 @@ class HotelAgent:
                     continue
                 if not re.search(r"\bper\s+night\b|/\s*night\b|\bnightly\b|\beach\s+night\b", folded):
                     continue
-                amount_matches = list(re.finditer(r"(?:₹\s*|\bINR\s*|\bRs\.?\s*)?([\d,]+(?:\.\d{1,2})?)", text, re.I))
+                amount_matches = list(re.finditer(r"(?<![\d.,])(?:₹\s*|\bINR\s*|\bRs\.?\s*)?([\d,]+(?:\.\d{1,2})?)(?![\d.,])", text, re.I))
                 matching = []
                 for match in amount_matches:
                     try:
@@ -565,7 +565,7 @@ class HotelAgent:
             return None
         image = page.get("image") or page.get("image_url")
         if not cls._valid_url(image):
-            match = re.search(r"https://[^\\s)\\]\\\"']+\\.(?:jpg|jpeg|png|webp)(?:\\?[^\\s)\\]\\\"']*)?", str(page.get("content") or ""), re.I)
+            match = re.search(r"https://\\S+?\\.(?:jpg|jpeg|png|webp)(?:\\?\\S*)?", str(page.get("content") or ""), re.I)
             image = match.group(0).rstrip(".,") if match else None
         if not cls._valid_url(image):
             images = page.get("images")
