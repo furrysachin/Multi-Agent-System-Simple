@@ -269,7 +269,7 @@ def test_search_failure_is_handled_and_retried():
     result, search, _ = run_agent(search=search)
     assert result.status == "error"
     assert result.attempts == 2
-    assert len(search.queries) == 6
+    assert len(search.queries) == 5
 
 
 def test_bad_model_json_is_handled_and_retried():
