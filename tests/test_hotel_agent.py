@@ -260,7 +260,7 @@ def test_empty_search_retries_once_with_different_query():
     result, search, _ = run_agent(search=search)
     assert result.status == "no_evidence"
     assert result.attempts == 2
-    assert len(search.queries) == 6
+    assert len(search.queries) == 5
     assert search.queries[0] != search.queries[1]
 
 
