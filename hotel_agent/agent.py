@@ -576,8 +576,8 @@ class HotelAgent:
             return False
         localities = {
             "goa": ["goa", "candolim", "calangute", "baga", "panaji", "panjim", "anjuna", "vagator", "colva", "margao", "arpora", "morjim", "palolem", "mapusa", "dona paula"],
-            "jaipur": ["jaipur", "amer", "amber", "malviya nagar", "vaishali nagar", "mansarovar"],
-            "manali": ["manali", "old manali", "vashisht", "naggar", "solang"],
+            "jaipur": ["jaipur", "rajasthan", "amer", "amber", "malviya nagar", "vaishali nagar", "mansarovar"],
+            "manali": ["manali", "himachal pradesh", "old manali", "vashisht", "naggar", "solang"],
         }
         terms = localities.get(dest, [dest])
         return any(re.search(rf"(?<![a-z]){re.escape(term)}(?![a-z])", folded) for term in terms)
