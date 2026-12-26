@@ -456,7 +456,7 @@ class HotelAgent:
         except InvalidOperation:
             return False
         for quote in quotes:
-            for sentence in re.split(r"(?<=[.!?])\s+", quote):
+            for sentence in re.split(r"(?<=[!?])\s+|(?<=[A-Za-z])\.\s+", quote):
                 text = sentence.strip()
                 folded = text.casefold()
                 name_present = hotel_name.casefold() in folded
@@ -464,7 +464,7 @@ class HotelAgent:
                     continue
                 if re.search(r"\b(?:from|starting(?:\s+at)?|starts?\s+from)\b", folded):
                     continue
-                if re.search(r"\b(?:between\s+)?\d[\d,]*\s*(?:to|and|[-–])\s*(?:₹|INR|Rs\.?\s*)?\d", folded):
+                if re.search(r"\b(?:between\s+)?\d[\d,]*\s*(?:to|and|[-–])\s*(?:₹|INR\s*|Rs\.?\s*)?\d", folded):
                     continue
                 if not re.search(r"\bper\s+night\b|/\s*night\b|\bnightly\b|\beach\s+night\b", folded):
                     continue
@@ -509,7 +509,7 @@ class HotelAgent:
             return False
         expected_scale = Decimal(scale_match.group(1))
         for quote in quotes:
-            for sentence in re.split(r"(?<=[.!?])\s+", quote):
+            for sentence in re.split(r"(?<=[!?])\s+|(?<=[A-Za-z])\.\s+", quote):
                 folded = sentence.casefold()
                 if hotel_name.casefold() not in folded and not allow_heading:
                     continue
