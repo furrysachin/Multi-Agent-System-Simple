@@ -210,3 +210,28 @@ def test_from_price_is_labelled_starting_not_nightly():
 def test_destination_state_aliases_are_accepted():
     assert HotelAgent._destination_supported("Palm Bay Hotel, Rajasthan", "Jaipur", "India")
     assert HotelAgent._destination_supported("Mountain Inn, Himachal Pradesh", "Manali", "India")
+
+def test_provider_does_not_retry_public_domain_requires_api_key():
+    calls = {"count": 0}
+
+    class Tool:
+        def invoke(self, args):
+            calls["count"] += 1
+            return "ERROR 429 public_domain_requires_api_key Retry-After: 0"
+
+    provider = KeenableHotelProvider(search_tool=Tool(), fetch_tool=Tool())
+    with pytest.raises(Exception, match="public_domain_requires_api_key"):
+        provider.search("hotels in Goa")
+    assert calls["count"] == 1
+
+
+def test_fetch_page_surfaces_embedded_page_error():
+    class Tool:
+        def invoke(self, args):
+            return {"results": [{"url": args["url"], "error": {
+                "status": 422, "code": "target_paywalled", "message": "page is paywalled"
+            }}]}
+
+    provider = KeenableHotelProvider(search_tool=Tool(), fetch_tool=Tool())
+    with pytest.raises(Exception, match="target_paywalled"):
+        provider.fetch_page("https://hotel.example/page")
