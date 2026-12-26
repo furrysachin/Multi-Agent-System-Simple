@@ -31,6 +31,8 @@ def test_golden_file_executes_real_verifier_for_every_case():
                     "name": h["name"],
                     "nightly_price": h["nightly_price"],
                     "currency": h["currency"],
+                    "starting_price": h["starting_price"],
+                    "starting_price_currency": h["starting_price_currency"],
                     "rating": h["rating"],
                     "image_url": h["image_url"],
                     "estimated_stay_total": h["estimated_stay_total"],
