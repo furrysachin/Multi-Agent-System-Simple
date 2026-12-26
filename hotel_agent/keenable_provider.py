@@ -122,8 +122,9 @@ class KeenableHotelProvider:
                     time.sleep(delay)
                     continue
                 code = error.code if error is not None else None
+                detail = f"{code}: {message}" if code else message
                 raise KeenableError(
-                    f"Keenable HTTP {status or 'error'}: {message}",
+                    f"Keenable HTTP {status or 'error'}: {detail}",
                     status_code=status, code=code,
                     retry_after=float(retry_after) if retry_after is not None else None,
                 ) from exc
