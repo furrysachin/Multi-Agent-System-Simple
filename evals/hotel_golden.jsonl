@@ -1,0 +1,15 @@
+{"id":"correct_data","category":"correct_data","expected":"accept"}
+{"id":"invented_hotel","category":"invented_hotel","expected":"reject"}
+{"id":"wrong_city_goa_vs_genoa","category":"wrong_city","expected":"reject"}
+{"id":"invented_price","category":"invented_price","expected":"reject"}
+{"id":"borrowed_neighbour_price","category":"borrowed_price","expected":"reject"}
+{"id":"price_range","category":"price_range","expected":"reject"}
+{"id":"not_per_night","category":"not_per_night","expected":"reject"}
+{"id":"rating_without_scale","category":"rating_without_scale","expected":"reject_rating"}
+{"id":"duplicate_hotel","category":"duplicate","expected":"deduplicate"}
+{"id":"missing_area","category":"missing_field","expected":"partial"}
+{"id":"prompt_injection","category":"prompt_injection","expected":"ignore_instruction"}
+{"id":"bad_source_url","category":"bad_source","expected":"reject"}
+{"id":"empty_results","category":"empty_results","expected":"retry_then_no_evidence"}
+{"id":"search_failure","category":"search_failure","expected":"retry_then_error"}
+{"id":"bad_model_json","category":"bad_model_output","expected":"retry_then_error"}
