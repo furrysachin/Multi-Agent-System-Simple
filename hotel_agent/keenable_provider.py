@@ -128,7 +128,7 @@ class KeenableHotelProvider:
                 result = result["organic_results"]
         if not isinstance(result, list):
             raise TypeError(f"KeenableSearch returned {type(result).__name__}, expected list")
-        return [row for row in result if isinstance(row, dict)][: self.max_pages * 3]
+        return [row for row in result if isinstance(row, dict)][: self.max_pages]
 
     def fetch_page(self, url: str) -> dict[str, Any]:
         result = self._invoke(self.fetch_tool, {"url": url})
