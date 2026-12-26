@@ -113,6 +113,95 @@ def test_ambiguous_city_defaults_to_primary_station_code(
     assert result["name"] == expected_name
 
 
+@pytest.mark.parametrize(
+    "alias",
+    ["Kolkata", "kolkatta", "Calcutta"],
+)
+def test_kolkata_spelling_aliases_resolve_using_live_city_results(alias):
+    class Provider:
+        def search_stations(self, query, limit=10):
+            assert query == "Kolkata"
+            assert limit == 10
+            return [
+                {
+                    "code": "KOAA",
+                    "name": "Kolkata Terminal",
+                    "city": "Kolkata",
+                    "popularity": 10,
+                    "isActive": True,
+                },
+                {
+                    "code": "HWH",
+                    "name": "Howrah Junction",
+                    "city": "Kolkata",
+                    "popularity": 100,
+                    "isActive": True,
+                },
+            ]
+
+    result = resolve_station(Provider(), alias)
+    assert result["code"] == "HWH"
+    assert result["name"] == "Howrah Junction"
+
+
+@pytest.mark.parametrize(
+    ("alias", "canonical"),
+    [
+        ("Bengaluru", "Bangalore"),
+        ("Madras", "Chennai"),
+        ("Bombay", "Mumbai"),
+        ("Gurgaon", "Gurugram"),
+        ("Trivandrum", "Thiruvananthapuram"),
+        ("Cochin", "Kochi"),
+        ("Allahabad", "Prayagraj"),
+        ("Banaras", "Varanasi"),
+        ("Baroda", "Vadodara"),
+        ("Belgaum", "Belagavi"),
+        ("Mysore", "Mysuru"),
+        ("Mangalore", "Mangaluru"),
+        ("Trichy", "Tiruchirappalli"),
+    ],
+)
+def test_common_indian_city_aliases_are_normalized(alias, canonical):
+    class Provider:
+        def search_stations(self, query, limit=10):
+            assert query == canonical
+            return [
+                {
+                    "code": "TEST",
+                    "name": canonical,
+                    "city": canonical,
+                    "isActive": True,
+                }
+            ]
+
+    assert resolve_station(Provider(), alias)["name"] == canonical
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        "Bihar",
+        "Rajasthan",
+        "Uttar Pradesh",
+        "Maharashtra",
+        "West Bengal",
+        "Tamil Nadu",
+        "Karnataka",
+        "Assam",
+        "Orissa",
+        "Pondicherry",
+    ],
+)
+def test_state_or_union_territory_input_requires_a_city_or_station(state):
+    class Provider:
+        def search_stations(self, query, limit=10):
+            raise AssertionError("state-only input must be rejected before API call")
+
+    with pytest.raises(ValueError, match="state/UT"):
+        resolve_station(Provider(), state)
+
+
 def test_goa_city_alias_resolves_to_madgaon_not_gohad_road():
     class Provider:
         def search_stations(self, query, limit=10):
