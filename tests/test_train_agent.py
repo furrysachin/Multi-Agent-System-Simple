@@ -94,6 +94,7 @@ def test_station_resolver_prefers_exact_code():
     [
         ("Delhi", "NDLS", "DLI", "New Delhi"),
         ("Mumbai", "CSMT", "LTT", "Mumbai CSMT"),
+        ("Bombay", "CSMT", "LTT", "Mumbai CSMT"),
     ],
 )
 def test_ambiguous_city_defaults_to_primary_station_code(
@@ -141,7 +142,6 @@ def test_kolkata_spelling_aliases_default_to_howrah_junction(alias):
     [
         ("Bengaluru", "Bangalore"),
         ("Madras", "Chennai"),
-        ("Bombay", "Mumbai"),
         ("Gurgaon", "Gurugram"),
         ("Trivandrum", "Thiruvananthapuram"),
         ("Cochin", "Kochi"),
