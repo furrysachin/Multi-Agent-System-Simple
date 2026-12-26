@@ -1,6 +1,6 @@
 # Hotel Agent — Step 1
 
-Evidence-grounded hotel research using LangGraph, Keenable Search + Fetch, and FreeModel (`glm-5.3-flash`). Keenable is the only supported hotel search provider. This agent searches and reports only; it never books or pays.
+Evidence-grounded hotel research using LangGraph, Keenable Search + Fetch, and FreeModel (`glm-5.3-flash`). Keenable is the only supported hotel search provider. SerpApi Google Hotels was reviewed but is not integrated; no optional date-price provider is active. This agent searches and reports only; it never books or pays.
 
 ## Scope
 
@@ -19,7 +19,7 @@ A candidate must appear in retrieved page text, have a valid HTTPS source URL, a
 
 ```powershell
 python -m venv .venv
-.\\.venv\\Scripts\\Activate.ps1
+.\.venv\Scripts\\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 Copy-Item .env.example .env
@@ -51,6 +51,14 @@ python -m pytest -q
 
 Tests use fake search and LLM clients and do not require API keys or network access. `evals/hotel_golden.jsonl` contains executable page/model/expected-result cases (25+). Run `python -m pytest -q` to execute every case through the deterministic verifier. `python -m evals.live_check` runs live smoke checks for Goa, Jaipur, and Manali and reports counts, elapsed time, and safe error messages.
 
-## Live smoke check\n\n```powershell\npython -m evals.live_check\n```\n\nThe optional `KEENABLE_API_KEY` enables authenticated Keenable access. Without it, the SDK may use the shared public tier and its lower rate limits. The agent does not print API keys.\n\n## Limitations
+## Live smoke check
+
+```powershell
+python -m evals.live_check
+```
+
+The optional `KEENABLE_API_KEY` enables authenticated Keenable access. Without it, the SDK may use the shared public tier and its lower rate limits. The agent does not print API keys.
+
+## Limitations
 
 Keenable search results and listed prices do not prove availability, taxes, fees, cancellation terms, or a booking quote for the requested dates. Pages may be blocked, stale, or incomplete. The verifier prefers false negatives over invented facts. Review evidence quotes and source links before making travel decisions.
