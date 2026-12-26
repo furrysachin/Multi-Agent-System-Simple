@@ -204,3 +204,7 @@ def test_from_price_is_labelled_starting_not_nightly():
     quote = "Palm Bay Hotel starts from INR 3000 per night."
     assert HotelAgent._starting_price_supported([quote], 3000, "Palm Bay Hotel")
     assert not HotelAgent._price_supported([quote], 3000, "Palm Bay Hotel")
+
+def test_destination_state_aliases_are_accepted():
+    assert HotelAgent._destination_supported("Palm Bay Hotel, Rajasthan", "Jaipur", "India")
+    assert HotelAgent._destination_supported("Mountain Inn, Himachal Pradesh", "Manali", "India")
