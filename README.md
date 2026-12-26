@@ -5,7 +5,7 @@ Evidence-grounded hotel research using LangGraph, Keenable Search + Fetch, and F
 ## Scope
 
 - Input: origin, destination, country, start date, end date, travelers.
-- LangGraph flow: validate → search → FreeModel extraction → deterministic evidence verification → one retry when no complete result survives.
+- LangGraph flow: validate → plan 2–3 short queries → search → parallel fetch (max 6) → filter → per-page FreeModel extraction → code-only verification → merge/rank → one retry only when no hotel or no price survives.
 - Search provider: Keenable Search + Fetch only.
 - Output: Pydantic response with `success`, `partial`, `no_evidence`, or `error`, up to three hotels, warnings, and attempts.
 - No booking or payment. Do not bypass CAPTCHA, login, rate limits, or access controls.
@@ -40,7 +40,7 @@ python -m hotel_agent.cli `
   --travelers 2
 ```
 
-Estimated stay total is retained nightly price × nights. It is arithmetic, not a live quote or date-specific confirmation.
+Estimated stay total = nightly price × nights × rooms, where rooms = ceil(travelers / 2). This is an explicit two-guests-per-room assumption, not a live quote or date-specific confirmation.
 
 ## Offline tests
 
@@ -49,8 +49,8 @@ python -m compileall -q hotel_agent tests evals
 python -m pytest -q
 ```
 
-Tests use fake search and LLM clients and do not require API keys or network access. Golden scenarios are in `evals/hotel_golden.jsonl`.
+Tests use fake search and LLM clients and do not require API keys or network access. `evals/hotel_golden.jsonl` contains executable page/model/expected-result cases (25+). Run `python -m pytest -q` to execute every case through the deterministic verifier. `python -m evals.live_check` runs live smoke checks for Goa, Jaipur, and Manali and reports counts, elapsed time, and safe error messages.
 
-## Limitations
+## Live smoke check\n\n```powershell\npython -m evals.live_check\n```\n\nThe optional `KEENABLE_API_KEY` enables authenticated Keenable access. Without it, the SDK may use the shared public tier and its lower rate limits. The agent does not print API keys.\n\n## Limitations
 
 Keenable search results and listed prices do not prove availability, taxes, fees, cancellation terms, or a booking quote for the requested dates. Pages may be blocked, stale, or incomplete. The verifier prefers false negatives over invented facts. Review evidence quotes and source links before making travel decisions.
