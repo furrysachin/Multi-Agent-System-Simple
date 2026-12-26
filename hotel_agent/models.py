@@ -27,6 +27,8 @@ class Hotel(BaseModel):
     area: str | None = None
     nightly_price: float | None = None
     currency: str | None = None
+    starting_price: float | None = None
+    starting_price_currency: str | None = None
     estimated_stay_total: float | None = None
     rating: float | None = None
     rating_scale: str | None = None

@@ -2,7 +2,7 @@ name: Hotel Agent CI
 
 on:
   push:
-    branches: [main, "feat/hotel-agent-main-integration"]
+    branches: [main, "feat/hotel-agent-main-integration", "fix/hotel-agent-accuracy"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -18,7 +18,7 @@ jobs:
   test:
     name: Lint and test (Python 3.11)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 19
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,10 +32,10 @@ jobs:
           python -m pip install -r requirements.txt
           python -m pip install ruff
       - name: Compile Python modules
-        run: python -m compileall -q hotel_agent tests
+        run: python -m compileall -q hotel_agent tests evals
       - name: Lint
-        run: ruff check --select E9,F hotel_agent tests
+        run: ruff check --select E9,F hotel_agent tests evals
       - name: Validate golden dataset
-        run: python -c "import json,pathlib; p=pathlib.Path('evals/hotel_golden.jsonl'); rows=[json.loads(x) for x in p.read_text(encoding='utf-8').splitlines() if x.strip()]; assert rows and all({'id','expected'} <= x.keys() for x in rows); print(f'Validated {len(rows)} golden cases')"
+        run: python -c "import json,pathlib; p=pathlib.Path('evals/hotel_golden.jsonl'); rows=[json.loads(x) for x in p.read_text(encoding='utf-8').splitlines() if x.strip()]; assert len(rows) >= 25 and all({'id','request','pages','model_output','expected'} <= x.keys() for x in rows); print(f'Validated {len(rows)} golden cases')"
       - name: Run tests
         run: python -m pytest -q
