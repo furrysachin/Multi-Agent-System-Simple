@@ -117,26 +117,18 @@ def test_ambiguous_city_defaults_to_primary_station_code(
     "alias",
     ["Kolkata", "kolkatta", "Calcutta"],
 )
-def test_kolkata_spelling_aliases_resolve_using_live_city_results(alias):
+def test_kolkata_spelling_aliases_default_to_howrah_junction(alias):
     class Provider:
         def search_stations(self, query, limit=10):
-            assert query == "Kolkata"
+            assert query == "HWH"
             assert limit == 10
             return [
                 {
-                    "code": "KOAA",
-                    "name": "Kolkata Terminal",
-                    "city": "Kolkata",
-                    "popularity": 10,
-                    "isActive": True,
-                },
-                {
                     "code": "HWH",
                     "name": "Howrah Junction",
-                    "city": "Kolkata",
-                    "popularity": 100,
+                    "city": "Howrah",
                     "isActive": True,
-                },
+                }
             ]
 
     result = resolve_station(Provider(), alias)
