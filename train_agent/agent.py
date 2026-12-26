@@ -3,46 +3,23 @@ from __future__ import annotations
 
 import os
 from datetime import date
-from typing import Any, TypedDict
+from typing import Any, Self, TypedDict
 
 import httpx
 from langgraph.graph import END, StateGraph
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from .provider import RailRadarError, RailRadarProvider
+from .station_resolver import resolve_station
 
-STATIONS = {
-    "pune": "PUNE",
-    "delhi": "NDLS",
-    "mumbai": "CSMT",
-    "bhopal": "BPL",
-    "indore": "INDB",
-    "ujjain": "UJN",
-    "jaipur": "JP",
-    "goa": "MAO",
-    "bengaluru": "SBC",
-    "hyderabad": "SC",
-    "chennai": "MAS",
-    "kolkata": "HWH",
-    "nagpur": "NGP",
-    "ahmedabad": "ADI",
-}
 CLASSES = ("1A", "2A", "3A", "3E", "CC", "EC", "SL", "2S")
-
-
-def station_code(value: str) -> str:
-    text = value.strip()
-    code = STATIONS.get(text.casefold(), text.upper())
-    if not code.isalnum() or not 2 <= len(code) <= 10:
-        raise ValueError(f"Station code nahi pata: {text}")
-    return code
 
 
 class TrainRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    origin: str = Field(min_length=2, max_length=80)
-    destination: str = Field(min_length=2, max_length=80)
+    origin: str = Field(min_length=1, max_length=100)
+    destination: str = Field(min_length=1, max_length=100)
     day: date
     travel_class: str = "3A"
     fares: int = Field(default=3, ge=0, le=8)
@@ -64,6 +41,10 @@ class AgentState(TypedDict, total=False):
     retry: bool
     error: str
     response: dict[str, Any]
+    origin_code: str
+    destination_code: str
+    origin_station: dict[str, Any]
+    destination_station: dict[str, Any]
 
 
 def _train_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
@@ -131,7 +112,7 @@ class TrainAgent:
         if self._owns_provider:
             self.provider.close()
 
-    def __enter__(self) -> "TrainAgent":
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *_: object) -> None:
@@ -164,10 +145,16 @@ class TrainAgent:
             )
             if request.day < date.today():
                 return fail("Date beet chuki hai")
-            source = station_code(request.origin)
-            target = station_code(request.destination)
+            if not getattr(self.provider, "api_key", os.getenv("RAILRADAR_API_KEY")):
+                return fail("RAILRADAR_API_KEY set nahi hai")
+            source_station = resolve_station(self.provider, request.origin)
+            target_station = resolve_station(self.provider, request.destination)
+            source = source_station["code"]
+            target = target_station["code"]
             if source == target:
                 return fail("Origin aur destination same station nahi ho sakte")
+        except RailRadarError as exc:
+            return fail(str(exc))
         except (ValidationError, ValueError, TypeError) as exc:
             message = (
                 f"Invalid request: {exc.error_count()} validation error(s)"
@@ -176,13 +163,12 @@ class TrainAgent:
             )
             return fail(message)
 
-        if not getattr(self.provider, "api_key", os.getenv("RAILRADAR_API_KEY")):
-            return fail("RAILRADAR_API_KEY set nahi hai")
-
         result = self.graph.invoke({
             "request": request,
             "origin_code": source,
             "destination_code": target,
+            "origin_station": source_station,
+            "destination_station": target_station,
             "attempts": 0,
             "retry": False,
         })
@@ -193,8 +179,8 @@ class TrainAgent:
         request = state["request"]
         try:
             data = self.provider.search_trains(
-                station_code(request.origin),
-                station_code(request.destination),
+                state["origin_code"],
+                state["destination_code"],
                 request.day.isoformat(),
             )
             trains = _train_rows(data)
@@ -214,7 +200,10 @@ class TrainAgent:
         if state.get("error"):
             return {"response": {
                 "status": "error", "trains": [],
-                "warnings": [state["error"]], "attempts": state.get("attempts", 0),
+                "warnings": [state["error"]],
+                "origin": state.get("origin_station"),
+                "destination": state.get("destination_station"),
+                "attempts": state.get("attempts", 0),
             }}
         for train in trains[:request.fares]:
             try:
@@ -225,7 +214,7 @@ class TrainAgent:
                 breakdown = data.get("breakdown")
                 total = breakdown.get("totalFare") if isinstance(breakdown, dict) else None
                 if isinstance(total, bool) or not isinstance(total, (int, float, str)):
-                    raise ValueError("invalid fare")
+                    raise TypeError("invalid fare")
                 amount = float(total)
                 if amount < 0:
                     raise ValueError("invalid fare")
@@ -238,5 +227,7 @@ class TrainAgent:
             "status": "success" if trains else "no_results",
             "trains": trains,
             "warnings": warnings if trains else ["No trains found for this route and date."],
+            "origin": state.get("origin_station"),
+            "destination": state.get("destination_station"),
             "attempts": state.get("attempts", 0),
         }}
