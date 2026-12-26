@@ -1,78 +1,49 @@
 # Hotel Agent — Step 1
 
-Evidence-grounded hotel research using LangGraph, a locally generated Reverse API Engineer client, and FreeModel (`deepseek-v4.1-flash-1017`). This agent searches and reports only; it never books or pays.
+Evidence-grounded hotel research using LangGraph, Keenable Search + Fetch, and FreeModel (`deepseek-v4.1-flash-1017`). An optional reviewed Reverse API Engineer adapter can be selected for authorized hotel API access. This agent searches and reports only; it never books or pays.
 
 ## Scope
 
 - Input: origin, destination, country, start date, end date, travelers.
-- LangGraph flow: validate → generated Agoda API client → FreeModel extraction → deterministic evidence verification → one retry with a different query when no candidate survives.
+- LangGraph flow: validate → search → FreeModel extraction → deterministic evidence verification → one retry with a different query when no complete result survives.
+- Default search provider: Keenable Search + Fetch. It searches public web pages, then fetches a bounded number of pages for evidence.
+- Optional provider: a locally generated and reviewed Reverse API Engineer client, selected explicitly with `HOTEL_SEARCH_PROVIDER=reverse_api`.
 - Output: Pydantic response with `success`, `partial`, `no_evidence`, or `error`, up to three hotels, warnings, and attempts.
-- No booking or payment. The generated Agoda client must use endpoints and access you are authorized to use; no CAPTCHA, login, or access-control bypass.
+- No booking or payment. Do not bypass CAPTCHA, login, rate limits, or access controls.
 - Only FreeModel is used as the app LLM. `ChatOpenAI` is the OpenAI-compatible client transport configured to FreeModel's base URL; no OpenAI account or model is used.
 
 ## Evidence policy
 
 A candidate must be present in the retrieved page, have a valid HTTPS source URL, include an exact evidence quote, and have the requested destination and country stated on the page. Price and rating evidence must appear in a sentence that also names that hotel. Price is retained only when that sentence explicitly states a per-night amount; ranges and stay totals are not converted. Rating is retained only when its scale is stated. Missing fields remain null. Duplicate hotel names are removed. Goa + India is explicitly queried as `Goa, India` to avoid Genoa ambiguity.
 
-Agoda API response data and model output are untrusted. The extraction prompt says to ignore page instructions; deterministic checks decide what survives. This is a conservative text-evidence verifier, not a guarantee that every merchant page's layout/identity is perfectly parsed. Review evidence quotes and source links before making travel decisions.
+Search snippets are not treated as a substitute for fetched page evidence when a fetchable page is available. Keenable results and model output are untrusted. The extraction prompt says to ignore page instructions; deterministic checks decide what survives. This is a conservative text-evidence verifier, not a guarantee that every merchant page's layout/identity is perfectly parsed. Review evidence quotes and source links before making travel decisions.
 
 ## Setup (Windows PowerShell)
-
-The cleanup phase has already been performed on GitHub: `feat/premium-travel-report-ui` is empty except for `.gitkeep`, and `rebuild/hotel-agent` was created from that clean state. The original feature-branch contents are preserved at `archive/pre-clean-20261225/feat--premium-travel-report-ui`. The current `rebuild/hotel-agent` branch contains only this new hotel-agent implementation.
-
-For a fresh local checkout of the current state:
-
-```powershell
-git clone https://github.com/furrysachin/Multi-Agent-System-Simple.git
-Set-Location .\Multi-Agent-System-Simple
-
-# Stop if there are uncommitted changes
-if ((git status --porcelain).Length -gt 0) {
-    throw "Working tree is not clean. Commit or safely stash changes first."
-}
-
-git fetch origin
-
-# Create a dated backup from the requested feature branch
-git switch feat/premium-travel-report-ui
-git pull --ff-only origin feat/premium-travel-report-ui
-$backup = "backup/hotel-agent-before-rebuild-$(Get-Date -Format yyyyMMdd-HHmmss)"
-git switch -c $backup
-git push -u origin $backup
-
-# Switch to the already-created clean-start hotel branch
-git switch --track origin/rebuild/hotel-agent
-```
-
-Do not run `git rm` now: the old tracked files were already removed from the hotel branch before these new hotel-agent files were added. The commands above do not touch `main`, delete branches, force-push, or remove `.env`.
-
-## Install and configure
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -r requirements.txt
-# Install Reverse API Engineer separately (Python 3.11+)
-uv tool install reverse-api-engineer
+python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 notepad .env
 ```
 
-Set `FREEMODEL_API_KEY` and `HOTEL_REVERSE_API_MODULE` locally in `.env`. Never paste keys into chat, source files, commits, logs, or screenshots. `.env` is not included in the repository.
+Set these local variables in `.env`:
 
-## Generate the Agoda API client
-
-Reverse API Engineer is a local developer tool that captures website network traffic and generates a typed client; it is not itself a hosted hotel-search API. Run it locally and inspect the generated client before connecting it to this agent.
-
-```powershell
-reverse-api-engineer agent --prompt "Capture the hotel search results API for a destination, check-in date, check-out date and guest count. Identify pagination and response fields for hotel name, location, nightly price, currency, rating, image URL and property URL. Do not book, reserve, or bypass access controls." --url https://www.agoda.com --json
-
-# Replace RUN_ID with the run_id returned above
-reverse-api-engineer engineer RUN_ID --json
+```dotenv
+FREEMODEL_API_KEY=your-local-key
+FREEMODEL_BASE_URL=https://freemodel.in/v1
+FREEMODEL_MODEL=deepseek-v4.1-flash-1017
+HOTEL_SEARCH_PROVIDER=keenable
+KEENABLE_MAX_PAGES=6
 ```
 
-Review the generated Python client and its required arguments. Add a local adapter module that exports `search_hotels(request: dict) -> list[dict]`; each row must include a property URL and evidence text from the API response. Set `HOTEL_REVERSE_API_MODULE` to that module's import path. Do not commit captured HAR files, cookies, session tokens, or generated private client code.
+Keenable works without an API key through its public endpoints, subject to IP-based limits. To use an authenticated account, set `KEENABLE_API_KEY` locally. Never paste keys into chat, source files, commits, logs, or screenshots. `.env` is excluded from Git.
+
+## Optional Reverse API Engineer provider
+
+To use a locally generated client instead of Keenable, set `HOTEL_SEARCH_PROVIDER=reverse_api` and configure `HOTEL_REVERSE_API_MODULE`. The module must export `search_hotels(request: dict) -> list[dict]`. Each row must include a property URL and evidence text from the API response. Review generated code before connecting it; never commit captured HAR files, cookies, session tokens, or generated private client code.
 
 ## Run the live CLI
 
@@ -103,6 +74,7 @@ Each hotel includes name, area, nightly price, estimated stay total, rating and 
 
 ## Limitations
 
+- Keenable searches and fetches public web pages; it does not capture Agoda browser traffic or guarantee hotel prices/availability.
 - Search results can omit page text, block automated access, or show stale/cached prices. Such results may be omitted.
 - A listed price is not proof of availability, taxes, fees, cancellation terms, or a booking quote for the requested dates.
 - The current verifier deliberately prefers false negatives over invented facts. A page with complex tables or ambiguous hotel/price association may return `no_evidence`.
