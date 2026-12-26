@@ -131,7 +131,7 @@ def test_agent_always_selects_keenable_provider(monkeypatch):
             created["max_pages"] = max_pages
 
     monkeypatch.setattr("hotel_agent.agent.KeenableHotelProvider", ProviderStub)
-    monkeypatch.setenv("HOTEL_SEARCH_PROVIDER", "reverse_api")
+    monkeypatch.setenv("HOTEL_SEARCH_PROVIDER", "unsupported_provider")
     monkeypatch.setenv("KEENABLE_MAX_PAGES", "4")
 
     provider = HotelAgent()._get_search_provider()
