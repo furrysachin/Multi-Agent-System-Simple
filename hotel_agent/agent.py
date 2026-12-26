@@ -108,7 +108,9 @@ class HotelAgent:
 
     def _search(self, state: AgentState) -> AgentState:
         try:
-            provider = self._get_search_provider()
+            # Honor an injected provider in tests and controlled integrations;
+            # production defaults to the Keenable-only provider factory.
+            provider = self.search_client or self._get_search_provider()
             rows = provider.search(state["query"], request=state["request"])
             pages = []
             for row in rows[: self.max_results]:
