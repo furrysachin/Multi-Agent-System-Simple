@@ -1,83 +1,137 @@
 from __future__ import annotations
 
+import json
+import os
+import re
+import time
 from typing import Any
 
 
+class KeenableError(RuntimeError):
+    def __init__(self, message: str, *, status_code: int | None = None,
+                 code: str | None = None, retry_after: float | None = None):
+        super().__init__(message)
+        self.status_code = status_code
+        self.code = code
+        self.retry_after = retry_after
+
+
+def _error_from_value(value: Any) -> KeenableError | None:
+    if isinstance(value, dict):
+        error = value.get("error")
+        if isinstance(error, dict):
+            status = error.get("status") or value.get("status_code")
+            code = error.get("code")
+            message = error.get("message") or error.get("error") or str(value)
+            retry_after = error.get("retry_after_seconds") or value.get("retry_after")
+            try:
+                status = int(status) if status is not None else None
+            except (TypeError, ValueError):
+                status = None
+            try:
+                retry_after = float(retry_after) if retry_after is not None else None
+            except (TypeError, ValueError):
+                retry_after = None
+            return KeenableError(str(message), status_code=status, code=str(code) if code else None, retry_after=retry_after)
+        return None
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text or not re.search(r"(?:error|http|status|failed)", text, re.I):
+        return None
+    try:
+        parsed = json.loads(text)
+    except (TypeError, ValueError):
+        parsed = None
+    if isinstance(parsed, dict):
+        return _error_from_value(parsed)
+    match = re.search(r"\b(401|402|403|429|500|502|503|504)\b", text)
+    if not match:
+        return None
+    status = int(match.group(1))
+    retry_match = re.search(r"retry[-_ ]after(?:\s*[:=]\s*|\s+)(\d+(?:\.\d+)?)", text, re.I)
+    retry_after = float(retry_match.group(1)) if retry_match else None
+    return KeenableError(text[:500], status_code=status, retry_after=retry_after)
+
+
 class KeenableHotelProvider:
-    """Search public hotel pages with Keenable Search + Fetch.
+    """Keenable Search + Fetch adapter with explicit error propagation."""
 
-    Keenable can run without a key using its public endpoints. If
-    KEENABLE_API_KEY is configured, the SDK uses the authenticated endpoints.
-    """
-
-    def __init__(
-        self,
-        search_tool: Any | None = None,
-        fetch_tool: Any | None = None,
-        max_pages: int = 6,
-    ) -> None:
-        if not 1 <= max_pages <= 10:
-            raise ValueError("max_pages must be between 1 and 10")
-
+    def __init__(self, search_tool: Any | None = None, fetch_tool: Any | None = None,
+                 max_pages: int = 6) -> None:
+        if not 1 <= max_pages <= 6:
+            raise ValueError("max_pages must be between 1 and 6")
         if search_tool is None or fetch_tool is None:
             try:
                 from langchain_keenable import KeenableFetch, KeenableSearch
             except ImportError as exc:
-                raise RuntimeError(
-                    "Keenable support is not installed. Run: "
-                    "python -m pip install langchain-keenable"
-                ) from exc
-
-            search_tool = search_tool or KeenableSearch()
-            fetch_tool = fetch_tool or KeenableFetch()
-
+                raise RuntimeError("Keenable support is not installed; install langchain-keenable") from exc
+            api_key = os.getenv("KEENABLE_API_KEY") or None
+            search_tool = search_tool or KeenableSearch(api_key=api_key)
+            fetch_tool = fetch_tool or KeenableFetch(api_key=api_key)
         self.search_tool = search_tool
         self.fetch_tool = fetch_tool
         self.max_pages = max_pages
 
-    def search(self, query: str, request: dict | None = None) -> list[dict[str, str]]:
-        """Search once, then fetch a bounded number of matching result pages."""
-        results = self.search_tool.invoke({"query": query})
-        if not isinstance(results, list):
-            raise TypeError("KeenableSearch must return a list of result dictionaries")
-
-        pages: list[dict[str, str]] = []
-        seen_urls: set[str] = set()
-
-        for result in results:
-            if not isinstance(result, dict):
-                continue
-
-            url = result.get("url")
-            if not isinstance(url, str) or not url.startswith("https://") or url in seen_urls:
-                continue
-            seen_urls.add(url)
-
+    @staticmethod
+    def _invoke(tool: Any, args: dict[str, Any]) -> Any:
+        for attempt in range(2):
             try:
-                fetched = self.fetch_tool.invoke({"url": url})
-            except Exception:
-                # One unavailable page should not discard other search results.
-                continue
+                result = tool.invoke(args)
+                error = _error_from_value(result)
+                if error:
+                    raise error
+                return result
+            except Exception as exc:
+                status = getattr(exc, "status_code", None)
+                response = getattr(exc, "response", None)
+                headers = getattr(response, "headers", {}) if response is not None else {}
+                retry_header = headers.get("Retry-After") if hasattr(headers, "get") else None
+                if status is None:
+                    status = getattr(response, "status_code", None)
+                error = _error_from_value(str(exc))
+                if isinstance(exc, KeenableError):
+                    error = exc
+                if error is not None:
+                    status = error.status_code or status
+                    retry_after = error.retry_after if error.retry_after is not None else retry_header
+                    message = str(error)
+                else:
+                    retry_after = retry_header
+                    message = str(exc) or type(exc).__name__
+                try:
+                    status = int(status) if status is not None else None
+                except (TypeError, ValueError):
+                    status = None
+                # A single 429 retry is explicitly permitted; 402 is never retried.
+                if status == 429 and attempt == 0:
+                    try:
+                        delay = max(0.0, min(float(retry_after), 30.0)) if retry_after is not None else 1.0
+                    except (TypeError, ValueError):
+                        delay = 1.0
+                    time.sleep(delay)
+                    continue
+                code = error.code if error is not None else None
+                raise KeenableError(
+                    f"Keenable HTTP {status or 'error'}: {message}",
+                    status_code=status, code=code,
+                    retry_after=float(retry_after) if retry_after is not None else None,
+                ) from exc
+        raise KeenableError("Keenable request failed after one rate-limit retry")
 
-            if not isinstance(fetched, dict):
-                continue
+    def search(self, query: str, request: dict | None = None) -> list[dict[str, Any]]:
+        result = self._invoke(self.search_tool, {"query": query})
+        if isinstance(result, dict):
+            if isinstance(result.get("results"), list):
+                result = result["results"]
+            elif isinstance(result.get("organic_results"), list):
+                result = result["organic_results"]
+        if not isinstance(result, list):
+            raise TypeError(f"KeenableSearch returned {type(result).__name__}, expected list")
+        return [row for row in result if isinstance(row, dict)][: self.max_pages * 3]
 
-            content = fetched.get("content")
-            if not isinstance(content, str) or not content.strip():
-                content = result.get("snippet", "")
-
-            if not isinstance(content, str) or not content.strip():
-                continue
-
-            pages.append(
-                {
-                    "url": url,
-                    "title": str(fetched.get("title") or result.get("title") or ""),
-                    "content": content[:16000],
-                }
-            )
-
-            if len(pages) >= self.max_pages:
-                break
-
-        return pages
+    def fetch_page(self, url: str) -> dict[str, Any]:
+        result = self._invoke(self.fetch_tool, {"url": url})
+        if not isinstance(result, dict):
+            raise TypeError(f"KeenableFetch returned {type(result).__name__}, expected object")
+        return result
