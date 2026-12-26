@@ -1,4 +1,5 @@
 """RailRadar train research agent."""
-from .agent import STATIONS, TrainAgent, station_code
+from .agent import TrainAgent
+from .station_resolver import resolve_station
 
-__all__ = ["STATIONS", "TrainAgent", "station_code"]
+__all__ = ["TrainAgent", "resolve_station"]
