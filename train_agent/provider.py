@@ -30,7 +30,7 @@ class RailRadarProvider:
         if self._owns_client:
             self.client.close()
 
-    def _get(self, path: str, params: dict[str, str]) -> dict[str, Any]:
+    def _get(self, path: str, params: dict[str, str]) -> Any:
         if not self.api_key:
             raise RailRadarError("RAILRADAR_API_KEY set nahi hai")
         try:
@@ -74,10 +74,13 @@ class RailRadarProvider:
         return data
 
     def search_trains(self, origin: str, destination: str, journey_date: str) -> dict[str, Any]:
-        return self._get(
+        data = self._get(
             f"/trains/between/{quote(origin, safe='')}/{quote(destination, safe='')}",
             {"date": journey_date, "byCity": "true"},
         )
+        if not isinstance(data, dict):
+            raise RailRadarError("RailRadar train search response is malformed")
+        return data
 
     def get_fare(
         self,
@@ -87,7 +90,7 @@ class RailRadarProvider:
         journey_date: str,
         travel_class: str,
     ) -> dict[str, Any]:
-        return self._get(
+        data = self._get(
             f"/trains/{quote(train_number, safe='')}/fare",
             {
                 "source": source,
@@ -96,3 +99,6 @@ class RailRadarProvider:
                 "classCode": travel_class,
             },
         )
+        if not isinstance(data, dict):
+            raise RailRadarError("RailRadar fare response is malformed")
+        return data
