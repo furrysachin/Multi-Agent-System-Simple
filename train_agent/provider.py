@@ -46,19 +46,36 @@ class RailRadarProvider:
                 retryable=True,
             ) from None
 
+        error = body.get("error", {}) if isinstance(body, dict) else {}
+        error_code = error.get("code") if isinstance(error, dict) else None
+        error_message = error.get("message") if isinstance(error, dict) else None
+        trace_id = (
+            body.get("meta", {}).get("traceId")
+            if isinstance(body, dict) and isinstance(body.get("meta"), dict)
+            else None
+        )
+        detail = ": ".join(
+            str(value) for value in (error_code, error_message) if value
+        )
+        if trace_id:
+            detail = f"{detail} (traceId: {trace_id})" if detail else f"traceId: {trace_id}"
+
         if response.status_code == 401:
             raise RailRadarError("RailRadar key galat hai (401)")
         if response.status_code == 429:
             raise RailRadarError("RailRadar rate limit reached (429)")
         if response.status_code >= 500:
+            suffix = f": {detail}" if detail else ""
             raise RailRadarError(
-                f"RailRadar server error ({response.status_code})",
+                f"RailRadar server error ({response.status_code}){suffix}",
                 retryable=True,
             )
         if response.status_code >= 400:
-            raise RailRadarError(f"RailRadar request failed ({response.status_code})")
+            suffix = f": {detail}" if detail else ""
+            raise RailRadarError(f"RailRadar request failed ({response.status_code}){suffix}")
         if not isinstance(body, dict) or body.get("success") is not True:
-            raise RailRadarError("RailRadar returned an unsuccessful response")
+            suffix = f": {detail}" if detail else ""
+            raise RailRadarError(f"RailRadar returned an unsuccessful response{suffix}")
         data = body.get("data")
         if not isinstance(data, (dict, list)):
             raise RailRadarError("RailRadar response data is malformed")
@@ -107,6 +124,7 @@ class RailRadarProvider:
                 "destination": destination,
                 "journeyDate": journey_date,
                 "classCode": travel_class,
+                "quotaCode": "GN",
             },
         )
         if not isinstance(data, dict):
