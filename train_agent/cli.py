@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import argparse
 import json
-from datetime import date
 from collections.abc import Sequence
+from datetime import date
 
 from dotenv import load_dotenv
 
