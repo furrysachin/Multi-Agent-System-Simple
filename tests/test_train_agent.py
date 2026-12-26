@@ -151,11 +151,15 @@ def test_server_error_retries_once():
 
 def test_malformed_train_rows_are_skipped():
     body = {"success": True, "data": {"trains": [None, {}, row("12345", 90)]}}
-    client = httpx.Client(
-        transport=httpx.MockTransport(
-            lambda _request: httpx.Response(200, json=body)
-        )
-    )
+
+    def handler(request):
+        if request.url.path.endswith("/lookup/search/stations"):
+            query = request.url.params["q"].casefold()
+            data = [{"code": "PUNE", "name": "Pune Jn", "city": "Pune"}] if query == "pune" else [{"code": "NDLS", "name": "New Delhi", "city": "Delhi"}]
+            return httpx.Response(200, json={"success": True, "data": data})
+        return httpx.Response(200, json=body)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
     with TrainAgent("test-secret", client) as agent:
         result = agent.run("Pune", "Delhi", date.today() + timedelta(days=1))
     assert [train["number"] for train in result["trains"]] == ["12345"]
