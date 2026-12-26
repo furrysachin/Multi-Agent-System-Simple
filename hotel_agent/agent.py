@@ -563,7 +563,10 @@ class HotelAgent:
     @staticmethod
     def _property_mentions(text: str) -> set[str]:
         pattern = r"\b((?:[A-Z][A-Za-z0-9&'-]*\s+){1,3}(?:Hotel|Resort|Stay|Inn|Suites|Villa|Lodge|Homestay))\b"
-        return {m.group(1).strip().casefold() for m in re.finditer(pattern, text)}
+        found = {m.group(1).strip().casefold() for m in re.finditer(pattern, text)}
+        return {name for name in found if not any(
+            other != name and other.endswith(" " + name) for other in found
+        )}
 
     @classmethod
     def _single_property_page(cls, page: dict, name: str) -> bool:
