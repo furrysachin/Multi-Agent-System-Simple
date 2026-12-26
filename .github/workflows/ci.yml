@@ -2,7 +2,7 @@ name: Hotel Agent CI
 
 on:
   push:
-    branches: [main, "feat/hotel-agent-main-integration"]
+    branches: [main, "feat/serpapi-hotel-agent"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -36,6 +36,6 @@ jobs:
       - name: Lint
         run: ruff check --select E9,F hotel_agent tests
       - name: Validate golden dataset
-        run: python -c "import json,pathlib; p=pathlib.Path('evals/hotel_golden.jsonl'); rows=[json.loads(x) for x in p.read_text(encoding='utf-8').splitlines() if x.strip()]; assert rows and all({'id','expected'} <= x.keys() for x in rows); print(f'Validated {len(rows)} golden cases')"
+        run: python -c "import json,pathlib; p=pathlib.Path('evals/hotel_golden.jsonl'); rows=[json.loads(x) for x in p.read_text(encoding='utf-8').splitlines() if x.strip()]; assert rows and all({'id','expected_status','expected_names'} <= x.keys() for x in rows); print(f'Validated {len(rows)} golden cases')"
       - name: Run tests
         run: python -m pytest -q
