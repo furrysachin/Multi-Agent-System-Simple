@@ -14,7 +14,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import END, StateGraph
 
 from .models import EvidenceQuote, Hotel, HotelRequest, HotelSearchResponse
-from .keenable_provider import KeenableError, KeenableHotelProvider
+from .keenable_provider import KeenableHotelProvider
 
 
 class AgentState(TypedDict, total=False):
