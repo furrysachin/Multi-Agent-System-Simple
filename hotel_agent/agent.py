@@ -294,7 +294,10 @@ class HotelAgent:
         for item in state.get("candidates", []):
             if not isinstance(item, dict):
                 continue
-            url = item.get("_page_url") or item.get("source_url")
+            url = item.get("source_url") or item.get("_page_url")
+            page_url = item.get("_page_url")
+            if page_url and url != page_url:
+                continue
             page = pages.get(url)
             name = item.get("name")
             if not page or not self._valid_url(url) or not isinstance(name, str):
