@@ -52,7 +52,7 @@ def _error_from_value(value: Any) -> KeenableError | None:
         return _error_from_value(parsed)
     match = re.search(r"\b(401|402|403|429|500|502|503|504)\b", text)
     if not match:
-        if re.search(r"\\b(?:timeout|timed\\s+out|deadline exceeded)\\b", text, re.I):
+        if re.search(r"\b(?:timeout|timed\s+out|deadline exceeded)\b", text, re.I):
             return KeenableError(text[:500], code="timeout")
         return None
     status = int(match.group(1))
