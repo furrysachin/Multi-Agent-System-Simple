@@ -1,8 +1,8 @@
-name: Hotel Agent CI
+name: Travel Research Agents CI
 
 on:
   push:
-    branches: [main, "feat/serpapi-hotel-agent"]
+    branches: [main, "feat/serpapi-hotel-agent", "feature/serpapi-flight-agent"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -32,10 +32,10 @@ jobs:
           python -m pip install -r requirements.txt
           python -m pip install ruff
       - name: Compile Python modules
-        run: python -m compileall -q hotel_agent tests
+        run: python -m compileall -q hotel_agent flight_agent tests
       - name: Lint
-        run: ruff check --select E9,F hotel_agent tests
+        run: ruff check --select E9,F hotel_agent flight_agent tests
       - name: Validate golden dataset
-        run: python -c "import json,pathlib; p=pathlib.Path('evals/hotel_golden.jsonl'); rows=[json.loads(x) for x in p.read_text(encoding='utf-8').splitlines() if x.strip()]; assert rows and all({'id','expected_status','expected_names'} <= x.keys() for x in rows); print(f'Validated {len(rows)} golden cases')"
+        run: python -c "import json,pathlib; p=pathlib.Path('evals/hotel_golden.jsonl'); rows=[json.loads(x) for x in p.read_text(encoding='utf-8').splitlines() if x.strip()]; assert rows and all({'id','expected_status','expected_names'} <= x.keys() for x in rows); print(f'Validated {len(rows)} hotel golden cases')"
       - name: Run tests
         run: python -m pytest -q
