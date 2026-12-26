@@ -18,6 +18,11 @@ class KeenableError(RuntimeError):
 
 def _error_from_value(value: Any) -> KeenableError | None:
     if isinstance(value, dict):
+        nested = value.get("results")
+        if isinstance(nested, list):
+            for row in nested:
+                if isinstance(row, dict) and row.get("error"):
+                    return _error_from_value({"error": row["error"]})
         error = value.get("error")
         if isinstance(error, dict):
             status = error.get("status") or value.get("status_code")
