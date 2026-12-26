@@ -76,7 +76,7 @@ class RailRadarProvider:
     def search_trains(self, origin: str, destination: str, journey_date: str) -> dict[str, Any]:
         data = self._get(
             f"/trains/between/{quote(origin, safe='')}/{quote(destination, safe='')}",
-            {"date": journey_date, "byCity": "true"},
+            {"date": journey_date, "byCity": "false"},
         )
         if not isinstance(data, dict):
             raise RailRadarError("RailRadar train search response is malformed")

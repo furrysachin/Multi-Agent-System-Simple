@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 from datetime import date
-from typing import Sequence
+from collections.abc import Sequence
 
 from dotenv import load_dotenv
 

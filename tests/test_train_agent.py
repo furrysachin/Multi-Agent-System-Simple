@@ -211,6 +211,38 @@ def test_server_error_retries_once():
     assert calls["count"] == 2
 
 
+
+def test_fare_lookup_uses_requested_station_codes_not_train_terminal_codes():
+    class Provider:
+        api_key = "test-secret"
+
+        def __init__(self):
+            self.fare_route = None
+
+        def search_stations(self, query, limit=10):
+            if query == "Pune":
+                return [{"code": "PUNE", "name": "Pune Jn", "city": "Pune"}]
+            return [{"code": "THVM", "name": "Thivim", "city": "Thivim"}]
+
+        def search_trains(self, origin, destination, journey_date):
+            assert (origin, destination) == ("PUNE", "THVM")
+            return {"trains": [row("12345", 100)]}
+
+        def get_fare(self, number, source, destination, journey_date, travel_class):
+            self.fare_route = (source, destination)
+            return {"breakdown": {"totalFare": "500"}}
+
+    provider = Provider()
+    with TrainAgent(provider=provider) as agent:
+        result = agent.run(
+            "Pune", "Thivim", date.today() + timedelta(days=1), fares=1
+        )
+
+    assert result["status"] == "success"
+    assert result["trains"][0]["fare"] == 500
+    assert provider.fare_route == ("PUNE", "THVM")
+
+
 def test_malformed_train_rows_are_skipped():
     body = {"success": True, "data": {"trains": [None, {}, row("12345", 90)]}}
 

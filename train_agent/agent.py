@@ -216,8 +216,11 @@ class TrainAgent:
         for train in trains[:request.fares]:
             try:
                 data = self.provider.get_fare(
-                    train["number"], train["from"], train["to"],
-                    request.day.isoformat(), request.travel_class,
+                    train["number"],
+                    state["origin_code"],
+                    state["destination_code"],
+                    request.day.isoformat(),
+                    request.travel_class,
                 )
                 breakdown = data.get("breakdown")
                 total = breakdown.get("totalFare") if isinstance(breakdown, dict) else None
