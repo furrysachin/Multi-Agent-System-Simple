@@ -5,7 +5,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from train_agent import TrainAgent, station_code
+from train_agent import TrainAgent, resolve_station
 
 GOLDEN_PATH = Path(__file__).parent.parent / "evals" / "train_golden.jsonl"
 GOLDENS = [
@@ -29,7 +29,11 @@ def test_golden_cases(case):
     calls = {"fare": 0}
 
     def handler(request):
-        if request.url.path.endswith("/fare"):
+        if request.url.path.endswith("/lookup/search/stations"):
+            query = request.url.params["q"].casefold()
+            data = [{"code": "PUNE", "name": "Pune Jn", "city": "Pune", "popularity": 100, "isActive": True}] if query in {"pune", "pune jn"} else [{"code": "NDLS", "name": "New Delhi", "city": "Delhi", "popularity": 200, "isActive": True}]
+            code = 200
+        elif request.url.path.endswith("/fare"):
             calls["fare"] += 1
             code = case.get("fare_status", 200)
             data = {"breakdown": {"totalFare": "1447"}}
@@ -60,15 +64,52 @@ def test_golden_cases(case):
     assert "test-secret" not in str(result)
 
 
-def test_station_code_accepts_city_and_station_codes():
-    assert station_code("Delhi") == "NDLS"
-    assert station_code("nzm") == "NZM"
+def test_station_resolver_uses_live_station_search():
+    class Provider:
+        def search_stations(self, query, limit=10):
+            assert query == "Pune"
+            assert limit == 10
+            return [
+                {"code": "PUNE", "name": "Pune Jn", "city": "Pune", "popularity": 100, "isActive": True},
+                {"code": "HDP", "name": "Hadapsar", "city": "Pune", "popularity": 20, "isActive": True},
+            ]
+
+    assert resolve_station(Provider(), "Pune") == {
+        "code": "PUNE", "name": "Pune Jn", "city": "Pune"
+    }
 
 
-@pytest.mark.parametrize("value", ["new delhi/..", "", "a"])
-def test_station_code_rejects_invalid_values(value):
+def test_station_resolver_prefers_exact_code():
+    class Provider:
+        def search_stations(self, query, limit=10):
+            return [
+                {"code": "NDLS", "name": "New Delhi", "city": "Delhi"},
+                {"code": "DLI", "name": "Delhi Junction", "city": "Delhi"},
+            ]
+
+    assert resolve_station(Provider(), "NDLS")["code"] == "NDLS"
+
+
+def test_station_resolver_rejects_ambiguous_matches():
+    class Provider:
+        def search_stations(self, query, limit=10):
+            return [
+                {"code": "FAN", "name": "Fatehnagar", "city": "Rajasthan"},
+                {"code": "FNB", "name": "Fatehnagar", "city": "Telangana"},
+            ]
+
+    with pytest.raises(ValueError, match="Multiple stations"):
+        resolve_station(Provider(), "Fatehnagar")
+
+
+@pytest.mark.parametrize("value", ["new delhi/..", "", "x" * 101])
+def test_station_resolver_rejects_invalid_queries(value):
+    class Provider:
+        def search_stations(self, query, limit=10):
+            raise AssertionError("invalid query must be rejected before API call")
+
     with pytest.raises(ValueError):
-        station_code(value)
+        resolve_station(Provider(), value)
 
 
 def test_missing_api_key_returns_safe_error(monkeypatch):
