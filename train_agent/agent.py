@@ -342,8 +342,14 @@ class TrainAgent:
                 if amount < 0:
                     raise ValueError("invalid fare")
                 train["fare"] = amount
-            except (RailRadarError, KeyError, TypeError, ValueError):
-                warnings.append(f"{train['number']}: {request.travel_class} fare nahi mila")
+            except RailRadarError as exc:
+                warnings.append(
+                    f"{train['number']}: {request.travel_class} fare API error: {exc}"
+                )
+            except (KeyError, TypeError, ValueError):
+                warnings.append(
+                    f"{train['number']}: {request.travel_class} fare response malformed"
+                )
         if trains:
             warnings.append("Fare aur timing IRCTC par confirm karein. No ticket was booked.")
         return {"response": {
