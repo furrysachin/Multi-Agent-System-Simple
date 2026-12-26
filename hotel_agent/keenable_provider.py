@@ -42,7 +42,7 @@ def _error_from_value(value: Any) -> KeenableError | None:
     if not isinstance(value, str):
         return None
     text = value.strip()
-    if not text or not re.search(r"^\s*(?:error|http|status)|\b(?:unauthorized|payment required|too many requests|insufficient[_ ]credits|rate[_ ]limit|invalid[_ ]api[_ ]key|timeout)\b", text, re.I):
+    if not text or not re.search(r"^\s*(?:error|http|status)|\b(?:unauthorized|payment required|too many requests|insufficient[_ ]credits|rate[_ ]limit|invalid[_ ]api[_ ]key|timeout|timed[_ ]out|deadline exceeded)\b", text, re.I):
         return None
     try:
         parsed = json.loads(text)
@@ -52,6 +52,8 @@ def _error_from_value(value: Any) -> KeenableError | None:
         return _error_from_value(parsed)
     match = re.search(r"\b(401|402|403|429|500|502|503|504)\b", text)
     if not match:
+        if re.search(r"\\b(?:timeout|timed\\s+out|deadline exceeded)\\b", text, re.I):
+            return KeenableError(text[:500], code="timeout")
         return None
     status = int(match.group(1))
     retry_match = re.search(r"retry[-_ ]after(?:\s*[:=]\s*|\s+)(\d+(?:\.\d+)?)", text, re.I)
