@@ -51,7 +51,9 @@ def _error_from_value(value: Any) -> KeenableError | None:
     status = int(match.group(1))
     retry_match = re.search(r"retry[-_ ]after(?:\s*[:=]\s*|\s+)(\d+(?:\.\d+)?)", text, re.I)
     retry_after = float(retry_match.group(1)) if retry_match else None
-    return KeenableError(text[:500], status_code=status, retry_after=retry_after)
+    code_match = re.search(r"public_domain_requires_api_key", text, re.I)
+    code = code_match.group(0) if code_match else None
+    return KeenableError(text[:500], status_code=status, code=code, retry_after=retry_after)
 
 
 class KeenableHotelProvider:
@@ -104,7 +106,8 @@ class KeenableHotelProvider:
                 except (TypeError, ValueError):
                     status = None
                 # A single 429 retry is explicitly permitted; 402 is never retried.
-                if status == 429 and attempt == 0:
+                no_retry_code = error is not None and error.code == "public_domain_requires_api_key"
+                if status == 429 and attempt == 0 and not no_retry_code:
                     try:
                         delay = max(0.0, min(float(retry_after), 30.0)) if retry_after is not None else 1.0
                     except (TypeError, ValueError):
@@ -134,4 +137,16 @@ class KeenableHotelProvider:
         result = self._invoke(self.fetch_tool, {"url": url})
         if not isinstance(result, dict):
             raise TypeError(f"KeenableFetch returned {type(result).__name__}, expected object")
+        rows = result.get("results")
+        if isinstance(rows, list):
+            if not rows:
+                raise KeenableError("KeenableFetch returned an empty results list")
+            result = rows[0]
+        if not isinstance(result, dict):
+            raise TypeError("KeenableFetch page result must be an object")
+        if result.get("error"):
+            error = _error_from_value({"error": result["error"]})
+            if error:
+                raise error
+            raise KeenableError(str(result["error"]))
         return result
