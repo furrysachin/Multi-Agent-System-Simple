@@ -374,7 +374,7 @@ class HotelAgent:
             h.nightly_price is not None,
         ), reverse=True)
         accepted = accepted[:3]
-        status = "success" if accepted and all(h.verification == "verified" for h in accepted) else "partial" if accepted else "error" if any("Search provider error" in w or "Extraction failed" in w or "Keenable HTTP" in w for w in state.get("warnings", [])) else "no_evidence"
+        status = "success" if accepted and all(h.verification == "verified" for h in accepted) else "partial" if accepted else "error" if any("Search provider error" in w or "Extraction failed" in w or "Extraction rate limited" in w or "Keenable HTTP" in w for w in state.get("warnings", [])) else "no_evidence"
         warnings = list(state.get("warnings", []))
         if accepted:
             warnings.append("Prices are source-listed evidence, not confirmed availability or date-specific booking quotes. No booking or payment was performed.")
