@@ -10,7 +10,6 @@ from langchain_openai import ChatOpenAI
 from langgraph.graph import END, StateGraph
 
 from .models import EvidenceQuote, Hotel, HotelRequest, HotelSearchResponse
-from .providers import ReverseApiHotelProvider
 from .keenable_provider import KeenableHotelProvider
 
 
@@ -103,18 +102,9 @@ class HotelAgent:
         return {**state, "query": query, "request": req.model_dump(mode="json")}
 
     def _get_search_provider(self) -> Any:
-        if self.search_client is not None:
-            return self.search_client
-
-        provider_name = os.getenv("HOTEL_SEARCH_PROVIDER", "keenable").strip().casefold()
-        if provider_name == "keenable":
-            max_pages = int(os.getenv("KEENABLE_MAX_PAGES", "6"))
-            return KeenableHotelProvider(max_pages=max_pages)
-        if provider_name == "reverse_api":
-            return ReverseApiHotelProvider()
-        raise ValueError(
-            "HOTEL_SEARCH_PROVIDER must be 'keenable' or 'reverse_api'"
-        )
+        """Return the only supported hotel search provider: Keenable."""
+        max_pages = int(os.getenv("KEENABLE_MAX_PAGES", "6"))
+        return KeenableHotelProvider(max_pages=max_pages)
 
     def _search(self, state: AgentState) -> AgentState:
         try:
