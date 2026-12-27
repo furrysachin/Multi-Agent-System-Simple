@@ -79,7 +79,7 @@ def test_freemodel_intent_parser_falls_back_to_regex_without_key(monkeypatch):
 
 
 def test_freemodel_intent_parser_uses_json_contract(monkeypatch):
-    from travel_planner.intent import TRAVEL_PLANNER_SYSTEM_PROMPT, extract_trip_intent
+    from travel_planner.intent import extract_trip_intent
 
     monkeypatch.setenv("FREEMODEL_API_KEY", "test-secret")
 

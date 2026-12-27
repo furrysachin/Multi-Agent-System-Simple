@@ -58,7 +58,7 @@ def chat(request: TripChatRequest) -> dict:
             origin=parsed["origin"],
             destination=parsed["destination"],
             departure_date=departure,
-            days=parsed["days"],
+            days=parsed.get("days") or 3,
             travelers=parsed["travelers"] if parsed.get("travelers_explicit") else request.travelers,
             rooms=request.rooms,
             food_budget_per_person_per_day=request.food_budget_per_person_per_day,
