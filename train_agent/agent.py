@@ -45,6 +45,7 @@ class AgentState(TypedDict, total=False):
     destination_code: str
     origin_station: dict[str, Any]
     destination_station: dict[str, Any]
+    search_mode: str
 
 
 def _train_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
@@ -325,6 +326,7 @@ class TrainAgent:
                 "destination": state.get("destination_station"),
                 "attempts": state.get("attempts", 0),
             }}
+        public_fares = None
         for train in trains[:request.fares]:
             try:
                 data = self.provider.get_fare(
@@ -339,13 +341,45 @@ class TrainAgent:
                 if isinstance(total, bool) or not isinstance(total, (int, float, str)):
                     raise TypeError("invalid fare")
                 amount = float(total)
-                if amount < 0:
+                if amount <= 0:
                     raise ValueError("invalid fare")
                 train["fare"] = amount
+                train["fare_source"] = "RailRadar"
+                train["fare_type"] = "api"
+                train["fare_data_status"] = "live"
             except RailRadarError as exc:
-                warnings.append(
-                    f"{train['number']}: {request.travel_class} fare API error: {exc}"
-                )
+                fallback = None
+                fallback_error = None
+                if hasattr(self.provider, "get_public_fares"):
+                    try:
+                        if public_fares is None:
+                            public_fares = self.provider.get_public_fares(
+                                request.origin,
+                                request.destination,
+                                request.day.isoformat(),
+                                passengers=1,
+                            )
+                        fallback = public_fares.get(
+                            f"{train['number']}:{request.travel_class}"
+                        )
+                    except (httpx.HTTPError, ValueError, TypeError) as fallback_exc:
+                        fallback_error = type(fallback_exc).__name__
+                if fallback:
+                    train["fare"] = fallback["amount"]
+                    train["fare_source"] = fallback.get("source") or "Yaanmitra"
+                    train["fare_type"] = fallback.get("fare_type")
+                    train["fare_read_at"] = fallback.get("read_at")
+                    train["fare_data_status"] = fallback.get("data_status")
+                    train["fare_source_url"] = fallback.get("source_url")
+                    train["fare_booking_links"] = fallback.get("booking_links", [])
+                    train["fare_attribution"] = fallback.get("attribution")
+                    train["fare_note"] = fallback.get("price_note")
+                else:
+                    suffix = f"; public fare fallback: {fallback_error}" if fallback_error else ""
+                    warnings.append(
+                        f"{train['number']}: {request.travel_class} fare unavailable; "
+                        f"RailRadar: {exc}{suffix}"
+                    )
             except (KeyError, TypeError, ValueError):
                 warnings.append(
                     f"{train['number']}: {request.travel_class} fare response malformed"
