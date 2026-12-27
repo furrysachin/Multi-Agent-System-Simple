@@ -3,8 +3,8 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import httpx
-from pydantic import ValidationError
 import pytest
+from pydantic import ValidationError
 
 from train_agent import TrainAgent, resolve_station
 
