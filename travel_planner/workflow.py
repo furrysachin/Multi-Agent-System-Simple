@@ -114,12 +114,12 @@ def build_graph(agents: dict[str, Any] | None = None):
         fixed_costs = (hotel_total or 0) + food_total
         fixed_costs_complete = req.nights == 0 or hotel_total is not None
         warnings = [w for section in (flights, trains, hotels, food) for w in section.get("warnings", [])]
-        warnings.extend(["Flight and train totals are alternative transport scenarios, not added together.", "Food spend is an editable estimate, not a restaurant quote. Local transport, attractions, shopping and unlisted fees are excluded.", "Search results and prices can change. Verify provider details before purchase. No booking or payment was made."])
+        warnings.extend(["Flight and train totals are alternative transport scenarios, not added together.", "Flight and train options cover the outbound leg only; return transport is excluded.", "Food spend is an editable estimate, not a restaurant quote. Local transport, attractions, shopping and unlisted fees are excluded.", "Search results and prices can change. Verify provider details before purchase. No booking or payment was made."])
         return {"result": {
             "status": "success" if any(x.get("status") == "success" for x in (flights, trains, hotels, food)) else "partial",
             "request": req.model_dump(mode="json"), "flights": flights, "trains": trains, "hotels": hotels, "food": food,
             "budget": {
-                "currency": req.currency, "flight_quote_total": flight_total, "train_quote_total": train_total,
+                "currency": req.currency, "transport_scope": "one-way outbound quotes only; return transport excluded", "flight_quote_total": flight_total, "train_quote_total": train_total,
                 "hotel_stay_total": hotel_total, "food_estimate_total": food_total,
                 "food_estimate_basis": f"₹{req.food_budget_per_person_per_day:,} per person per day × {req.travelers} travellers × {req.days} days",
                 "flight_scenario_total": round(fixed_costs + flight_total, 2) if flight_total is not None and fixed_costs_complete else None,

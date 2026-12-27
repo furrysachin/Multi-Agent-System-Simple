@@ -22,6 +22,7 @@ def test_cli_runs_train_agent_and_prints_json(monkeypatch, capsys):
                 "travel_class": "3A",
                 "fares": 3,
                 "limit": 8,
+                "passengers": 1,
             }
             return {
                 "status": "success",

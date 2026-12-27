@@ -8,7 +8,7 @@ const money = (value, currency = "INR") => value == null ? "Not available" : new
 const duration = (minutes) => minutes == null ? "Duration unavailable" : Math.floor(minutes / 60) + "h " + (minutes % 60) + "m";
 
 export default function App() {
-  const [message, setMessage] = useState("Plan a 3 day trip from Delhi to Pune for 2 people");
+  const [message, setMessage] = useState("Plan a 3 day trip from Delhi to Pune");
   const [departureDate, setDepartureDate] = useState(defaultDate);
   const [travelers, setTravelers] = useState(2);
   const [rooms, setRooms] = useState(1);
@@ -36,8 +36,8 @@ export default function App() {
       } else {
         setResult(data);
         setChat((items) => [...items, { role: "assistant", text: "Research complete for " + data.request.origin + " → " + data.request.destination + ". I’ve compared available transport, stays and food, and calculated separate flight and train budget scenarios." }]);
+        setMessage("");
       }
-      setMessage("");
     } catch (err) {
       setError(err.message || "Could not connect to the travel planner API.");
       setChat((items) => [...items, { role: "assistant", text: "I couldn’t complete the research request. Check the API server and provider configuration, then try again." }]);
@@ -56,7 +56,7 @@ export default function App() {
       <header className="topbar"><div className="mobile-brand"><Sparkles size={17}/> YatraAI</div><span className="topbar-title">AI Travel Planner</span><span className="topbar-status"><i/> Live research agents</span></header>
       <div className="workspace">
         <section className="conversation">
-          {!result && <div className="welcome"><div className="welcome-mark"><Sparkles size={23}/></div><p className="eyebrow">YOUR PERSONAL TRAVEL RESEARCH TEAM</p><h1>Where to next?</h1><p className="welcome-copy">One message. Four specialist agents. A clear trip budget.</p><div className="suggestions"><button onClick={() => setMessage("Plan a 3 day trip from Delhi to Pune for 2 people")}>Delhi to Pune · 3 days</button><button onClick={() => setMessage("Plan a 5 day trip from Pune to Goa for 2 people")}>Pune to Goa · 5 days</button></div></div>}
+          {!result && <div className="welcome"><div className="welcome-mark"><Sparkles size={23}/></div><p className="eyebrow">YOUR PERSONAL TRAVEL RESEARCH TEAM</p><h1>Where to next?</h1><p className="welcome-copy">One message. Four specialist agents. A clear trip budget.</p><div className="suggestions"><button onClick={() => setMessage("Plan a 3 day trip from Delhi to Pune")}>Delhi to Pune · 3 days</button><button onClick={() => setMessage("Plan a 5 day trip from Pune to Goa")}>Pune to Goa · 5 days</button></div></div>}
           <div className="chat-list">{chat.map((item, index) => <div className={"chat-row " + item.role} key={index}><div className="avatar">{item.role === "assistant" ? <Sparkles size={15}/> : "You"}</div><div className="chat-text">{item.text}</div></div>)}</div>
           {loading && <div className="working"><LoaderCircle className="spin" size={17}/> Researching flights, trains, hotels and food in parallel…</div>}
           {error && <div className="error-banner"><AlertCircle size={17}/>{error}</div>}
@@ -87,7 +87,7 @@ function TripResults({ result }) {
       <BudgetCard title="Train scenario" amount={budget.train_scenario_total} subtitle="Train + hotel + food"/>
       <BudgetCard title="Hotel stay" amount={budget.hotel_stay_total} subtitle={budget.hotel_estimate_basis}/>
       <BudgetCard title="Food estimate" amount={budget.food_estimate_total} subtitle={budget.food_estimate_basis}/>
-    </div><p className="budget-note">Flight and train are alternatives—not added together. Local transport, attractions, shopping and unlisted fees are excluded.</p></section>
+    </div><p className="budget-note">Flight and train are outbound-only alternatives—not added together. Return transport, local travel, attractions, shopping and unlisted fees are excluded.</p></section>
     <ResultSection icon={<Plane size={18}/>} title="Flights" count={flightRows.length} warning={flights.warnings}>{flightRows.map((flight,i)=><article className="result-card" key={i}><div className="result-main"><strong>{(flight.segments || []).map(s=>s.airline+" "+s.flight_number).join(" · ")}</strong><span>{flight.segments?.[0]?.departure_airport} {flight.segments?.[0]?.departure_time} → {flight.segments?.at(-1)?.arrival_airport} {flight.segments?.at(-1)?.arrival_time}</span><small>{duration(flight.total_duration_minutes)} · {flight.stops} stop(s)</small></div><div className="result-price">{money(flight.price,flight.currency)}<small>provider quote for party</small></div></article>)}</ResultSection>
     <ResultSection icon={<TrainFront size={18}/>} title="Trains" count={trainRows.length} warning={trains.warnings}>{trainRows.map((train,i)=><article className="result-card" key={i}><div className="result-main"><strong>{train.number} · {train.name}</strong><span>{train.from} {train.departure} → {train.to} {train.arrival}</span><small>{train.duration || "Duration unavailable"} · {train.travel_class || request.travel_class}</small></div><div className="result-price">{money(train.fare)}<small>{train.fare_source || "Fare unavailable"}{train.fare_passengers ? " · " + train.fare_passengers + " passenger quote" : ""}</small></div></article>)}</ResultSection>
     <ResultSection icon={<Hotel size={18}/>} title="Hotels" count={hotelRows.length} warning={hotels.warnings}>{hotelRows.map((hotel,i)=><article className="hotel-result" key={i}>{hotel.image_url ? <img src={hotel.image_url} alt={hotel.name} loading="lazy"/> : <div className="hotel-placeholder"><Hotel size={24}/></div>}<div className="hotel-info"><strong>{hotel.name}</strong><span>{hotel.rating != null ? <><Star size={13} fill="currentColor"/> {hotel.rating} · {hotel.reviews ?? 0} reviews</> : "Rating unavailable"}</span><small>{hotel.amenities?.slice(0,4).join(" · ") || "Amenities not supplied"}</small>{hotel.latitude != null && hotel.longitude != null && <a href={"https://www.google.com/maps/search/?api=1&query=" + hotel.latitude + "," + hotel.longitude} target="_blank" rel="noreferrer">View hotel location <ExternalLink size={12}/></a>}{hotel.source_url && <a href={hotel.source_url} target="_blank" rel="noreferrer">View hotel source <ExternalLink size={12}/></a>}</div><div className="result-price">{money(hotel.stay_total ?? (hotel.nightly_price == null ? null : hotel.nightly_price * Math.max(request.days - 1, 0) * request.rooms))}<small>{hotel.stay_total != null ? "stay total" : "estimated stay total"}</small></div></article>)}</ResultSection>
