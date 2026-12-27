@@ -42,7 +42,7 @@ def test_yaanmitra_extracts_class_fare_and_source_metadata():
     provider = YaanmitraFareProvider(client)
     fares = provider.fares_for_route("Pune", "Goa", "2027-01-03")
 
-    fare = fares["12780:3A"]
+    fare = fares["name:goaexpress:3A"]
     assert fare["amount"] == 990
     assert fare["fare_type"] == "listed"
     assert fare["source"] == "ConfirmTkt"
@@ -50,6 +50,8 @@ def test_yaanmitra_extracts_class_fare_and_source_metadata():
     assert fare["journey_date"] == "2027-01-03"
     assert "12780:SL" in fares
     assert fare["attribution"] == "Data via Yaanmitra"
+    assert fare["price_note"] == "3A WL 12"
+    assert fares["12780:SL"]["price_note"] is None
 
 
 def test_yaanmitra_rejects_wrong_date():
