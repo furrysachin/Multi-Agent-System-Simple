@@ -499,3 +499,51 @@ def test_fare_api_error_is_reported_and_general_quota_is_explicit():
     assert any("FORBIDDEN" in warning for warning in result["warnings"])
     assert any("test-trace-id" in warning for warning in result["warnings"])
     assert "test-secret" not in str(result)
+
+
+
+def test_agent_uses_public_listed_fare_when_railradar_fare_is_forbidden():
+    from train_agent.provider import RailRadarError
+
+    class Provider:
+        api_key = "test-secret"
+
+        def search_stations(self, query, limit=10):
+            return [{"code": "PUNE", "name": "Pune Jn"}] if query == "Pune" else [
+                {"code": "MAO", "name": "Madgaon"}
+            ]
+
+        def search_trains(self, origin, destination, requested_day):
+            return {"trains": [row("12780", 750)]}
+
+        def get_fare(self, *args):
+            raise RailRadarError("PLAN_UPGRADE_REQUIRED")
+
+        def get_public_fares(self, origin, destination, requested_day, passengers=1):
+            assert (origin, destination, passengers) == ("Pune", "Goa", 1)
+            assert requested_day == (date.today() + timedelta(days=10)).isoformat()
+            return {
+                "12780:3A": {
+                    "amount": 990,
+                    "fare_type": "listed",
+                    "source": "ConfirmTkt",
+                    "source_url": "https://www.confirmtkt.com/",
+                    "read_at": "2026-12-27T10:00:00+05:30",
+                    "data_status": "live",
+                    "booking_links": [],
+                    "attribution": "Data via Yaanmitra",
+                    "price_note": "3A WL 12",
+                }
+            }
+
+    with TrainAgent(provider=Provider()) as agent:
+        result = agent.run(
+            "Pune", "Goa", date.today() + timedelta(days=10), fares=1
+        )
+
+    train = result["trains"][0]
+    assert train["fare"] == 990
+    assert train["fare_source"] == "ConfirmTkt"
+    assert train["fare_type"] == "listed"
+    assert train["fare_data_status"] == "live"
+    assert train["fare_attribution"] == "Data via Yaanmitra"
