@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import httpx
+from pydantic import ValidationError
 import pytest
 
 from train_agent import TrainAgent, resolve_station
@@ -578,7 +579,7 @@ def test_public_fare_lookup_uses_requested_passenger_count():
 def test_train_request_rejects_more_than_six_passengers_and_boolean():
     from train_agent.agent import TrainRequest
 
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         TrainRequest(origin="Pune", destination="Goa", day=date.today() + timedelta(days=1), passengers=7)
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         TrainRequest(origin="Pune", destination="Goa", day=date.today() + timedelta(days=1), passengers=True)

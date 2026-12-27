@@ -4,12 +4,12 @@ import re
 from datetime import timedelta
 from typing import Any, TypedDict
 
-from langgraph.graph import END, START, StateGraph
-
 from flight_agent import FlightAgent
 from food_agent import FoodAgent
 from hotel_agent import HotelAgent
+from langgraph.graph import END, START, StateGraph
 from train_agent import TrainAgent
+
 from .models import TripRequest
 
 AIRPORT_CODES = {
@@ -44,7 +44,7 @@ def _dump(value: Any) -> dict[str, Any]:
 def _safe_agent(call, label: str) -> dict[str, Any]:
     try:
         return _dump(call())
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         return {"status": "error", "warnings": [f"{label} agent failed ({type(exc).__name__})"]}
 
 
