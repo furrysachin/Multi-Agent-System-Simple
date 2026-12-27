@@ -31,6 +31,7 @@ class TrainRequest(BaseModel):
     destination: str = Field(min_length=1, max_length=100)
     day: date
     travel_class: str = "3A"
+    passengers: int = Field(default=1, ge=1, le=6, strict=True)
     fares: int = Field(default=3, ge=0, le=8)
     limit: int = Field(default=8, ge=1, le=50)
 
@@ -415,6 +416,7 @@ class TrainAgent:
         travel_class: str = "3A",
         fares: int = 3,
         limit: int = 8,
+        passengers: int = 1,
     ) -> dict[str, Any]:
 
         def fail(message: str) -> dict[str, Any]:
@@ -434,6 +436,7 @@ class TrainAgent:
                     destination=destination,
                     day=day,
                     travel_class=travel_class,
+                    passengers=passengers,
                     fares=fares,
                     limit=limit,
                 )
@@ -619,6 +622,7 @@ class TrainAgent:
         for train in trains:
             train["journey_date"] = request.day.isoformat()
             train["travel_class"] = request.travel_class
+            train["fare_passengers"] = None
 
         for train in trains[:request.fares]:
             try:
@@ -650,6 +654,7 @@ class TrainAgent:
                     raise ValueError("Invalid fare amount")
 
                 train["fare"] = amount
+                train["fare_passengers"] = 1
                 train["fare_source"] = "RailRadar"
                 train["fare_type"] = "api"
                 train["fare_data_status"] = "live"
@@ -667,7 +672,7 @@ class TrainAgent:
                                 request.origin,
                                 request.destination,
                                 request.day.isoformat(),
-                                passengers=1,
+                                passengers=request.passengers,
                             )
 
                         if not isinstance(public_fares, dict):
@@ -742,7 +747,7 @@ class TrainAgent:
                             or (
                                 isinstance(fallback_passengers, int)
                                 and not isinstance(fallback_passengers, bool)
-                                and fallback_passengers == 1
+                                and fallback_passengers == request.passengers
                             )
                         )
                         and (
@@ -757,6 +762,7 @@ class TrainAgent:
 
                     if valid_fallback:
                         train["fare"] = float(fallback_amount)
+                        train["fare_passengers"] = fallback_passengers
                         train["fare_source"] = (
                             fallback.get("source") or "Yaanmitra"
                         )

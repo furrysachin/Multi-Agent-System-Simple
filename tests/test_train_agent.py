@@ -547,3 +547,38 @@ def test_agent_uses_public_listed_fare_when_railradar_fare_is_forbidden():
     assert train["fare_type"] == "listed"
     assert train["fare_data_status"] == "live"
     assert train["fare_attribution"] == "Data via Yaanmitra"
+
+
+def test_public_fare_lookup_uses_requested_passenger_count():
+    from train_agent.provider import RailRadarError
+
+    class Provider:
+        api_key = "test-secret"
+
+        def search_stations(self, query, limit=10):
+            return [{"code": "PUNE", "name": "Pune Jn"}] if query == "Pune" else [{"code": "MAO", "name": "Madgaon"}]
+
+        def search_trains(self, origin, destination, requested_day):
+            return {"trains": [row("12780", 750)]}
+
+        def get_fare(self, *args):
+            raise RailRadarError("PLAN_UPGRADE_REQUIRED")
+
+        def get_public_fares(self, origin, destination, requested_day, passengers=1):
+            assert passengers == 4
+            return {"12780:3A": {"amount": 2400, "passengers": 4, "journey_date": requested_day, "travel_class": "3A", "source": "ConfirmTkt"}}
+
+    with TrainAgent(provider=Provider()) as agent:
+        result = agent.run("Pune", "Goa", date.today() + timedelta(days=10), fares=1, passengers=4)
+
+    assert result["trains"][0]["fare"] == 2400
+    assert result["trains"][0]["fare_passengers"] == 4
+
+
+def test_train_request_rejects_more_than_six_passengers_and_boolean():
+    from train_agent.agent import TrainRequest
+
+    with pytest.raises(Exception):
+        TrainRequest(origin="Pune", destination="Goa", day=date.today() + timedelta(days=1), passengers=7)
+    with pytest.raises(Exception):
+        TrainRequest(origin="Pune", destination="Goa", day=date.today() + timedelta(days=1), passengers=True)
