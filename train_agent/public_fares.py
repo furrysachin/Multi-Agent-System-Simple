@@ -33,7 +33,7 @@ def _class_code(value: Any) -> str | None:
 def _train_number(title: Any) -> str | None:
     if not isinstance(title, str):
         return None
-    match = re.search(r"(?<!\\d)(\\d{5})(?!\\d)", title)
+    match = re.search(r"(?<!\d)(\d{5})(?!\d)", title)
     return match.group(1) if match else None
 
 
