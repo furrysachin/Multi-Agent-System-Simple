@@ -109,6 +109,17 @@ class RailRadarProvider:
             raise RailRadarError("RailRadar station timetable response is malformed")
         return data
 
+    def get_public_fares(
+        self, origin: str, destination: str, journey_date: str, passengers: int = 1
+    ) -> dict[str, dict[str, Any]]:
+        """Read public train fare listings from Yaanmitra (no key or booking)."""
+        from .public_fares import YaanmitraFareProvider
+
+        public_provider = YaanmitraFareProvider(self.client)
+        return public_provider.fares_for_route(
+            origin, destination, journey_date, passengers
+        )
+
     def get_fare(
         self,
         train_number: str,
