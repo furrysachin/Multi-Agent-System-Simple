@@ -1,0 +1,6 @@
+{"id":"fastest_first","trains":[["11111",1500],["22222",1200]],"expected":{"status":"success","numbers":["22222","11111"],"fares":[1447,1447]}}
+{"id":"fare_limit","trains":[["11111",100],["22222",200]],"args":{"fares":1},"expected":{"status":"success","numbers":["11111","22222"],"fares":[1447,null]}}
+{"id":"fare_unavailable","trains":[["11111",100]],"fare_status":404,"expected":{"status":"success","numbers":["11111"],"fares":[null]}}
+{"id":"no_train","trains":[],"expected":{"status":"no_results","numbers":[],"fares":[]}}
+{"id":"bad_class","trains":[],"args":{"travel_class":"XX"},"expected":{"status":"error","numbers":[],"fares":[]}}
+{"id":"limit_reached","trains":[],"search_status":429,"expected":{"status":"error","numbers":[],"fares":[]}}

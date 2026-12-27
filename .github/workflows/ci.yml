@@ -1,4 +1,3 @@
-
 name: Travel Research Agents CI
 
 on:
@@ -8,8 +7,9 @@ on:
       - "feat/serpapi-hotel-agent"
       - "feature/serpapi-flight-agent"
       - "feature/serpapi-food-agent"
+      - "feature/serpapi-train-agent"
   pull_request:
-    branches: [main]
+    branches: [main, "feature/serpapi-food-agent"]
   workflow_dispatch:
 
 permissions:
@@ -41,14 +41,14 @@ jobs:
           python -m pip install ruff
 
       - name: Compile Python modules
-        run: python -m compileall -q hotel_agent flight_agent food_agent tests
+        run: python -m compileall -q hotel_agent flight_agent food_agent train_agent tests trip.py
 
       - name: Lint
-        run: ruff check hotel_agent flight_agent food_agent tests
+        run: ruff check hotel_agent flight_agent food_agent train_agent tests trip.py
 
       - name: Validate golden datasets
         run: |
-          python -c "import json,pathlib; files=['evals/hotel_golden.jsonl','evals/flight_golden.jsonl','evals/food_golden.jsonl']; [(lambda p: (lambda rows: ([_ for _ in rows], print(f'Validated {len(rows)} cases in {p}')))([json.loads(x) for x in p.read_text(encoding='utf-8').splitlines() if x.strip()]) if p.exists() else (_ for _ in ()).throw(FileNotFoundError(p)))(pathlib.Path(f)) for f in files]"
+          python -c "import json,pathlib; files=['evals/hotel_golden.jsonl','evals/flight_golden.jsonl','evals/food_golden.jsonl','evals/train_golden.jsonl']; [(lambda p: (lambda rows: ([_ for _ in rows], print(f'Validated {len(rows)} cases in {p}')))([json.loads(x) for x in p.read_text(encoding='utf-8').splitlines() if x.strip()]) if p.exists() else (_ for _ in ()).throw(FileNotFoundError(p)))(pathlib.Path(f)) for f in files]"
 
       - name: Run tests
         run: python -m pytest -q
