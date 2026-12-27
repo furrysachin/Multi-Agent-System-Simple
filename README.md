@@ -29,6 +29,7 @@ A LangGraph-powered travel research assistant that coordinates flight, train, ho
 - Node.js 20+
 - SERPAPI_API_KEY for Google Flights, Google Hotels and Google Maps food search
 - RAILRADAR_API_KEY for train schedules and RailRadar fares; the read-only Yaanmitra public fare fallback may provide listed fares when available
+- Optional FREEMODEL_API_KEY for natural-language intent extraction using the OpenAI-compatible FreeModel endpoint. Without it, a conservative route/date parser is used.
 
 ## Setup — Windows PowerShell
 

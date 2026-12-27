@@ -11,8 +11,8 @@ class TripRequest(BaseModel):
     destination: str = Field(min_length=2, max_length=100)
     departure_date: date
     days: int = Field(default=3, ge=1, le=14)
-    travelers: int = Field(default=1, ge=1, le=6)
-    rooms: int = Field(default=1, ge=1, le=4)
+    travelers: int = Field(default=1, ge=1, le=6, strict=True)
+    rooms: int = Field(default=1, ge=1, le=4, strict=True)
     travel_class: str = Field(default="3A", min_length=2, max_length=3)
     food_budget_per_person_per_day: int = Field(default=900, ge=100, le=10000)
     currency: str = Field(default="INR", pattern=r"^[A-Z]{3}$")
@@ -42,6 +42,6 @@ class TripChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     message: str = Field(min_length=8, max_length=1200)
     departure_date: date | None = None
-    travelers: int = Field(default=1, ge=1, le=6)
-    rooms: int = Field(default=1, ge=1, le=4)
+    travelers: int = Field(default=1, ge=1, le=6, strict=True)
+    rooms: int = Field(default=1, ge=1, le=4, strict=True)
     food_budget_per_person_per_day: int = Field(default=900, ge=100, le=10000)

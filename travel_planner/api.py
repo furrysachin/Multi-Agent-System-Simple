@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
+from .intent import extract_trip_intent
 from .models import TripChatRequest, TripRequest
 from .workflow import parse_chat_message, plan_trip
 
@@ -40,7 +41,7 @@ def health() -> dict[str, str]:
 
 @app.post("/api/trips/chat")
 def chat(request: TripChatRequest) -> dict:
-    parsed = parse_chat_message(request.message)
+    parsed = extract_trip_intent(request.message) or parse_chat_message(request.message)
     if parsed.get("status") == "needs_details":
         return parsed
 

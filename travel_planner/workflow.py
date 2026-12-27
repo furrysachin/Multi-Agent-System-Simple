@@ -86,20 +86,18 @@ def build_graph(agents: dict[str, Any] | None = None):
         flight_rows, train_rows = flights.get("flights", []), trains.get("trains", [])
         hotel_rows = hotels.get("hotels", [])
         flight_total = min((float(x["price"]) for x in flight_rows if isinstance(x, dict) and isinstance(x.get("price"), (int, float)) and not isinstance(x.get("price"), bool) and x["price"] > 0), default=None)
-        train_total = None
+        train_quotes = []
         for item in train_rows:
             if not isinstance(item, dict) or not isinstance(item.get("fare"), (int, float)) or isinstance(item.get("fare"), bool) or item["fare"] <= 0:
                 continue
             quoted = item.get("fare_passengers")
             if quoted == req.travelers:
-                train_total = float(item["fare"])
-                break
-            if quoted == 1:
-                train_total = float(item["fare"]) * req.travelers
-                break
-            if quoted is None and req.travelers == 1:
-                train_total = float(item["fare"])
-                break
+                train_quotes.append(float(item["fare"]))
+            elif quoted == 1:
+                train_quotes.append(float(item["fare"]) * req.travelers)
+            elif quoted is None and req.travelers == 1:
+                train_quotes.append(float(item["fare"]))
+        train_total = min(train_quotes, default=None)
         hotel_total = None
         for item in hotel_rows:
             if not isinstance(item, dict):
@@ -113,6 +111,7 @@ def build_graph(agents: dict[str, Any] | None = None):
                 break
         food_total = req.food_budget_per_person_per_day * req.days * req.travelers
         fixed_costs = (hotel_total or 0) + food_total
+        fixed_costs_complete = req.nights == 0 or hotel_total is not None
         warnings = [w for section in (flights, trains, hotels, food) for w in section.get("warnings", [])]
         warnings.extend(["Flight and train totals are alternative transport scenarios, not added together.", "Food spend is an editable estimate, not a restaurant quote. Local transport, attractions, shopping and unlisted fees are excluded.", "Search results and prices can change. Verify provider details before purchase. No booking or payment was made."])
         return {"result": {
@@ -122,8 +121,8 @@ def build_graph(agents: dict[str, Any] | None = None):
                 "currency": req.currency, "flight_quote_total": flight_total, "train_quote_total": train_total,
                 "hotel_stay_total": hotel_total, "food_estimate_total": food_total,
                 "food_estimate_basis": f"₹{req.food_budget_per_person_per_day:,} per person per day × {req.travelers} travellers × {req.days} days",
-                "flight_scenario_total": round(fixed_costs + flight_total, 2) if flight_total is not None else None,
-                "train_scenario_total": round(fixed_costs + train_total, 2) if train_total is not None else None,
+                "flight_scenario_total": round(fixed_costs + flight_total, 2) if flight_total is not None and fixed_costs_complete else None,
+                "train_scenario_total": round(fixed_costs + train_total, 2) if train_total is not None and fixed_costs_complete else None,
                 "hotel_estimate_basis": f"{req.rooms} room(s) × {req.nights} night(s); source stay total used when available, otherwise nightly price × nights × rooms",
                 "excluded": ["local transport", "paid attractions", "shopping", "unlisted taxes and fees"],
             },
