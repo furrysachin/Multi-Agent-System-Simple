@@ -63,7 +63,7 @@ def _fallback(message: str) -> dict[str, Any] | None:
     route = re.search(
         r"\bfrom\s+(?P<origin>[A-Za-z][A-Za-z .'-]{1,50}?)\s+to\s+"
         r"(?P<destination>[A-Za-z][A-Za-z .'-]{1,50}?)"
-        r"(?=\s+(?:for|with|on|budget|under|\d+\s*(?:day|days|din|दिन|people|persons|travellers|travelers|log|लोग))|[,.!?]|$)",
+        r"(?=\s+(?:for|with|on|budget|under|\d{1,2}[/-]\d{1,2}[/-]20\d{2}|\d+\s*(?:day|days|din|दिन|people|persons|travellers|travelers|log|लोग))|[,.!?]|$)",
         text,
         re.IGNORECASE,
     )
@@ -83,7 +83,7 @@ def _fallback(message: str) -> dict[str, Any] | None:
             route = re.search(
                 r"(?P<origin>[A-Za-z][A-Za-z .'-]{1,50}?)\s+to\s+"
                 r"(?P<destination>[A-Za-z][A-Za-z .'-]{1,50}?)"
-                r"(?=\s+(?:for|with|on|budget|under|\d+\s*(?:day|days|din|दिन|people|persons|travellers|travelers|log|लोग))|[,.!?]|$)",
+                r"(?=\s+(?:for|with|on|budget|under|\d{1,2}[/-]\d{1,2}[/-]20\d{2}|\d+\s*(?:day|days|din|दिन|people|persons|travellers|travelers|log|लोग))|[,.!?]|$)",
                 text,
                 re.IGNORECASE,
             )
