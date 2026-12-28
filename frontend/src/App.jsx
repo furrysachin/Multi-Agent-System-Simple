@@ -7,69 +7,82 @@ const defaultDate = future.toISOString().slice(0, 10);
 const money = (value, currency = "INR") => value == null ? "Not available" : new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(value);
 const duration = (minutes) => minutes == null ? "Duration unavailable" : Math.floor(minutes / 60) + "h " + (minutes % 60) + "m";
 
+const THREADS_KEY = "yatraai.threads.v1";
+const welcome = [{ role: "assistant", text: "Where would you like to go? Tell me your route, dates, group size, rooms and preferences in one message. I’ll ask only for details that are missing." }];
+function makeThread() { return { id: crypto.randomUUID(), title: "New trip", chat: welcome, result: null, pendingFood: false }; }
+function loadThreads() {
+  try { const value = JSON.parse(localStorage.getItem(THREADS_KEY) || "[]"); return Array.isArray(value) && value.length ? value : [makeThread()]; }
+  catch { return [makeThread()]; }
+}
 export default function App() {
+  const [threads, setThreads] = useState(loadThreads);
+  const [activeId, setActiveId] = useState(() => loadThreads()[0]?.id);
   const [message, setMessage] = useState("");
-  const [departureDate, setDepartureDate] = useState(defaultDate);
-  const [travelers, setTravelers] = useState(2);
-  const [rooms, setRooms] = useState(1);
-  const [foodBudget, setFoodBudget] = useState(900);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState(null);
-  const [chat, setChat] = useState([{ role: "assistant", text: "Hi! I’m your AI travel planner. Tell me your route, trip duration and group size. I’ll research flights, trains, hotels and local food, then calculate separate trip-budget options." }]);
-
+  const active = threads.find((thread) => thread.id === activeId) || threads[0];
+  const updateActive = (patch) => setThreads((items) => items.map((thread) => thread.id === activeId ? { ...thread, ...patch } : thread));
+  useEffect(() => { localStorage.setItem(THREADS_KEY, JSON.stringify(threads)); }, [threads]);
+  useEffect(() => { if (!threads.some((thread) => thread.id === activeId) && threads[0]) setActiveId(threads[0].id); }, [threads, activeId]);
+  function newChat() {
+    const thread = makeThread();
+    setThreads((items) => [thread, ...items]); setActiveId(thread.id); setMessage(""); setError("");
+  }
   async function submit(event) {
     if (event) event.preventDefault();
-    if (!message.trim() || loading) return;
     const prompt = message.trim();
-    setChat((items) => [...items, { role: "user", text: prompt }]);
-    setLoading(true); setError(""); setResult(null);
+    if (!prompt || loading || !active) return;
+    const nextChat = [...active.chat, { role: "user", text: prompt }];
+    updateActive({ chat: nextChat, title: active.title === "New trip" ? prompt.slice(0, 34) : active.title });
+    setMessage(""); setLoading(true); setError("");
     try {
-      const response = await fetch(API + "/api/trips/chat", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: prompt, departure_date: departureDate, travelers: Number(travelers), rooms: Number(rooms), food_budget_per_person_per_day: Number(foodBudget) }),
-      });
+      let endpoint = "/api/trips/chat";
+      let payload = { message: prompt };
+      if (active.pendingFood && active.result) {
+        endpoint = "/api/trips/food";
+        payload = { destination: active.result.request.destination, preference: prompt };
+      }
+      const response = await fetch(API + endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.detail || "Request failed (" + response.status + ")");
-      if (data.status === "needs_details") {
-        setChat((items) => [...items, { role: "assistant", text: data.message }]);
+      if (endpoint.endsWith("/food")) {
+        if (data.status === "success" || data.status === "no_results") {
+          updateActive({ result: { ...active.result, food: data }, pendingFood: false,
+            chat: [...nextChat, { role: "assistant", text: data.restaurants?.length ? "Here are food places matching your preference. I’ve included the details supplied by the search provider." : "I couldn’t find verified matching restaurants for that preference. You can try another food preference." }] });
+        } else throw new Error(data.warnings?.[0] || "Food search failed.");
+      } else if (data.status === "needs_details") {
+        updateActive({ chat: [...nextChat, { role: "assistant", text: data.message }] });
       } else {
-        setResult(data);
-        setChat((items) => [...items, { role: "assistant", text: "Research complete for " + data.request.origin + " → " + data.request.destination + ". I’ve compared available transport, stays and food, and calculated separate flight and train budget scenarios." }]);
-        setMessage("");
+        updateActive({ result: data, pendingFood: true, chat: [...nextChat,
+          { role: "assistant", text: "Research complete for " + data.request.origin + " → " + data.request.destination + ". I’ve compared transport and stays. Would you also like restaurant recommendations? Tell me vegetarian, non-vegetarian or both (you can also say no)." }] });
       }
     } catch (err) {
       setError(err.message || "Could not connect to the travel planner API.");
-      setChat((items) => [...items, { role: "assistant", text: "I couldn’t complete the research request. Check the API server and provider configuration, then try again." }]);
+      updateActive({ chat: [...nextChat, { role: "assistant", text: "I couldn’t complete that request. Check the API server and provider configuration, then try again." }] });
     } finally { setLoading(false); }
   }
-
   return <div className="app-shell">
     <aside className="sidebar">
       <div className="side-brand"><span className="brand-icon"><Sparkles size={18}/></span><span>Yatra<span className="brand-accent">AI</span></span></div>
-      <button className="new-chat" onClick={() => { setResult(null); setChat([{ role: "assistant", text: "Where would you like to go? I can compare flights, trains, hotels and local food." }]); setMessage(""); }}><Plus size={17}/> New trip</button>
-      <div className="side-label">YOUR PLANNER</div><div className="side-item active"><Sparkles size={16}/> Travel research</div>
+      <button className="new-chat" onClick={newChat}><Plus size={17}/> New chat</button>
+      <div className="side-label">CHAT HISTORY</div>
+      <div className="thread-list">{threads.map((thread) => <button key={thread.id} className={"thread-item " + (thread.id === active?.id ? "active" : "")} onClick={() => { setActiveId(thread.id); setError(""); }}>{thread.title}</button>)}</div>
       <div className="side-note">Search-only planning. No bookings or payments.</div>
-      <div className="side-bottom"><span className="status-dot"/> Multi-agent workflow <span className="side-version">v1</span></div>
+      <div className="side-bottom"><span className="status-dot"/> Multi-agent workflow <span className="side-version">v2</span></div>
     </aside>
     <main className="main-panel">
-      <header className="topbar"><div className="mobile-brand"><Sparkles size={17}/> YatraAI</div><span className="topbar-title">AI Travel Planner</span><span className="topbar-status"><i/> Live research agents</span></header>
+      <header className="topbar"><div className="mobile-brand"><Sparkles size={17}/> YatraAI</div><span className="topbar-title">{active?.title === "New trip" ? "AI Travel Planner" : active?.title}</span><span className="topbar-status"><i/> Live research agents</span></header>
       <div className="workspace">
         <section className="conversation">
-          {!result && <div className="welcome"><div className="welcome-mark"><Sparkles size={23}/></div><p className="eyebrow">YOUR PERSONAL TRAVEL RESEARCH TEAM</p><h1>Where to next?</h1><p className="welcome-copy">One message. Four specialist agents. A clear trip budget.</p><div className="suggestions"><button onClick={() => setMessage("Plan a 3 day trip from Delhi to Pune")}>Delhi to Pune · 3 days</button><button onClick={() => setMessage("Plan a 5 day trip from Pune to Goa")}>Pune to Goa · 5 days</button></div></div>}
-          <div className="chat-list">{chat.map((item, index) => <div className={"chat-row " + item.role} key={index}><div className="avatar">{item.role === "assistant" ? <Sparkles size={15}/> : "You"}</div><div className="chat-text">{item.text}</div></div>)}</div>
-          {loading && <div className="working"><LoaderCircle className="spin" size={17}/> Researching flights, trains, hotels and food in parallel…</div>}
+          {!active?.result && active?.chat.length === 1 && <div className="welcome"><div className="welcome-mark"><Sparkles size={23}/></div><p className="eyebrow">YOUR PERSONAL TRAVEL RESEARCH TEAM</p><h1>Where to next?</h1><p className="welcome-copy">Plan everything through a conversation. No forms, no extra controls.</p></div>}
+          <div className="chat-list">{(active?.chat || []).map((item, index) => <div className={"chat-row " + item.role} key={index}><div className="avatar">{item.role === "assistant" ? <Sparkles size={15}/> : "You"}</div><div className="chat-text">{item.text}</div></div>)}</div>
+          {loading && <div className="working"><LoaderCircle className="spin" size={17}/> Working on your travel request…</div>}
           {error && <div className="error-banner"><AlertCircle size={17}/>{error}</div>}
-          {result && <TripResults result={result}/>}
+          {active?.result && <TripResults result={active.result}/>}
         </section>
         <form className="composer" onSubmit={submit}>
-          <textarea value={message} onChange={(e) => setMessage(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(e); } }} placeholder="Ask me to plan a trip…" rows={2}/>
-          <div className="composer-tools"><div className="trip-controls">
-            <label><CalendarDays size={14}/><input aria-label="Departure date" type="date" min={new Date().toISOString().slice(0,10)} value={departureDate} onChange={(e) => setDepartureDate(e.target.value)}/></label>
-            <label><Users size={14}/><select aria-label="Travellers" value={travelers} onChange={(e) => setTravelers(e.target.value)}>{Array.from({length:6},(_,i)=><option key={i+1} value={i+1}>{i+1} travellers</option>)}</select></label>
-            <label><BedDouble size={14}/><select aria-label="Rooms" value={rooms} onChange={(e) => setRooms(e.target.value)}>{[1,2,3,4].map(n=><option key={n} value={n}>{n} room{n>1?"s":""}</option>)}</select></label>
-            <label className="food-budget"><Wallet size={14}/><span>Food/day ₹</span><input aria-label="Food budget per person per day" type="number" min="100" max="10000" value={foodBudget} onChange={(e) => setFoodBudget(e.target.value)}/></label>
-          </div><button className="send-button" type="submit" disabled={loading || !message.trim()} aria-label="Send message"><ArrowUp size={18}/></button></div>
+          <textarea value={message} onChange={(e) => setMessage(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(e); } }} placeholder="Message YatraAI… Include dates, travellers, rooms, budget or food preferences." rows={2}/>
+          <div className="composer-tools"><span className="composer-hint">Enter to send · Shift + Enter for a new line</span><button className="send-button" type="submit" disabled={loading || !message.trim()} aria-label="Send message"><ArrowUp size={18}/></button></div>
         </form>
         <p className="disclaimer">YatraAI can make mistakes. Prices are search-time quotes or labelled estimates; verify before purchase.</p>
       </div>
