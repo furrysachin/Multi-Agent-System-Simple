@@ -96,6 +96,7 @@ def _fallback(message: str) -> dict[str, Any] | None:
         return None
     days = re.search(r"(\d+)\s*(?:days?|din|दिन)", text, re.IGNORECASE)
     people = re.search(r"(\d+)\s*(?:people|persons?|travellers?|travelers?|log|लोग)", text, re.IGNORECASE)
+    room_match = re.search(r"(\d+)\s*rooms?\b", text, re.IGNORECASE)
     return {
         "origin": origin,
         "destination": destination,
