@@ -125,10 +125,12 @@ def build_graph(agents: dict[str, Any] | None = None):
             if not isinstance(hotel, dict):
                 continue
             nightly, stay = hotel.get("nightly_price"), hotel.get("stay_total")
-            if isinstance(nightly, (int, float)) and not isinstance(nightly, bool) and nightly > 0:
-                rate = float(nightly)
-            elif req.nights and isinstance(stay, (int, float)) and not isinstance(stay, bool) and stay > 0:
+            # Prefer the provider's exact stay quote. Deriving from a rounded
+            # nightly display can otherwise make the budget differ by ₹1 or more.
+            if req.nights and isinstance(stay, (int, float)) and not isinstance(stay, bool) and stay > 0:
                 rate = float(stay) / req.nights
+            elif isinstance(nightly, (int, float)) and not isinstance(nightly, bool) and nightly > 0:
+                rate = float(nightly)
             else:
                 rate = None
             if rate is not None:
