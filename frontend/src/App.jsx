@@ -71,7 +71,7 @@ export default function App() {
       <div className="side-bottom"><span className="status-dot"/> Multi-agent workflow <span className="side-version">v2</span></div>
     </aside>
     <main className="main-panel">
-      <header className="topbar"><div className="mobile-brand"><Sparkles size={17}/> YatraAI</div><span className="topbar-title">{active?.title === "New trip" ? "AI Travel Planner" : active?.title}</span><span className="topbar-status"><i/> Live research agents</span></header>
+      <header className="topbar"><div className="mobile-brand"><Sparkles size={17}/> YatraAI <button className="mobile-new-chat" onClick={newChat} aria-label="New chat"><Plus size={16}/></button></div><span className="topbar-title">{active?.title === "New trip" ? "AI Travel Planner" : active?.title}</span><span className="topbar-status"><i/> Live research agents</span></header>
       <div className="workspace">
         <section className="conversation">
           {!active?.result && active?.chat.length === 1 && <div className="welcome"><div className="welcome-mark"><Sparkles size={23}/></div><p className="eyebrow">YOUR PERSONAL TRAVEL RESEARCH TEAM</p><h1>Where to next?</h1><p className="welcome-copy">Plan everything through a conversation. No forms, no extra controls.</p></div>}
