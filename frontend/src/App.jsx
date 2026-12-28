@@ -82,19 +82,38 @@ function TripResults({ result }) {
   const flightRows = flights.flights || [], trainRows = trains.trains || [], hotelRows = hotels.hotels || [], foodRows = food.restaurants || [];
   return <div className="trip-results">
     <div className="trip-heading"><div><span className="eyebrow">YOUR TRIP RESEARCH</span><h2>{request.origin} <span>→</span> {request.destination}</h2><p>{request.days} days · {request.travelers} travellers · {request.departure_date} · {request.travel_class} train class</p></div><span className="result-badge">{result.status}</span></div>
-    <section className="budget-section"><div className="section-title"><Wallet size={18}/><h3>Trip budget overview</h3></div><div className="budget-grid">
-      <BudgetCard title="Flight scenario" amount={budget.flight_scenario_total} subtitle="Flight + hotel + food"/>
-      <BudgetCard title="Train scenario" amount={budget.train_scenario_total} subtitle="Train + hotel + food"/>
-      <BudgetCard title="Hotel stay" amount={budget.hotel_stay_total} subtitle={budget.hotel_estimate_basis}/>
-      <BudgetCard title="Food estimate" amount={budget.food_estimate_total} subtitle={budget.food_estimate_basis}/>
-    </div><p className="budget-note">Flight and train are outbound-only alternatives—not added together. Return transport, local travel, attractions, shopping and unlisted fees are excluded.</p></section>
+    <section className="budget-section"><div className="section-title"><Wallet size={18}/><h3>Detailed trip budget</h3></div>
+      <p className="budget-note">Return ticket aur hotel prices live search results se liye gaye hain. Flight aur train alag-alag options hain.</p>
+      <div className="budget-scenarios">
+        <BudgetTable title="Flight trip total" data={budget.flight} currency={budget.currency || "INR"}/>
+        <BudgetTable title="Train trip total" data={budget.train} currency={budget.currency || "INR"}/>
+      </div>
+      <p className="budget-note">Food ₹{request.food_budget_per_person_per_day?.toLocaleString("en-IN") || 900} per person/day estimate hai. Local ₹800/day aur sightseeing ₹300/person/day estimates hain. Missing source price ko ₹0 nahi maana gaya.</p>
+    </section>
     <ResultSection icon={<Plane size={18}/>} title="Flights" count={flightRows.length} warning={flights.warnings}>{flightRows.map((flight,i)=><article className="result-card" key={i}><div className="result-main"><strong>{(flight.segments || []).map(s=>s.airline+" "+s.flight_number).join(" · ")}</strong><span>{flight.segments?.[0]?.departure_airport} {flight.segments?.[0]?.departure_time} → {flight.segments?.at(-1)?.arrival_airport} {flight.segments?.at(-1)?.arrival_time}</span><small>{duration(flight.total_duration_minutes)} · {flight.stops} stop(s)</small></div><div className="result-price">{money(flight.price,flight.currency)}<small>provider quote for party</small></div></article>)}</ResultSection>
+    <ResultSection icon={<Plane size={18}/>} title="Flights · Return" count={(result.flights_return?.flights || []).length} warning={result.flights_return?.warnings}>{(result.flights_return?.flights || []).map((flight,i)=><article className="result-card" key={i}><div className="result-main"><strong>{(flight.segments || []).map(s=>s.airline+" "+s.flight_number).join(" · ")}</strong><span>{flight.segments?.[0]?.departure_airport} {flight.segments?.[0]?.departure_time} → {flight.segments?.at(-1)?.arrival_airport} {flight.segments?.at(-1)?.arrival_time}</span><small>{duration(flight.total_duration_minutes)} · {flight.stops} stop(s)</small></div><div className="result-price">{money(flight.price,flight.currency)}<small>provider quote for party</small></div></article>)}</ResultSection>
     <ResultSection icon={<TrainFront size={18}/>} title="Trains" count={trainRows.length} warning={trains.warnings}>{trainRows.map((train,i)=><article className="result-card" key={i}><div className="result-main"><strong>{train.number} · {train.name}</strong><span>{train.from} {train.departure} → {train.to} {train.arrival}</span><small>{train.duration || "Duration unavailable"} · {train.travel_class || request.travel_class}</small></div><div className="result-price">{money(train.fare)}<small>{train.fare_source || "Fare unavailable"}{train.fare_passengers ? " · " + train.fare_passengers + " passenger quote" : ""}</small></div></article>)}</ResultSection>
+    <ResultSection icon={<TrainFront size={18}/>} title="Trains · Return" count={(result.trains_return?.trains || []).length} warning={result.trains_return?.warnings}>{(result.trains_return?.trains || []).map((train,i)=><article className="result-card" key={i}><div className="result-main"><strong>{train.number} · {train.name}</strong><span>{train.from} {train.departure} → {train.to} {train.arrival}</span><small>{train.duration || "Duration unavailable"} · {train.travel_class || request.travel_class}</small></div><div className="result-price">{money(train.fare)}<small>{train.fare_source || "Fare unavailable"}{train.fare_passengers ? " · " + train.fare_passengers + " passenger quote" : ""}</small></div></article>)}</ResultSection>
     <ResultSection icon={<Hotel size={18}/>} title="Hotels" count={hotelRows.length} warning={hotels.warnings}>{hotelRows.map((hotel,i)=><article className="hotel-result" key={i}>{hotel.image_url ? <img src={hotel.image_url} alt={hotel.name} loading="lazy"/> : <div className="hotel-placeholder"><Hotel size={24}/></div>}<div className="hotel-info"><strong>{hotel.name}</strong><span>{hotel.rating != null ? <><Star size={13} fill="currentColor"/> {hotel.rating} · {hotel.reviews ?? 0} reviews</> : "Rating unavailable"}</span><small>{hotel.amenities?.slice(0,4).join(" · ") || "Amenities not supplied"}</small>{hotel.latitude != null && hotel.longitude != null && <a href={"https://www.google.com/maps/search/?api=1&query=" + hotel.latitude + "," + hotel.longitude} target="_blank" rel="noreferrer">View hotel location <ExternalLink size={12}/></a>}{hotel.source_url && <a href={hotel.source_url} target="_blank" rel="noreferrer">View hotel source <ExternalLink size={12}/></a>}</div><div className="result-price">{money(hotel.stay_total ?? (hotel.nightly_price == null ? null : hotel.nightly_price * Math.max(request.days - 1, 0) * request.rooms))}<small>{hotel.stay_total != null ? "stay total" : "estimated stay total"}</small></div></article>)}</ResultSection>
     <ResultSection icon={<Utensils size={18}/>} title={"Local food in " + request.destination} count={foodRows.length} warning={food.warnings}>{foodRows.map((place,i)=><article className="food-result" key={i}><div className="food-icon"><Utensils size={18}/></div><div className="hotel-info"><strong>{place.name}</strong><span>{place.rating != null ? <><Star size={13} fill="currentColor"/> {place.rating} · {place.reviews} reviews</> : "Rating unavailable"} {place.price || ""}</span><small>{place.type || "Local restaurant"} · {place.address || "Address unavailable"}</small>{place.maps_url && <a href={place.maps_url} target="_blank" rel="noreferrer">Open map <ExternalLink size={12}/></a>}</div></article>)}</ResultSection>
     {warnings.length>0 && <div className="warnings"><strong>Important notes</strong>{warnings.map((w,i)=><p key={i}>{w}</p>)}</div>}
   </div>;
 }
 
+function BudgetTable({title,data,currency}) {
+  const items = data?.items || {};
+  const missing = data?.missing || [];
+  const complete = data?.complete === true;
+  const fmt = (value) => value == null ? "Price unavailable" : new Intl.NumberFormat("en-IN", {style:"currency",currency,maximumFractionDigits:0}).format(value);
+  return <div className="budget-table-card">
+    <h4>{title}</h4>
+    <table className="budget-table"><thead><tr><th>Kharcha</th><th>₹</th></tr></thead>
+      <tbody>{Object.entries(items).map(([label,value])=><tr key={label}><td>{label}</td><td>{fmt(value)}</td></tr>)}
+      <tr><td>Buffer {data?.buffer_percent ?? 10}%</td><td>{fmt(data?.buffer)}</td></tr></tbody>
+    </table>
+    <div className="budget-total"><span>{complete ? "Total estimated budget" : "Estimated total (incomplete)"}</span><strong>{complete ? fmt(data.known_total) : "At least " + fmt(data?.known_total)}</strong></div>
+    {!complete && <p className="budget-missing">Price missing: {missing.join(", ")}</p>}
+  </div>;
+}
 function BudgetCard({title,amount,subtitle}) { return <div className="budget-card"><span>{title}</span><strong>{money(amount)}</strong><small>{subtitle}</small></div>; }
 function ResultSection({icon,title,count,warning,children}) { return <section className="result-section"><div className="section-title">{icon}<h3>{title}</h3><span>{count} found</span></div>{count ? <div className="result-list">{children}</div> : <p className="empty-result">No verified results returned. {(warning && warning[0]) || "Check provider setup or try another date."}</p>}</section>; }
