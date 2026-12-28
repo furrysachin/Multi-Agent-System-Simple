@@ -4,11 +4,11 @@ from __future__ import annotations
 from math import isfinite
 
 
-def _price(value: float | int | None, label: str) -> float | None:
+def _price(value: float | None, label: str) -> float | None:
     if value is None:
         return None
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"{label} must be a number or None")
+        raise TypeError(f"{label} must be a number or None")
     amount = float(value)
     if not isfinite(amount) or amount < 0:
         raise ValueError(f"{label} must be finite and non-negative")
