@@ -84,10 +84,12 @@ def build_graph(agents: dict[str, Any] | None = None):
         return {"hotels": data}
 
     def food_node(state: PlannerState) -> PlannerState:
-        req = state["request"]
-        agent = adapters.get("food") or FoodAgent()
-        data = _safe_agent(lambda: agent.run({"query": f"best local food restaurants regional cuisine in {req.destination}", "location": req.destination, "limit": req.result_limit}), "Food")
-        return {"food": data}
+        # Food is opt-in: ask for dietary preference in the chat before searching.
+        return {"food": {
+            "status": "skipped",
+            "restaurants": [],
+            "warnings": ["Food recommendations are waiting for your preference in chat."],
+        }}
 
     def budget_node(state: PlannerState) -> PlannerState:
         req = state["request"]
