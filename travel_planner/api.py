@@ -5,6 +5,9 @@ from datetime import date
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+
+from food_agent import FoodAgent
 from fastapi.middleware.cors import CORSMiddleware
 
 from .intent import extract_trip_intent
@@ -12,6 +15,11 @@ from .models import TripChatRequest, TripRequest
 from .workflow import parse_chat_message, plan_trip
 
 load_dotenv()
+
+class FoodFollowupRequest(BaseModel):
+    destination: str = Field(min_length=2, max_length=100)
+    preference: str = Field(min_length=2, max_length=120)
+
 app = FastAPI(
     title="AI Travel Planner API",
     version="1.0.0",
@@ -74,3 +82,17 @@ def chat(request: TripChatRequest) -> dict:
 @app.post("/api/trips/plan")
 def plan(request: TripRequest) -> dict:
     return plan_trip(request)
+
+
+@app.post("/api/trips/food")
+def food_followup(request: FoodFollowupRequest) -> dict:
+    """Run a preference-specific restaurant search requested in the chat."""
+    preference = request.preference.strip()
+    if preference.casefold() in {"no", "no thanks", "nah", "not now", "nahi", "नहीं"}:
+        return {"status": "no_results", "restaurants": [], "warnings": ["Food recommendations skipped at the user's request."]}
+    response = FoodAgent().run({
+        "query": f"{preference} restaurants and local dishes",
+        "location": request.destination,
+        "limit": 5,
+    })
+    return response.model_dump(mode="json")
