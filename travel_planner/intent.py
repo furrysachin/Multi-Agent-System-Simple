@@ -79,6 +79,15 @@ def _fallback(message: str) -> dict[str, Any] | None:
             re.IGNORECASE,
         )
         if not route:
+            # Also accept concise English input such as "Delhi to Pune 3 days".
+            route = re.search(
+                r"(?P<origin>[A-Za-z][A-Za-z .'-]{1,50}?)\\s+to\\s+"
+                r"(?P<destination>[A-Za-z][A-Za-z .'-]{1,50}?)"
+                r"(?=\\s+(?:for|with|on|budget|under|\\d+\\s*(?:day|days|din|दिन|people|persons|travellers|travelers|log|लोग))|[,.!?]|$)",
+                text,
+                re.IGNORECASE,
+            )
+        if not route:
             return None
         origin = _clean_city(route.group("origin"))
         destination = _clean_city(route.group("destination"))
