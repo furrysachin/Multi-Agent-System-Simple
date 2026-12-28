@@ -42,8 +42,14 @@ def test_parallel_agents_and_budget_keep_transport_modes_separate():
     result = build_graph(agents).invoke({"request": request})["result"]
     assert result["budget"]["food_estimate_total"] == 3000
     assert result["budget"]["hotel_stay_total"] == 3000
-    assert result["budget"]["flight_scenario_total"] == 14000
-    assert result["budget"]["train_scenario_total"] == 7000
+    assert result["budget"]["flight"]["items"]["Jaane ka ticket"] == 8000
+    assert result["budget"]["flight"]["items"]["Wapsi ka ticket"] == 8000
+    assert result["budget"]["flight"]["complete"]
+    assert result["budget"]["train"]["items"]["Jaane ka ticket"] == 1000
+    assert result["budget"]["train"]["items"]["Wapsi ka ticket"] == 1000
+    assert result["budget"]["train"]["complete"]
+    assert len(agents["flight"].calls) == 2
+    assert len(agents["train"].calls) == 2
     assert all(agents[name].calls for name in agents)
 
 
