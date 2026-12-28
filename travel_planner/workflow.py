@@ -19,7 +19,7 @@ AIRPORT_CODES = {
     "bhopal": "BHO", "bhubaneswar": "BBI", "chandigarh": "IXC", "chennai": "MAA",
     "cochin": "COK", "coimbatore": "CJB", "delhi": "DEL", "goa": "GOI",
     "hyderabad": "HYD", "indore": "IDR", "jaipur": "JAI", "jammu": "IXJ",
-    "kochi": "COK", "kolkata": "CCU", "lucknow": "LKO", "madurai": "IXM",
+    "kochi": "COK", "kolkata": "CCU", "kolkatta": "CCU", "calcutta": "CCU", "lucknow": "LKO", "madurai": "IXM",
     "mangalore": "IXE", "mumbai": "BOM", "nagpur": "NAG", "patna": "PAT",
     "pune": "PNQ", "raipur": "RPR", "ranchi": "IXR", "srinagar": "SXR",
     "surat": "STV", "thiruvananthapuram": "TRV", "trivandrum": "TRV",
