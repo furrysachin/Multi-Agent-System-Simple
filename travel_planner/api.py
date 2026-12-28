@@ -5,16 +5,17 @@ from datetime import date
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from food_agent import FoodAgent
-from fastapi.middleware.cors import CORSMiddleware
 
 from .intent import extract_trip_intent
 from .models import TripChatRequest, TripRequest
 from .workflow import parse_chat_message, plan_trip
 
 load_dotenv()
+
 
 class FoodFollowupRequest(BaseModel):
     destination: str = Field(min_length=2, max_length=100)
