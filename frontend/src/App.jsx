@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowUp, CalendarDays, Plane, TrainFront, Hotel, Utensils, Star, Wallet, Sparkles, Plus, LoaderCircle, AlertCircle, ExternalLink, Users, BedDouble } from "lucide-react";
 
 const API = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
@@ -16,7 +16,7 @@ function loadThreads() {
 }
 export default function App() {
   const [threads, setThreads] = useState(loadThreads);
-  const [activeId, setActiveId] = useState(() => loadThreads()[0]?.id);
+  const [activeId, setActiveId] = useState(null);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
