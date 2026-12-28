@@ -109,3 +109,38 @@ def test_freemodel_intent_parser_uses_json_contract(monkeypatch):
     assert parsed["travelers"] == 4
     assert parsed["travelers_explicit"] is True
     assert parsed["departure_date"] == "2027-01-15"
+
+
+def test_hinglish_chat_parser_extracts_route_duration_people_and_slash_date():
+    parsed = parse_chat_message("mujhe 5 din ka chennai se delhi trip banao 5/1/2027 ka 2 log ke liye")
+    assert parsed["origin"].casefold() == "chennai"
+    assert parsed["destination"].casefold() == "delhi"
+    assert parsed["days"] == 5
+    assert parsed["travelers"] == 2
+    assert parsed["departure_date"] == "2027-01-05"
+
+
+def test_api_prefers_explicit_prompt_date_over_date_picker(monkeypatch):
+    import travel_planner.api as api_module
+
+    monkeypatch.setattr(
+        api_module,
+        "plan_trip",
+        lambda request: {
+            "departure_date": request.departure_date.isoformat(),
+            "origin": request.origin,
+            "destination": request.destination,
+        },
+    )
+    response = TestClient(app).post(
+        "/api/trips/chat",
+        json={
+            "message": "mujhe 5 din ka chennai se delhi trip banao 5/1/2027 ka 2 log ke liye",
+            "departure_date": "2027-01-12",
+            "travelers": 1,
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["departure_date"] == "2027-01-05"
+    assert response.json()["origin"].casefold() == "chennai"
+    assert response.json()["destination"].casefold() == "delhi"
