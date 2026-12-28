@@ -1,0 +1,6 @@
+{"id":"three_days_two_people","request":{"days":3,"travelers":2,"food_budget_per_person_per_day":900},"expected":{"hotel_nights":2,"food_estimate_total":5400}}
+{"id":"flight_and_train_are_alternatives","request":{"origin":"Delhi","destination":"Pune"},"expected":{"budget_scenarios":["flight_scenario_total","train_scenario_total"],"must_not_sum_transport_modes":true}}
+{"id":"missing_departure_date","message":"Plan a 3 day trip from Delhi to Pune","expected":{"status":"needs_details"}}
+{"id":"unknown_airport_city","request":{"origin":"SmallTown","destination":"Pune"},"expected":{"flight_status":"error","must_not_guess_iata":true}}
+{"id":"food_budget_estimate","request":{"days":3,"travelers":4,"food_budget_per_person_per_day":750},"expected":{"food_estimate_total":9000}}
+{"id":"one_day_trip","request":{"days":1},"expected":{"hotel_search":"skipped","hotel_nights":0}}

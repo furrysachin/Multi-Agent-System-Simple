@@ -10,3 +10,5 @@ __pycache__/
 htmlcov/
 artifacts/
 local-backup/
+
+/frontend/node_modules/
