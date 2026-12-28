@@ -46,7 +46,7 @@ jobs:
         run: python -m compileall -q hotel_agent flight_agent food_agent train_agent budget_agent travel_planner tests trip.py
 
       - name: Lint
-        run: ruff check hotel_agent flight_agent food_agent train_agent travel_planner tests trip.py
+        run: ruff check hotel_agent flight_agent food_agent train_agent budget_agent travel_planner tests trip.py
 
       - name: Validate golden datasets
         run: |
