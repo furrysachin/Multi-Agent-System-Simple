@@ -10,3 +10,6 @@
 
 .thread-list{display:flex;flex-direction:column;gap:4px;overflow-y:auto;max-height:48vh}.thread-item{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;height:38px;border:0;border-radius:7px;background:transparent;color:#c9c9c9;padding:0 11px;font-size:12px}.thread-item:hover,.thread-item.active{background:#2b2b2b;color:#fff}.composer-hint{font-size:10px;color:#888;padding-left:5px}.composer-tools{min-height:34px}.chat-text{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:760px){.thread-list{max-height:30vh}.side-note{display:none}.composer-hint{font-size:9px}}
+
+.food-photo{width:76px;height:70px;object-fit:cover;border-radius:7px;flex-shrink:0;background:#414141}.mobile-new-chat{display:none;background:transparent;border:1px solid #444;color:#ddd;border-radius:7px;width:29px;height:29px;place-items:center;margin-left:8px}
+@media(max-width:760px){.mobile-brand{font-size:12px}.mobile-new-chat{display:grid}}
