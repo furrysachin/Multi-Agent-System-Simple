@@ -8,7 +8,7 @@ const money = (value, currency = "INR") => value == null ? "Not available" : new
 const duration = (minutes) => minutes == null ? "Duration unavailable" : Math.floor(minutes / 60) + "h " + (minutes % 60) + "m";
 
 export default function App() {
-  const [message, setMessage] = useState("Plan a 3 day trip from Delhi to Pune");
+  const [message, setMessage] = useState("");
   const [departureDate, setDepartureDate] = useState(defaultDate);
   const [travelers, setTravelers] = useState(2);
   const [rooms, setRooms] = useState(1);
