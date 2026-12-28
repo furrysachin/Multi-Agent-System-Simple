@@ -33,11 +33,11 @@ export default function App() {
     const prompt = message.trim();
     if (!prompt || loading || !active) return;
     const nextChat = [...active.chat, { role: "user", text: prompt }];
-    updateActive({ chat: nextChat, title: active.title === "New trip" ? prompt.slice(0, 34) : active.title });
+    updateActive({ chat: nextChat, context: active.pendingFood ? active.context : [active.context, prompt].filter(Boolean).join(". "), title: active.title === "New trip" ? prompt.slice(0, 34) : active.title });
     setMessage(""); setLoading(true); setError("");
     try {
       let endpoint = "/api/trips/chat";
-      let payload = { message: prompt };
+      let payload = { message: [active.context, prompt].filter(Boolean).join(". ") };
       if (active.pendingFood && active.result) {
         endpoint = "/api/trips/food";
         payload = { destination: active.result.request.destination, preference: prompt };
