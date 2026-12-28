@@ -59,6 +59,12 @@ def chat(request: TripChatRequest) -> dict:
             "message": "How many people are travelling? Tell me the number of travellers.",
         }
 
+    if not parsed.get("rooms_explicit"):
+        return {
+            "status": "needs_details",
+            "message": "How many hotel rooms should I look for?",
+        }
+
     try:
         # An explicit date in the user's message takes precedence over the date-picker default.
         departure = (
@@ -77,7 +83,7 @@ def chat(request: TripChatRequest) -> dict:
             departure_date=departure,
             days=parsed.get("days") or 3,
             travelers=parsed["travelers"] if parsed.get("travelers_explicit") else request.travelers,
-            rooms=request.rooms,
+            rooms=parsed["rooms"] if parsed.get("rooms_explicit") else request.rooms,
             food_budget_per_person_per_day=request.food_budget_per_person_per_day,
         )
     except ValueError as exc:
