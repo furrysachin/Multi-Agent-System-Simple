@@ -93,6 +93,7 @@ def test_station_resolver_prefers_exact_code():
 @pytest.mark.parametrize(
     ("city", "expected_code", "other_code", "expected_name"),
     [
+        ("Chennai", "MAS", "MS", "Chennai Central"),
         ("Delhi", "NDLS", "DLI", "New Delhi"),
         ("Mumbai", "CSMT", "LTT", "Mumbai CSMT"),
         ("Bombay", "CSMT", "LTT", "Mumbai CSMT"),
