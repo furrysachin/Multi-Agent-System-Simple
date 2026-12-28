@@ -69,7 +69,7 @@ def chat(request: TripChatRequest) -> dict:
         if departure is None:
             return {
                 "status": "needs_details",
-                "message": "What date should the trip start? Select a departure date so flight, train and hotel availability can be checked.",
+                "message": "What date should the trip start? Tell me the departure date so I can check flight, train and hotel availability.",
             }
         trip = TripRequest(
             origin=parsed["origin"],
