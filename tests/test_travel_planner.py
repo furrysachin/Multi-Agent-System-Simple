@@ -144,3 +144,18 @@ def test_api_prefers_explicit_prompt_date_over_date_picker(monkeypatch):
     assert response.json()["departure_date"] == "2027-01-05"
     assert response.json()["origin"].casefold() == "chennai"
     assert response.json()["destination"].casefold() == "delhi"
+
+
+
+def test_chat_parser_accepts_bare_route_with_slash_date_and_days():
+    parsed = parse_chat_message("kolkatta to chennai 12/01/2027 10 days trip")
+    assert parsed["origin"].casefold() == "kolkatta"
+    assert parsed["destination"].casefold() == "chennai"
+    assert parsed["days"] == 10
+    assert parsed["departure_date"] == "2027-01-12"
+
+
+def test_chat_parser_accepts_bare_english_route_without_plan_prefix():
+    parsed = parse_chat_message("kolkatta to chennai 12/01/2027 10 days trip")
+    assert parsed["origin"].casefold() == "kolkatta"
+    assert parsed["destination"].casefold() == "chennai"
