@@ -27,23 +27,73 @@ class TripIntent(BaseModel):
     departure_date: date | None = None
 
 
+def _parse_user_date(text: str) -> str | None:
+    match = re.search(r"\b(20\d{2}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]20\d{2})\b", text)
+    if not match:
+        return None
+    raw = match.group(1)
+    try:
+        if raw[4:5] == "-":
+            parsed = date.fromisoformat(raw)
+        else:
+            separator = "/" if "/" in raw else "-"
+            day, month, year = (int(part) for part in raw.split(separator))
+            parsed = date(year, month, day)
+    except ValueError:
+        return None
+    return parsed.isoformat()
+
+
+def _clean_city(value: str) -> str:
+    tokens = value.strip(" ,.-").split()
+    fillers = {
+        "mujhe", "mere", "liya", "liye", "ka", "ki", "ke", "din",
+        "day", "days", "trip", "plan", "banao", "bana", "please",
+    }
+    while tokens and (tokens[0].casefold() in fillers or tokens[0].isdigit()):
+        tokens.pop(0)
+    trailing = {"trip", "yatra", "banao", "bana", "ka", "ki", "ke"}
+    while tokens and tokens[-1].casefold() in trailing:
+        tokens.pop()
+    return " ".join(tokens[-3:]).strip(" ,.-")
+
+
 def _fallback(message: str) -> dict[str, Any] | None:
     text = " ".join(message.strip().split())
-    route = re.search(r"(?:^|\bfrom\s+)([A-Za-z][A-Za-z .'-]{1,50}?)\s+(?:to|se|से)\s+([A-Za-z][A-Za-z .'-]{1,50}?)(?=\s+(?:for|with|on|from|budget|under|\d+\s*(?:day|days|din|दिन|people|persons|travellers|travelers|log|लोग))|[,.!?]|$)", text, re.IGNORECASE)
-    if not route:
+    route = re.search(
+        r"\bfrom\s+(?P<origin>[A-Za-z][A-Za-z .'-]{1,50}?)\s+to\s+"
+        r"(?P<destination>[A-Za-z][A-Za-z .'-]{1,50}?)"
+        r"(?=\s+(?:for|with|on|budget|under|\d+\s*(?:day|days|din|दिन|people|persons|travellers|travelers|log|लोग))|[,.!?]|$)",
+        text,
+        re.IGNORECASE,
+    )
+    if route:
+        origin = _clean_city(route.group("origin"))
+        destination = _clean_city(route.group("destination"))
+    else:
+        route = re.search(
+            r"(?P<origin>[A-Za-z][A-Za-z .'-]{1,70}?)\s+(?:se|से)\s+"
+            r"(?P<destination>[A-Za-z][A-Za-z .'-]{1,50}?)"
+            r"(?=\s+(?:trip|yatra|banao|bana|ka|ki|ke|for|with|on|budget|under|\d+\s*(?:day|days|din|दिन|people|persons|travellers|travelers|log|लोग))|[,.!?]|$)",
+            text,
+            re.IGNORECASE,
+        )
+        if not route:
+            return None
+        origin = _clean_city(route.group("origin"))
+        destination = _clean_city(route.group("destination"))
+    if len(origin) < 2 or len(destination) < 2:
         return None
     days = re.search(r"(\d+)\s*(?:days?|din|दिन)", text, re.IGNORECASE)
     people = re.search(r"(\d+)\s*(?:people|persons?|travellers?|travelers?|log|लोग)", text, re.IGNORECASE)
-    trip_date = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", text)
     return {
-        "origin": route.group(1).strip(),
-        "destination": route.group(2).strip(),
+        "origin": origin,
+        "destination": destination,
         "days": int(days.group(1)) if days else None,
         "travelers": int(people.group(1)) if people else None,
         "travelers_explicit": people is not None,
-        "departure_date": trip_date.group(1) if trip_date else None,
+        "departure_date": _parse_user_date(text),
     }
-
 
 def extract_trip_intent(message: str, client: Any | None = None) -> dict[str, Any] | None:
     """Use FreeModel for robust chat parsing; fall back to a conservative regex parser."""
