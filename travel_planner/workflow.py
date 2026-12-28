@@ -12,6 +12,7 @@ from food_agent import FoodAgent
 from hotel_agent import HotelAgent
 from train_agent import TrainAgent
 
+from .intent import _fallback
 from .models import TripRequest
 
 AIRPORT_CODES = {
@@ -203,15 +204,10 @@ def build_graph(agents: dict[str, Any] | None = None):
 
 
 def parse_chat_message(message: str) -> dict[str, Any]:
-    text = " ".join(message.strip().split())
-    route = re.search(r"(?:^|\bfrom\s+)([A-Za-z][A-Za-z .'-]{1,50}?)\s+(?:to|se|से)\s+([A-Za-z][A-Za-z .'-]{1,50}?)(?=\s+(?:for|with|on|from|budget|under|\d+\s*(?:day|days|din|दिन|people|persons|travellers|travelers|log|लोग))|[,.!?]|$)", text, re.IGNORECASE)
-    if not route:
+    parsed = _fallback(message)
+    if parsed is None:
         return {"status": "needs_details", "message": "Please mention a clear route, for example: Plan a trip from Delhi to Pune."}
-    days = re.search(r"(\d+)\s*(?:days?|din|दिन)", text, re.IGNORECASE)
-    people = re.search(r"(\d+)\s*(?:people|persons?|travellers?|travelers?|log|लोग)", text, re.IGNORECASE)
-    trip_date = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", text)
-    return {"origin": route.group(1).strip(), "destination": route.group(2).strip(), "days": int(days.group(1)) if days else 3, "travelers": int(people.group(1)) if people else 1, "travelers_explicit": people is not None, "departure_date": trip_date.group(1) if trip_date else None}
-
+    return parsed
 
 def plan_trip(request: TripRequest, agents: dict[str, Any] | None = None) -> dict[str, Any]:
     return build_graph(agents).invoke({"request": request})["result"]
