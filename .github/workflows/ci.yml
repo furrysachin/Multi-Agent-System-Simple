@@ -9,6 +9,7 @@ on:
       - "feature/serpapi-food-agent"
       - "feature/serpapi-train-agent"
       - "feature/travel-planner-chatbot"
+      - "feature/roundtrip-itinerary-budget"
   pull_request:
     branches: [main, "feature/serpapi-food-agent"]
   workflow_dispatch:
@@ -42,7 +43,7 @@ jobs:
           python -m pip install ruff
 
       - name: Compile Python modules
-        run: python -m compileall -q hotel_agent flight_agent food_agent train_agent travel_planner tests trip.py
+        run: python -m compileall -q hotel_agent flight_agent food_agent train_agent budget_agent travel_planner tests trip.py
 
       - name: Lint
         run: ruff check hotel_agent flight_agent food_agent train_agent travel_planner tests trip.py
