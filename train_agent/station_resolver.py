@@ -58,6 +58,8 @@ INDIAN_STATES_AND_UTS = {
 # City names with several stations use a documented default hub.
 # Resolve the code through RailRadar instead of fabricating station metadata.
 CITY_STATION_DEFAULT_CODES = {
+    "chennai": "MAS",
+    "madras": "MAS",
     "delhi": "NDLS",
     "new delhi": "NDLS",
     "mumbai": "CSMT",
