@@ -155,7 +155,9 @@ def test_chat_parser_accepts_bare_route_with_slash_date_and_days():
     assert parsed["departure_date"] == "2027-01-12"
 
 
-def test_chat_parser_accepts_bare_english_route_without_plan_prefix():
-    parsed = parse_chat_message("kolkatta to chennai 12/01/2027 10 days trip")
-    assert parsed["origin"].casefold() == "kolkatta"
-    assert parsed["destination"].casefold() == "chennai"
+def test_chat_parser_accepts_route_with_on_date_and_for_duration():
+    parsed = parse_chat_message("Kolkata to Chennai on 12/01/2027 for 10 days")
+    assert parsed["origin"] == "Kolkata"
+    assert parsed["destination"] == "Chennai"
+    assert parsed["days"] == 10
+    assert parsed["departure_date"] == "2027-01-12"
