@@ -40,6 +40,8 @@ class Restaurant(BaseModel):
     website: str | None = None
     distance_km: float | None = None
     maps_url: str | None = None
+    image_url: str | None = None
+    description: str | None = None
 
 
 class FoodSearchResponse(BaseModel):
