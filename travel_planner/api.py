@@ -46,9 +46,12 @@ def chat(request: TripChatRequest) -> dict:
         return parsed
 
     try:
-        departure = request.departure_date
-        if departure is None and parsed.get("departure_date"):
-            departure = date.fromisoformat(parsed["departure_date"])
+        # An explicit date in the user's message takes precedence over the date-picker default.
+        departure = (
+            date.fromisoformat(parsed["departure_date"])
+            if parsed.get("departure_date")
+            else request.departure_date
+        )
         if departure is None:
             return {
                 "status": "needs_details",
