@@ -21,10 +21,11 @@ class FoodFollowupRequest(BaseModel):
     destination: str = Field(min_length=2, max_length=100)
     preference: str = Field(min_length=2, max_length=120)
 
+
 app = FastAPI(
     title="AI Travel Planner API",
     version="1.0.0",
-    description="Parallel flight, train, hotel and food research with transparent budgeting. Search only; no booking or payment.",
+    description="Parallel flight, train and hotel research with opt-in food search and transparent budgeting. Search only; no booking or payment.",
 )
 origins = [
     item.strip()
@@ -54,20 +55,10 @@ def chat(request: TripChatRequest) -> dict:
     if parsed.get("status") == "needs_details":
         return parsed
 
-    if not parsed.get("travelers_explicit"):
-        return {
-            "status": "needs_details",
-            "message": "How many people are travelling? Tell me the number of travellers.",
-        }
-
-    if not parsed.get("rooms_explicit"):
-        return {
-            "status": "needs_details",
-            "message": "How many hotel rooms should I look for?",
-        }
-
+    # A journey date is required for meaningful transport and hotel searches.
+    # Ask for it before optional group/room details so the conversation has a
+    # predictable, useful clarification order.
     try:
-        # An explicit date in the user's message takes precedence over the date-picker default.
         departure = (
             date.fromisoformat(parsed["departure_date"])
             if parsed.get("departure_date")
@@ -78,6 +69,15 @@ def chat(request: TripChatRequest) -> dict:
                 "status": "needs_details",
                 "message": "What date should the trip start? Tell me the departure date so I can check flight, train and hotel availability.",
             }
+
+        if not parsed.get("travelers_explicit"):
+            return {
+                "status": "needs_details",
+                "message": "How many people are travelling? Tell me the number of travellers.",
+            }
+
+        # One room is the default for up to two travellers. Users can specify
+        # more rooms in the structured /api/trips/plan request.
         trip = TripRequest(
             origin=parsed["origin"],
             destination=parsed["destination"],
