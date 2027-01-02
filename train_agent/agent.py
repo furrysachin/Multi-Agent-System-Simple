@@ -461,10 +461,18 @@ class TrainAgent:
             api_key = (
                 getattr(self.provider, "api_key", None)
                 or os.getenv("RAILRADAR_API_KEY")
+                or ""
             )
+            api_key = api_key.strip() if isinstance(api_key, str) else ""
 
-            if not api_key:
-                return fail("RAILRADAR_API_KEY set nahi hai")
+            # A copied .env.example must not be mistaken for a real credential.
+            placeholders = {
+                "your_railradar_api_key_here",
+                "replace_me",
+                "your_api_key",
+            }
+            if not api_key or api_key.casefold() in placeholders:
+                return fail("Valid RAILRADAR_API_KEY set nahi hai")
 
             source_station = resolve_station(
                 self.provider,
