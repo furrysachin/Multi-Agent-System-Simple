@@ -42,9 +42,17 @@ def test_parallel_agents_and_budget_keep_transport_modes_separate():
     result = build_graph(agents).invoke({"request": request})["result"]
     assert result["budget"]["food_estimate_total"] == 3000
     assert result["budget"]["hotel_stay_total"] == 3000
-    assert result["budget"]["flight_scenario_total"] == 14000
-    assert result["budget"]["train_scenario_total"] == 7000
-    assert all(agents[name].calls for name in agents)
+    assert result["budget"]["flight"]["items"]["Jaane ka ticket"] == 8000
+    assert result["budget"]["flight"]["items"]["Wapsi ka ticket"] == 8000
+    assert result["budget"]["flight"]["complete"]
+    assert result["budget"]["train"]["items"]["Jaane ka ticket"] == 1000
+    assert result["budget"]["train"]["items"]["Wapsi ka ticket"] == 1000
+    assert result["budget"]["train"]["complete"]
+    assert len(agents["flight"].calls) == 2
+    assert len(agents["train"].calls) == 2
+    # Food search is deliberately opt-in and runs after the user supplies a preference.
+    assert agents["food"].calls == []
+    assert result["food"]["status"] == "skipped"
 
 
 def test_chat_api_asks_for_departure_date_when_missing():
@@ -103,3 +111,70 @@ def test_freemodel_intent_parser_uses_json_contract(monkeypatch):
     assert parsed["travelers"] == 4
     assert parsed["travelers_explicit"] is True
     assert parsed["departure_date"] == "2027-01-15"
+
+
+def test_hinglish_chat_parser_extracts_route_duration_people_and_slash_date():
+    parsed = parse_chat_message("mujhe 5 din ka chennai se delhi trip banao 5/1/2027 ka 2 log ke liye")
+    assert parsed["origin"].casefold() == "chennai"
+    assert parsed["destination"].casefold() == "delhi"
+    assert parsed["days"] == 5
+    assert parsed["travelers"] == 2
+    assert parsed["departure_date"] == "2027-01-05"
+
+
+def test_api_prefers_explicit_prompt_date_over_date_picker(monkeypatch):
+    import travel_planner.api as api_module
+
+    monkeypatch.setattr(
+        api_module,
+        "plan_trip",
+        lambda request: {
+            "departure_date": request.departure_date.isoformat(),
+            "origin": request.origin,
+            "destination": request.destination,
+        },
+    )
+    response = TestClient(app).post(
+        "/api/trips/chat",
+        json={
+            "message": "mujhe 5 din ka chennai se delhi trip banao 5/1/2027 ka 2 log ke liye",
+            "departure_date": "2027-01-12",
+            "travelers": 1,
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["departure_date"] == "2027-01-05"
+    assert response.json()["origin"].casefold() == "chennai"
+    assert response.json()["destination"].casefold() == "delhi"
+
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("5 January 2027", "2027-01-05"),
+        ("Jan 5, 2027", "2027-01-05"),
+        ("5 Jan 2027", "2027-01-05"),
+        ("January 5 2027", "2027-01-05"),
+    ],
+)
+def test_chat_date_parser_accepts_month_names(message, expected):
+    from travel_planner.intent import _parse_user_date
+
+    assert _parse_user_date(message) == expected
+
+
+def test_chat_parser_accepts_bare_route_with_slash_date_and_days():
+    parsed = parse_chat_message("kolkatta to chennai 12/01/2027 10 days trip")
+    assert parsed["origin"].casefold() == "kolkatta"
+    assert parsed["destination"].casefold() == "chennai"
+    assert parsed["days"] == 10
+    assert parsed["departure_date"] == "2027-01-12"
+
+
+def test_chat_parser_accepts_route_with_on_date_and_for_duration():
+    parsed = parse_chat_message("Kolkata to Chennai on 12/01/2027 for 10 days")
+    assert parsed["origin"] == "Kolkata"
+    assert parsed["destination"] == "Chennai"
+    assert parsed["days"] == 10
+    assert parsed["departure_date"] == "2027-01-12"

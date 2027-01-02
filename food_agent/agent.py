@@ -58,6 +58,8 @@ def parse_place(item: dict, req: FoodRequest) -> Restaurant | None:
         phone=item.get("phone"),
         website=item.get("website"),
         distance_km=distance,
+        image_url=item.get("thumbnail") or item.get("thumbnail_url"),
+        description=item.get("description"),
         maps_url=(
             "https://www.google.com/maps/search/?api=1"
             f"&query={quote(name)}&query_place_id={quote(place_id)}"

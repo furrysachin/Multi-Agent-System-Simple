@@ -93,6 +93,7 @@ def test_station_resolver_prefers_exact_code():
 @pytest.mark.parametrize(
     ("city", "expected_code", "other_code", "expected_name"),
     [
+        ("Chennai", "MAS", "MS", "Chennai Central"),
         ("Delhi", "NDLS", "DLI", "New Delhi"),
         ("Mumbai", "CSMT", "LTT", "Mumbai CSMT"),
         ("Bombay", "CSMT", "LTT", "Mumbai CSMT"),
@@ -277,6 +278,20 @@ def test_missing_api_key_returns_safe_error(monkeypatch):
         result = agent.run("Pune", "Delhi", date.today() + timedelta(days=1))
     assert result["status"] == "error"
     assert result["warnings"] == ["RAILRADAR_API_KEY set nahi hai"]
+
+
+@pytest.mark.parametrize(
+    "placeholder",
+    ["your_railradar_api_key_here", "replace_me", "your_api_key"],
+)
+def test_placeholder_api_keys_are_rejected_without_network(placeholder, monkeypatch):
+    monkeypatch.setenv("RAILRADAR_API_KEY", placeholder)
+    with TrainAgent() as agent:
+        result = agent.run(
+            "Pune", "Delhi", date.today() + timedelta(days=1)
+        )
+    assert result["status"] == "error"
+    assert result["warnings"] == ["Valid RAILRADAR_API_KEY set nahi hai"]
 
 
 def test_same_station_is_rejected():
