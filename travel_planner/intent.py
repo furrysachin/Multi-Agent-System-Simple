@@ -29,21 +29,41 @@ class TripIntent(BaseModel):
 
 
 def _parse_user_date(text: str) -> str | None:
-    match = re.search(r"\b(20\d{2}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]20\d{2})\b", text)
-    if not match:
-        return None
-    raw = match.group(1)
-    try:
-        if raw[4:5] == "-":
-            parsed = date.fromisoformat(raw)
-        else:
-            separator = "/" if "/" in raw else "-"
-            day, month, year = (int(part) for part in raw.split(separator))
-            parsed = date(year, month, day)
-    except ValueError:
-        return None
-    return parsed.isoformat()
+    match = re.search(
+        r"\b(20\d{2}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]20\d{2})\b",
+        text,
+    )
+    if match:
+        raw = match.group(1)
+        try:
+            if raw[4:5] == "-":
+                parsed = date.fromisoformat(raw)
+            else:
+                separator = "/" if "/" in raw else "-"
+                day, month, year = (int(part) for part in raw.split(separator))
+                parsed = date(year, month, day)
+            return parsed.isoformat()
+        except ValueError:
+            return None
 
+    # Support natural chat replies such as "5 January 2027" and "Jan 5, 2027".
+    month_match = re.search(
+        r"\b(?:\d{1,2}\s+[A-Za-z]{3,9}\s+20\d{2}|"
+        r"[A-Za-z]{3,9}\s+\d{1,2},?\s+20\d{2})\b",
+        text,
+    )
+    if not month_match:
+        return None
+
+    from datetime import datetime
+
+    raw = month_match.group(0).replace(",", "")
+    for pattern in ("%d %B %Y", "%d %b %Y", "%B %d %Y", "%b %d %Y"):
+        try:
+            return datetime.strptime(raw, pattern).date().isoformat()
+        except ValueError:
+            continue
+    return None
 
 def _clean_city(value: str) -> str:
     tokens = value.strip(" ,.-").split()
