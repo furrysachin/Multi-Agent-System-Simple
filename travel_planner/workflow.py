@@ -69,10 +69,39 @@ def build_graph(agents: dict[str, Any] | None = None):
     def train_node(state: PlannerState) -> PlannerState:
         req = state["request"]
         agent = adapters.get("train") or TrainAgent()
-        outbound = _safe_agent(lambda: agent.run(req.origin, req.destination, req.departure_date, travel_class=req.travel_class, fares=req.result_limit, limit=req.result_limit, passengers=req.travelers), "Outbound train")
         return_day = req.departure_date + timedelta(days=req.days - 1)
-        returning = _safe_agent(lambda: agent.run(req.destination, req.origin, return_day, travel_class=req.travel_class, fares=req.result_limit, limit=req.result_limit, passengers=req.travelers), "Return train")
-        return {"trains": outbound, "trains_return": returning}
+        try:
+            outbound = _safe_agent(
+                lambda: agent.run(
+                    req.origin,
+                    req.destination,
+                    req.departure_date,
+                    travel_class=req.travel_class,
+                    fares=req.result_limit,
+                    limit=req.result_limit,
+                    passengers=req.travelers,
+                ),
+                "Outbound train",
+            )
+            returning = _safe_agent(
+                lambda: agent.run(
+                    req.destination,
+                    req.origin,
+                    return_day,
+                    travel_class=req.travel_class,
+                    fares=req.result_limit,
+                    limit=req.result_limit,
+                    passengers=req.travelers,
+                ),
+                "Return train",
+            )
+            return {"trains": outbound, "trains_return": returning}
+        finally:
+            # TrainAgent owns an HTTP client when constructed by this node.
+            # Close it after both directional searches to avoid leaking sockets.
+            close = getattr(agent, "close", None)
+            if callable(close):
+                close()
 
     def hotel_node(state: PlannerState) -> PlannerState:
         req = state["request"]
