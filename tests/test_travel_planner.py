@@ -50,7 +50,9 @@ def test_parallel_agents_and_budget_keep_transport_modes_separate():
     assert result["budget"]["train"]["complete"]
     assert len(agents["flight"].calls) == 2
     assert len(agents["train"].calls) == 2
-    assert all(agents[name].calls for name in agents)
+    # Food search is deliberately opt-in and runs after the user supplies a preference.
+    assert agents["food"].calls == []
+    assert result["food"]["status"] == "skipped"
 
 
 def test_chat_api_asks_for_departure_date_when_missing():
