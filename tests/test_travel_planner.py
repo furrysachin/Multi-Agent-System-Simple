@@ -149,6 +149,21 @@ def test_api_prefers_explicit_prompt_date_over_date_picker(monkeypatch):
 
 
 
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("5 January 2027", "2027-01-05"),
+        ("Jan 5, 2027", "2027-01-05"),
+        ("5 Jan 2027", "2027-01-05"),
+        ("January 5 2027", "2027-01-05"),
+    ],
+)
+def test_chat_date_parser_accepts_month_names(message, expected):
+    from travel_planner.intent import _parse_user_date
+
+    assert _parse_user_date(message) == expected
+
+
 def test_chat_parser_accepts_bare_route_with_slash_date_and_days():
     parsed = parse_chat_message("kolkatta to chennai 12/01/2027 10 days trip")
     assert parsed["origin"].casefold() == "kolkatta"
