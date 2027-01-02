@@ -31,6 +31,13 @@ A LangGraph-powered travel research assistant that coordinates flight, train, ho
 - RAILRADAR_API_KEY for train schedules and RailRadar fares; the read-only Yaanmitra public fare fallback may provide listed fares when available
 - Optional FREEMODEL_API_KEY for natural-language intent extraction using the OpenAI-compatible FreeModel endpoint. Without it, a conservative route/date parser is used.
 
+## Train-agent requirements and troubleshooting
+
+- Train schedules and station resolution require a valid `RAILRADAR_API_KEY`. Without it, the train agent returns a clear configuration error and cannot search schedules.
+- Yaanmitra is used only as a read-only public fare fallback after RailRadar has returned train schedules; it is not a schedule-search fallback.
+- If no trains are returned, check the key, provider quota, route station codes, journey date and the agent warnings. City aliases resolve to a primary station where configured (for example, Chennai → MAS, Delhi → NDLS, Goa → MAO/Madgaon).
+- Fare data can be unavailable even when a train schedule is found. The UI must show the schedule and mark the fare as unavailable rather than hiding the train or inventing a price.
+
 ## Setup — Windows PowerShell
 
 1. Checkout feature/travel-planner-chatbot.
